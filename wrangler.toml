@@ -1,9 +1,15 @@
-name = "wemabeatz-site"
+name = "wemabeatz263"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-26"
 compatibility_flags = ["nodejs_compat"]
 
-# Add these bindings/secrets in Cloudflare Pages > Settings > Functions:
-# SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY
+# Public/server runtime configuration. Never put service-role or provider secrets here.
+[vars]
+SUPABASE_URL = "https://ykryezwminmmwhjmexjy.supabase.co"
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlrcnllendtaW5tbXdoam1leGp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNjgyMzUsImV4cCI6MjExMzc0NDIzNX0.hQ4inuGNch382JFpGv-eg7JHeS-yf1JVGzRopKmIXl4"
+SITE_URL = "https://wemabeatz263.pages.dev"
+
+# Add these as secrets in Cloudflare Pages > Settings > Variables and Secrets:
+# SUPABASE_SERVICE_ROLE_KEY
 # PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY
-# SITE_URL, YOUTUBE_SYNC_URL, YOUTUBE_SYNC_SECRET
+# YOUTUBE_SYNC_URL, YOUTUBE_SYNC_SECRET
