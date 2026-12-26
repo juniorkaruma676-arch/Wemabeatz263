@@ -96,14 +96,17 @@ function icon(name, size = 18) {
 }
 
 function socialIcon(name) {
-  const paths={
-    youtube:'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="var(--icon-cutout, var(--panel))" stroke="none"/>',
-    instagram:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.6" cy="6.6" r="1" fill="currentColor" stroke="none"/>',
-    tiktok:'<path d="M14 4v10.2a4.2 4.2 0 1 1-3.1-4.05"/><path d="M14 4c.5 2.5 2.1 4.1 5 4.5"/>',
-    whatsapp:'<path d="M20.2 11.8a8.2 8.2 0 0 1-12.1 7.1L4 20l1.2-3.9a8.2 8.2 0 1 1 15-4.3Z"/><path d="M9 8.7c.6 3 2.4 4.8 5.4 5.5l1.2-1.2 2 1c-.2 1.5-1.4 2.3-2.8 2.2-3.7-.4-7.1-3.8-7.5-7.5-.1-1.4.7-2.6 2.2-2.8l1 2-1.5.8Z"/>',
-    paypal:'<path d="M8 4h6.1c3 0 4.7 1.6 4.2 4.2-.5 2.8-2.3 4.3-5.4 4.3h-2l-.9 5H6.5L8 4Z"/><path d="M10.1 14.7h4.2c2.6 0 4.1 1.3 3.7 3.5-.4 2.2-1.9 3.3-4.5 3.3h-5l.6-3.7"/>'
+  const assets = {
+    youtube: '/assets/icons/youtube.svg',
+    instagram: '/assets/icons/instagram.svg',
+    tiktok: '/assets/icons/tiktok.svg',
+    whatsapp: '/assets/icons/whatsapp.svg',
+    paypal: '/assets/icons/paypal.svg'
   };
-  return `<svg class="social-svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${esc(name)}">${paths[name]||paths.youtube}</svg>`;
+  const source = assets[name];
+  if (!source) return icon('external', 22);
+  const label = ({youtube:'YouTube',instagram:'Instagram',tiktok:'TikTok',whatsapp:'WhatsApp',paypal:'PayPal'})[name] || name;
+  return `<img class="social-svg social-svg-${esc(name)}" src="${source}" alt="${esc(label)}" width="24" height="24" loading="lazy" decoding="async">`;
 }
 
 function header() {
@@ -247,20 +250,42 @@ function bulkPage() {
 }
 
 function aboutPage() {
-  const placements=[['ANTUWANG','Jamaica','E SIM'],['J SYEE','Jamaica','DARK AND PSYCHO'],['MADBOSS','','Production credit'],['1 LETHAL','','Production credit']];
-  const featuredBeats=['RIFLE','SCAM','GRIND','MOST WANTED'];
-  const servicesOffered=['Custom beat production','Beat leasing','Exclusive rights','Artist collaborations','Traphall production','Trap production','Dancehall production','Mixing assistance'];
+  const placements = [
+    ['ANTUWANG','Jamaica','E SIM'],
+    ['J SYEE','Jamaica','DARK AND PSYCHO'],
+    ['MADBOSS','','Production credit'],
+    ['1 LETHAL','','Production credit']
+  ];
+  const servicesOffered = [
+    'Custom beat production','Beat leasing','Exclusive rights','Artist collaborations',
+    'Traphall production','Trap production','Dancehall production','Mixing assistance'
+  ];
   return `${pageHeading('The producer','Prod. WemaBeatz.','Born and bred in Mhangura, Zimbabwe. Connecting Zimbabwean creativity with Jamaican energy through modern Traphall production.')}
     <section class="section"><div class="container">
-      <div class="identity-intro panel"><span class="eyebrow">THE VISUAL IDENTITY · WEMABEATZ</span><h2>Sound that sells.</h2><h3>Connecting Zimbabwean creativity with Jamaican energy.</h3><p>Modern TrapDancehall production from Mhangura, Zimbabwe, built for artists and listeners worldwide.</p>
-        <div class="identity-stats"><article class="identity-stat"><strong>2019</strong><span>Producing since</span></article><article class="identity-stat"><strong>Mhangura</strong><span>Zimbabwe · Born and bred</span></article><article class="identity-stat"><strong>TrapDancehall</strong><span>Core production identity</span></article></div>
+      <div class="identity-intro panel">
+        <span class="eyebrow">WEMABEATZ · SINCE 2019</span>
+        <h2>Sound that sells.</h2>
+        <h3>Connecting Zimbabwean creativity with Jamaican energy.</h3>
+        <p>Modern TrapDancehall production from Mhangura, Zimbabwe, created for artists and listeners worldwide.</p>
       </div>
-      <div class="identity-columns"><article class="identity-card"><span class="eyebrow">About me</span><h3>A sound with roots. A global direction.</h3><p>I'm Wema, professionally known as Prod. WemaBeatz. I've been crafting hard-hitting TrapDancehall (Traphall) beats since 2019.</p><p>I blend the energy of Trap with the bounce of Dancehall to create records that artists connect with and the streets respect.</p></article><article class="identity-card"><span class="eyebrow">The mission</span><h3>From Mhangura to the world</h3><p>Push Traphall globally and represent Zimbabwe on the world stage, while creating instrumentals that give artists room to make records their own.</p></article></div>
-      <div class="identity-stats"><article class="identity-stat"><strong>1,164+</strong><span>YouTube subscribers</span></article><article class="identity-stat"><strong>42K+</strong><span>Most-streamed beat</span></article></div>
-      <div class="section-head identity-subhead"><div><span class="eyebrow">The sound</span><h2>Production signature.</h2></div></div><div class="sound-pills">${['Trap','Dancehall','Traphall','Hard-hitting drums','Modern Caribbean vibes'].map(x=>`<span class="sound-pill">${esc(x)}</span>`).join('')}</div>
-      <div class="section-head identity-subhead"><div><span class="eyebrow">Selected work</span><h2>Placements & collaborations.</h2></div></div><div class="credits-grid">${placements.map(([artist,country,track])=>`<article class="credit-card">${country?`<span class="eyebrow">${esc(country)}</span>`:''}<h3>${esc(artist)}</h3><p>${esc(track)}</p></article>`).join('')}</div>
-      <div class="section-head identity-subhead"><div><span class="eyebrow">Featured productions</span><h2>Four signature beats.</h2></div></div><div class="identity-beats">${featuredBeats.map((title,index)=>`<article class="identity-beat"><span class="identity-beat-number">0${index+1}</span><strong>${title}</strong><span>TRAPHALL</span></article>`).join('')}</div>
-      <div class="section-head identity-subhead"><div><span class="eyebrow">What we do</span><h2>Production services.</h2></div></div><div class="identity-services">${servicesOffered.map(item=>`<span class="identity-service">${icon('check',14)}${esc(item)}</span>`).join('')}</div>
+      <div class="identity-columns">
+        <article class="identity-card">
+          <span class="eyebrow">About me</span><h3>A sound with roots. A global direction.</h3>
+          <p>I'm Wema, professionally known as Prod. WemaBeatz. I've been crafting hard-hitting Traphall beats since 2019.</p>
+          <p>I blend the energy of Trap with the bounce of Dancehall to create records that artists can make their own.</p>
+        </article>
+        <article class="identity-card">
+          <span class="eyebrow">The mission</span><h3>From Mhangura to the world</h3>
+          <p>Push Traphall globally and represent Zimbabwe on the world stage with original production built around strong drums, memorable melodies and space for an artist's voice.</p>
+        </article>
+      </div>
+      <div class="section-head identity-subhead"><div><span class="eyebrow">The sound</span><h2>Production signature.</h2></div></div>
+      <div class="sound-pills">${['Trap','Dancehall','Traphall','Hard-hitting drums','Modern Caribbean influence'].map(x=>`<span class="sound-pill">${esc(x)}</span>`).join('')}</div>
+      <div class="section-head identity-subhead"><div><span class="eyebrow">Selected work</span><h2>Placements & collaborations.</h2></div></div>
+      <div class="credits-grid">${placements.map(([artist,country,track])=>`<article class="credit-card">${country?`<span class="eyebrow">${esc(country)}</span>`:''}<h3>${esc(artist)}</h3><p>${esc(track)}</p></article>`).join('')}</div>
+      <div class="section-head identity-subhead"><div><span class="eyebrow">Production services</span><h2>What we do.</h2></div></div>
+      <div class="identity-services">${servicesOffered.map(item=>`<span class="identity-service">${icon('check',14)}${esc(item)}</span>`).join('')}</div>
+      <div class="hero-ctas"><a class="btn btn-primary" href="/collab" data-link>Work with WemaBeatz ${icon('arrow')}</a><a class="btn btn-ghost" href="/store" data-link>Browse the beat store ${icon('headphones')}</a></div>
     </div></section>`;
 }
 
@@ -298,7 +323,7 @@ function contactPage() {
   ];
   return `${pageHeading('Let’s work', 'Connect with Wema.', 'For beats, custom production, licensing, collaborations and support, use the direct contact links below.')}
     <section class="section"><div class="container"><div class="contact-grid">${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
-    <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><span class="eyebrow">Zimbabwe direct payment information</span><h3 style="font-size:21px;margin:10px 0">EcoCash · +263 78 476 2920</h3><p class="muted small">EcoCash and direct calls use the same number: +263 78 476 2920. WhatsApp is a separate number: +263 71 305 7303. You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Online push payment becomes available when the merchant API is approved and configured.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
+    <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><span class="ecocash-wordmark" role="img" aria-label="EcoCash"><strong>Eco</strong><strong>Cash</strong></span><h3 style="font-size:21px;margin:10px 0">EcoCash · +263 78 476 2920</h3><p class="muted small">EcoCash and direct calls use the same number: +263 78 476 2920. WhatsApp is a separate number: +263 71 305 7303. You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Online push payment becomes available when the merchant API is approved and configured.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
 }
 
 function collabPage() {
@@ -436,19 +461,18 @@ function updatePlayerUI(track) {
   $$('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
   ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!track || track.source!=='audio'; });
   if (!track) {
-    bar.classList.add('visible');
-    $('#player-title').textContent = 'Select a beat';
-    $('#player-subtitle').textContent = 'WEMABEATZ · Preview player';
-    $('#expanded-title').textContent = 'Select a beat';
-    $('#expanded-subtitle').textContent = 'WEMABEATZ · Preview player';
-    $('#player-current-time').textContent = '0:00';
-    $('#player-total-time').textContent = '0:00';
-    $('#player-play').innerHTML = icon('play');
+    bar.classList.remove('visible');
+    document.body.classList.remove('has-player');
     $('#player-play').disabled = true;
     $('#expanded-play')?.setAttribute('disabled', '');
+    $('[data-action="previous-track"]')?.setAttribute('disabled', '');
+    $('[data-action="next-track"]')?.setAttribute('disabled', '');
+    $('#player-seek')?.setAttribute('disabled', '');
+    $('#expanded-seek')?.setAttribute('disabled', '');
     return;
   }
   bar.classList.add('visible');
+  document.body.classList.add('has-player');
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
   $('#player-cover').src = cover;
   $('#expanded-cover').src = cover;
