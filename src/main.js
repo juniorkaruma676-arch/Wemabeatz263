@@ -3,12 +3,13 @@ import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS, BEAT_GENRES } from './config.js';
 import { supabase, authReady, currentSession } from './lib/supabase.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
 import { esc, money, compact, date, slugify } from './lib/format.js';
-import { toast } from './lib/toast.js';
+import { toast, clearToasts } from './lib/toast.js';
 import { playTrack, pauseTrack, next, previous, seek, getCurrentTrack, setQueue, queueLength } from './lib/player.js';
 import { downloadPurchaseTicket, downloadLicenceAgreement } from './lib/documents.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 let modalReturnFocus = null;
+let drawerReturnFocus = null;
 function storageGet(key, fallback=null) { try { const value=localStorage.getItem(key); return value===null?fallback:value; } catch { return fallback; } }
 function storageSet(key,value) { try { localStorage.setItem(key,value); return true; } catch { return false; } }
 function storageRemove(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
@@ -106,7 +107,7 @@ function socialIcon(name) {
   const source = assets[name];
   if (!source) return icon('external', 22);
   const label = ({youtube:'YouTube',instagram:'Instagram',tiktok:'TikTok',whatsapp:'WhatsApp',paypal:'PayPal'})[name] || name;
-  return `<img class="social-svg social-svg-${esc(name)}" src="${source}" alt="${esc(label)}" width="24" height="24" loading="lazy" decoding="async">`;
+  return `<img class="social-svg social-svg-${esc(name)}" src="${source}" alt="" aria-hidden="true" width="24" height="24" decoding="sync">`;
 }
 
 function header() {
@@ -116,18 +117,18 @@ function header() {
     <nav class="nav-links" aria-label="Main navigation">${navItems.map(([label, href]) => `<a href="${href}" data-link class="${active === href || (href !== '/' && active.startsWith(href)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <div class="nav-actions">
       <button type="button" class="icon-btn search-top" data-action="focus-search" aria-label="Search beats">${icon('search')}</button>
-      <div class="theme-wrap" style="position:relative"><button type="button" class="icon-btn" data-action="theme-menu" aria-label="Choose theme" aria-haspopup="true" aria-expanded="false">${icon('palette')}</button><div id="theme-menu" class="panel hidden theme-menu" role="menu" aria-label="Website themes">${THEME_OPTIONS.map(theme=>`<button type="button" role="menuitemradio" aria-checked="${state.theme===theme.id}" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}">${theme.label}</button>`).join('')}</div></div>
-      <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon('bell')}<span class="pill-count" id="notification-count"></span></button>
-      <button class="icon-btn" data-action="cart" aria-label="Open cart">${icon('cart')}<span class="pill-count" id="cart-count">${state.cart.length}</span></button>
+      <div class="theme-wrap"><button type="button" class="icon-btn" data-action="theme-menu" aria-label="Choose theme" aria-haspopup="true" aria-expanded="false">${icon('palette')}</button><div id="theme-menu" class="panel hidden theme-menu" role="menu" aria-label="Website themes">${THEME_OPTIONS.map(theme=>`<button type="button" role="menuitemradio" aria-checked="${state.theme===theme.id}" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}">${theme.label}</button>`).join('')}</div></div>
+      <button type="button" class="icon-btn notification-btn" data-action="notifications" aria-label="Notifications">${icon('bell')}</button>
+      <button type="button" class="icon-btn cart-btn" data-action="cart" aria-label="Open cart"><span class="header-action-icon">${icon('cart')}</span><span class="pill-count cart-count" id="cart-count">${state.cart.length}</span></button>
       ${state.user ? `<a class="btn btn-sm btn-ghost login-btn" href="/account" data-link>My Account</a>` : `<button class="btn btn-sm btn-primary login-btn" data-action="auth">Sign In</button>`}
-      <button class="icon-btn mobile-menu-btn" data-action="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
+      <button type="button" class="icon-btn mobile-menu-btn" data-action="mobile-menu" aria-label="Open menu" aria-controls="mobile-nav" aria-expanded="false">${icon('menu')}</button>
     </div>
   </div></header>`;
 }
 
 function footer() {
   return `<footer class="site-footer"><div class="container"><div class="footer-grid">
-    <div class="footer-brand"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><strong style="letter-spacing:.14em">WEMABEATZ</strong><p>Connecting Zimbabwean creativity with Jamaican energy through modern Traphall production. Born and bred in Mhangura. Producing since 2019.</p><div class="hero-ctas"><a class="icon-btn" href="${links.youtube}" target="_blank" rel="noopener noreferrer" aria-label="YouTube">${socialIcon('youtube')}</a><a class="icon-btn" href="${links.instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram">${socialIcon('instagram')}</a><a class="icon-btn" href="${links.tiktok}" target="_blank" rel="noopener noreferrer" aria-label="TikTok">${socialIcon('tiktok')}</a><a class="icon-btn" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">${socialIcon('whatsapp')}</a></div></div>
+    <div class="footer-brand"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><strong style="letter-spacing:.14em">WEMABEATZ</strong><p>Connecting Zimbabwean creativity with Jamaican energy through modern Traphall production. Born and bred in Mhangura. Producing since 2019.</p><div class="footer-social-links"><a class="icon-btn" href="${links.youtube}" target="_blank" rel="noopener noreferrer" aria-label="YouTube">${socialIcon('youtube')}</a><a class="icon-btn" href="${links.instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram">${socialIcon('instagram')}</a><a class="icon-btn" href="${links.tiktok}" target="_blank" rel="noopener noreferrer" aria-label="TikTok">${socialIcon('tiktok')}</a><a class="icon-btn" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">${socialIcon('whatsapp')}</a></div></div>
     <div class="footer-col"><h4>Explore</h4><div class="footer-links"><a href="/store" data-link>Beat Store</a><a href="/bulk" data-link>Bulk Beat Deals</a><a href="/about" data-link>About WemaBeatz</a><a href="/placements" data-link>Placements</a><a href="/services" data-link>Services</a></div></div>
     <div class="footer-col"><h4>Work with Wema</h4><div class="footer-links"><a href="/collab" data-link>Collaborate</a><a href="/contact" data-link>Contact</a><a href="/terms" data-link>Terms & Conditions</a><a href="/royalties" data-link>Licensing & Royalties</a><a href="${links.email}">Email support</a><a href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">WhatsApp support</a></div></div>
   </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} WEMABEATZ · Prod. WemaBeatz · Mhangura, Zimbabwe</span><span>REAL SOUND. REAL CULTURE. REAL IMPACT.</span></div></div></footer>`;
@@ -193,7 +194,7 @@ function trackCard(track) {
 
 function gridOrEmpty(list, emptyTitle = 'No releases yet', emptyText = 'New WEMABEATZ releases will appear here as soon as they are published.') {
   if (state.catalog.status === 'loading') return `<div class="music-grid">${[1,2,3,4].map(() => '<div class="skeleton"></div>').join('')}</div>`;
-  if (!list.length) return `<div class="track-empty"><strong>${esc(emptyTitle)}</strong>${esc(emptyText)}<div class="hero-ctas" style="justify-content:center"><a class="btn btn-sm btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Visit YouTube channel ${icon('external',13)}</a><a class="btn btn-sm btn-primary" href="/contact" data-link>Ask about a beat</a></div></div>`;
+  if (!Array.isArray(list) || !list.length) return `<div class="track-empty" role="status"><strong>${esc(emptyTitle)}</strong><p>${esc(emptyText)}</p><div class="hero-ctas empty-state-actions"><a class="btn btn-sm btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Visit YouTube channel ${icon('external',13)}</a><a class="btn btn-sm btn-primary" href="/contact" data-link>Ask about a beat</a></div></div>`;
   return `<div class="music-grid">${list.map(trackCard).join('')}</div>`;
 }
 
@@ -217,7 +218,7 @@ function homePage() {
     <div class="container stat-strip"><div class="stat-grid"><div class="stat"><strong>TRAPHALL</strong><span>Signature sound</span></div><div class="stat"><strong>TRAP</strong><span>Production style</span></div><div class="stat"><strong>DANCEHALL</strong><span>Caribbean influence</span></div><div class="stat"><strong>2019</strong><span>Producing since</span></div></div></div>
     ${releaseSections}
     <section class="section-tight"><div class="container panel youtube-banner"><div><span class="eyebrow">The official channel</span><h3>Watch WEMABEATZ on YouTube.</h3><p class="muted">Browse official Traphall, Trap and Dancehall instrumentals and releases on the WEMABEATZ channel.</p><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel ${icon('external',14)}</a></div><div class="youtube-frame">${channelPreview}</div></div></section>
-    <section class="section-tight"><div class="container content-grid"><div><span class="eyebrow">The producer</span><h2 style="font-size:clamp(34px,5vw,56px);line-height:1.02;letter-spacing:-.05em">Born in Mhangura.<br><span class="gold">Built for the world.</span></h2><p class="copy-block">Prod. WemaBeatz blends Trap energy with Dancehall bounce, creating a modern Traphall sound that connects Zimbabwean creativity with Jamaican energy.</p><div class="hero-ctas"><a class="btn btn-primary" href="/about" data-link>Meet WemaBeatz ${icon('arrow')}</a></div></div><div class="about-photo"><img src="/assets/producer-street.webp" alt="Prod. WemaBeatz wearing WEMABEATZ apparel" width="1152" height="1536" loading="lazy"></div></div></section>
+    <section class="section-tight"><div class="container content-grid"><div><span class="eyebrow">The producer</span><h2 style="font-size:clamp(34px,5vw,56px);line-height:1.02;letter-spacing:-.05em">Born in Mhangura.<br><span class="gold">Built for the world.</span></h2><p class="copy-block">Prod. WemaBeatz blends Trap energy with Dancehall bounce, creating a modern Traphall sound that connects Zimbabwean creativity with Jamaican energy.</p><div class="hero-ctas"><a class="btn btn-primary" href="/about" data-link>Meet WemaBeatz ${icon('arrow')}</a></div></div><div class="about-photo home-producer-photo"><img src="/assets/producer-street.webp" alt="Prod. WemaBeatz wearing WEMABEATZ apparel" width="1152" height="1536" loading="lazy"></div></div></section>
     <section class="section-tight"><div class="container panel" style="padding:28px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap"><div><span class="eyebrow">More beats. More value.</span><h2 style="font-size:32px;margin:9px 0">Build a project with bulk deals.</h2><p class="muted" style="margin:0">Choose a package for your next release.</p></div><a class="btn btn-primary" href="/bulk" data-link>Explore bulk packs ${icon('arrow')}</a></div></section>`;
 }
 function discoverPage() {
@@ -226,7 +227,7 @@ function discoverPage() {
   const top=[...all].filter(track=>Number(track.view_count||0)>0).sort((a,b)=>Number(b.view_count||0)-Number(a.view_count||0));
   return `${pageHeading('Music feed','Discover the sound.','Browse the latest WEMABEATZ productions and official channel releases.')}
     <section class="section"><div class="container">
-      ${fresh.length?`<div class="section-head"><div><span class="eyebrow">Latest uploads</span><h2>Fresh releases.</h2></div></div><div class="music-grid">${fresh.slice(0,12).map(trackCard).join('')}</div>`:`<div class="track-empty"><strong>No releases are listed yet.</strong><p>The official WEMABEATZ YouTube channel is available while the website catalogue is being populated.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel ${icon('external',13)}</a><a class="btn btn-ghost" href="/contact" data-link>Contact WemaBeatz</a></div></div>`}
+      ${fresh.length?`<div class="section-head"><div><span class="eyebrow">Latest uploads</span><h2>Fresh releases.</h2></div></div><div class="music-grid">${fresh.slice(0,12).map(trackCard).join('')}</div>`:`<div class="track-empty"><strong>No releases are listed yet.</strong><p>Visit the official WEMABEATZ channel or contact WemaBeatz about a specific production.</p><div class="hero-ctas empty-state-actions"><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel ${icon('external',13)}</a><a class="btn btn-ghost" href="/contact" data-link>Contact WemaBeatz</a></div></div>`}
       ${top.length?`<div class="section-head" style="margin-top:55px"><div><span class="eyebrow">Most viewed</span><h2>Audience favourites.</h2></div></div><div class="music-grid">${top.slice(0,8).map(trackCard).join('')}</div>`:''}
     </div></section>`;
 }
@@ -244,7 +245,7 @@ function storePage() {
   if (state.sort === 'price-low') filtered.sort((a,b) => Number(a.min_price_cents ?? a.price_cents ?? 999999)-Number(b.min_price_cents ?? b.price_cents ?? 999999));
   if (state.sort === 'price-high') filtered.sort((a,b) => Number(b.min_price_cents ?? b.price_cents ?? 0)-Number(a.min_price_cents ?? a.price_cents ?? 0));
   return `${pageHeading('Official catalogue', 'Find your next sound.', 'Browse published beat products and official YouTube previews. Saleable beats show their active licence options.')}
-    <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><select id="store-sort" class="field toolbar-select"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select></div>
+    <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><div class="sort-select-wrap"><label class="sr-only" for="store-sort">Sort beats</label><select id="store-sort" class="field toolbar-select" aria-label="Sort beats"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select><svg class="select-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
       <div class="feed-tabs" style="margin-bottom:12px">${['All',...availableGenres()].map(g=>`<button type="button" class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${esc(g)}">${g==='All'?'All Beats':esc(g)}</button>`).join('')}</div>
       <div class="feed-tabs" style="margin-bottom:20px"><button class="chip ${state.listFilter==='all'?'active':''}" data-action="list-filter" data-filter="all">All releases</button><button class="chip ${state.listFilter==='favorites'?'active':''}" data-action="list-filter" data-filter="favorites">My favourites</button><button class="chip ${state.listFilter==='liked'?'active':''}" data-action="list-filter" data-filter="liked">Liked</button></div>
       ${state.listFilter!=='all'&&!state.user?'<div class="notice">Sign in to see your saved or liked beats.</div>':''}
@@ -275,7 +276,7 @@ function aboutPage() {
         <span class="eyebrow">WEMABEATZ · SINCE 2019</span>
         <h2>Sound that sells.</h2>
         <h3>Connecting Zimbabwean creativity with Jamaican energy.</h3>
-        <p>Modern TrapDancehall production from Mhangura, Zimbabwe, created for artists and listeners worldwide.</p>
+        <p>Modern Traphall production from Mhangura, Zimbabwe, created for artists and listeners worldwide.</p>
       </div>
       <div class="identity-columns">
         <article class="identity-card">
@@ -332,14 +333,14 @@ function contactPage() {
   ];
   return `${pageHeading('Let’s work', 'Connect with Wema.', 'For beats, custom production, licensing, collaborations and support, use the direct contact links below.')}
     <section class="section"><div class="container"><div class="contact-grid">${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
-    <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><img class="ecocash-logo" src="https://upload.wikimedia.org/wikipedia/commons/5/54/EcoCash.png" alt="EcoCash official logo" width="120" height="120" loading="lazy" decoding="async"><small class="ecocash-logo-credit">Logo by EcoCash Holdings · <a href="https://commons.wikimedia.org/wiki/File:EcoCash.png" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0 source</a></small><h3 style="font-size:21px;margin:10px 0">EcoCash · +263 78 476 2920</h3><p class="muted small">EcoCash and direct calls use the same number: +263 78 476 2920. WhatsApp is a separate number: +263 71 305 7303. You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Online push payment becomes available when the merchant API is approved and configured.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
+    <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><img class="ecocash-logo" src="https://upload.wikimedia.org/wikipedia/commons/5/54/EcoCash.png" alt="EcoCash official logo" width="120" height="120" decoding="async" decoding="async"><small class="ecocash-logo-credit">Logo by EcoCash Holdings · <a href="https://commons.wikimedia.org/wiki/File:EcoCash.png" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0 source</a></small><h3 style="font-size:21px;margin:10px 0">EcoCash · +263 78 476 2920</h3><p class="muted small">EcoCash and direct calls use the same number: +263 78 476 2920. WhatsApp is a separate number: +263 71 305 7303. You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Pay via EcoCash USSD or PayPal. Instant online checkout is coming soon.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
 }
 
 function collabPage() {
   const params = new URLSearchParams(location.search);
   const selected = params.get('service') || '';
   return `${pageHeading('Start a project', 'Let’s create something.', 'Send a collaboration, remake, custom beat, production or mixing request. The team will respond using the contact details you provide.')}
-    <section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include as much detail as you can so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> submitting this form sends a real collaboration request to the WEMABEATZ project inbox when the database is configured. A local success message is not shown unless the request is saved.</div></div><form id="collab-form" class="form-card"><div class="form-grid"><div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required maxlength="100" autocomplete="name"></div><div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email"></div><div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required>${['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'].map(x=>`<option ${selected===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…"></textarea></div><div class="form-field full consent-field"><label class="checkbox-row"><input type="checkbox" required> <span>I agree that WEMABEATZ may use these details to respond to my enquiry.</span></label></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ${icon('arrow',14)}</button><p class="form-help" id="collab-status">Please provide a valid email and at least 20 characters of project details.</p></div></div></form></div></section>`;
+    <section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include as much detail as you can so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> We typically reply within 24–48 hours using the contact details you provide.</div></div><form id="collab-form" class="form-card"><div class="form-grid"><div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required maxlength="100" autocomplete="name"></div><div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email"></div><div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required>${['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'].map(x=>`<option ${selected===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…"></textarea></div><div class="form-field full consent-field"><label class="checkbox-row"><input type="checkbox" required> <span>I agree that WEMABEATZ may use these details to respond to my enquiry.</span></label></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ${icon('arrow',14)}</button><p class="form-help" id="collab-status">Please provide a valid email and at least 20 characters of project details.</p></div></div></form></div></section>`;
 }
 
 function termsPage() {
@@ -412,10 +413,10 @@ function playerMarkup() {
   return `<div id="player-bar" class="player-bar"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
   <div id="expanded-player" class="player-expanded"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
-function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav"><div class="mobile-nav-panel"><div style="display:flex;justify-content:space-between;align-items:center"><strong>WEMABEATZ</strong><button class="icon-btn" data-action="mobile-menu">${icon('close')}</button></div><div class="mobile-nav-links">${navItems.map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}<a href="/account" data-link>My Account</a><a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
+function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${navItems.map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
 function drawerMarkup() {
   const empty = state.cart.length === 0;
-  return `<div id="cart-drawer" class="drawer-layer"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
+  return `<div id="cart-drawer" class="drawer-layer" aria-hidden="true"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabindex="-1">
     <div class="modal-head"><h2 id="cart-title">Your cart</h2><button type="button" class="modal-close" data-action="close-cart" aria-label="Close cart">×</button></div>
     <div id="cart-items">${renderCartItems()}</div>
     <div class="hero-ctas" style="flex-direction:column">
@@ -455,12 +456,27 @@ function renderPage() {
 }
 
 function observeReveals() {
-  const els = $$('.reveal');
-  if (!('IntersectionObserver' in window)) { els.forEach(e=>e.classList.add('visible')); return; }
-  const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); } }), { threshold: .08 });
-  els.forEach(el=>observer.observe(el));
+  const elements = $$('.reveal');
+  if (!elements.length) return;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (reducedMotion || !('IntersectionObserver' in window)) {
+    elements.forEach(element => element.classList.add('visible'));
+    return;
+  }
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.04, rootMargin: '0px 0px 80px 0px' });
+  elements.forEach(element => {
+    const rect = element.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.94 && rect.bottom > 0) element.classList.add('visible');
+    else observer.observe(element);
+  });
 }
-
 function updatePlayerUI(track) {
   const bar = $('#player-bar');
   if (!bar) return;
@@ -536,7 +552,7 @@ function openAuth(tab = 'login') {
     ? `<button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">${googleIcon()}</span>Continue with Google</button>`
     : `<button type="button" class="btn btn-ghost btn-block google-login" disabled aria-disabled="true"><span class="google-mark">${googleIcon()}</span>Google sign-in unavailable</button><p class="form-help">Google sign-in is not enabled for this Supabase project yet. Email sign-in remains available.</p>`}
   ${tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : ''}
-  <p class="form-help" id="auth-status" role="status" aria-live="polite">${tab === 'signup' ? 'Email confirmation is required before your first sign-in. If no message arrives, the project email sender must be configured.' : 'Use the email address and password registered to your WEMABEATZ account.'}</p>`);
+  <p class="form-help" id="auth-status" role="status" aria-live="polite">${tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Use the email address and password registered to your WEMABEATZ account.'}</p>`);
 }
 
 async function handleAuthSubmit(form) {
@@ -567,8 +583,8 @@ async function handleAuthSubmit(form) {
       });
       if (error) {
         const message=String(error.message||'');
-        if (/email_address_not_authorized/i.test(message)) throw new Error('Supabase’s default email sender only delivers to authorised team addresses. Custom SMTP must be configured before public email verification can work.');
-        if (/over_email_send_rate_limit|rate limit/i.test(message)) throw new Error('The email verification limit has been reached. Configure custom SMTP in Supabase Auth before retrying.');
+        if (/email_address_not_authorized/i.test(message)) throw new Error('We could not send your verification email right now. Please contact WEMABEATZ support for account activation.');
+        if (/over_email_send_rate_limit|rate limit/i.test(message)) throw new Error('The verification email limit has been reached. Please try again later or contact WEMABEATZ support.');
         throw error;
       }
       if (data.session) {
@@ -578,7 +594,7 @@ async function handleAuthSubmit(form) {
         toast('Your WEMABEATZ account has been created.', 'success');
       } else {
         const status = $('#auth-status');
-        if (status) status.textContent = 'Account request received. Check your email and open the WEMABEATZ confirmation link to activate your account.';
+        if (status) status.textContent = 'Account request received. Check your inbox for the WEMABEATZ confirmation link.';
         toast('Check your email to confirm your WEMABEATZ account.', 'success', 6500);
       }
       return;
@@ -694,7 +710,7 @@ function addToCart(track, licenseId = null) {
   if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
   state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, price_cents: license.price_cents });
   saveCart();
-  const drawer = $('#cart-drawer'); if (drawer) { $('#cart-items').innerHTML=renderCartItems(); drawer.classList.add('open'); }
+  openDrawer();
   toast(`${track.title} added to your cart.`, 'success');
 }
 
@@ -774,8 +790,27 @@ async function openAdminProof(paymentId) {
   if (!opened) toast('The proof link is ready, but your browser blocked the new tab. Allow pop-ups and try again.','warning',6500);
 }
 
-function closeDrawer() { $('#cart-drawer')?.classList.remove('open'); }
-function openDrawer() { const host=$('#cart-items'); if(host) host.innerHTML=renderCartItems(); updateCartDrawerState(); $('#cart-drawer')?.classList.add('open'); $('#cart-drawer .modal-close')?.focus(); }
+function closeDrawer() {
+  const layer = $('#cart-drawer');
+  const wasOpen = Boolean(layer?.classList.contains('open'));
+  layer?.classList.remove('open');
+  layer?.setAttribute('aria-hidden', 'true');
+  document.body.classList.remove('drawer-open');
+  if (wasOpen && drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
+  drawerReturnFocus = null;
+}
+function openDrawer() {
+  const layer = $('#cart-drawer');
+  if (!layer) return;
+  if (!layer.classList.contains('open')) drawerReturnFocus = document.activeElement;
+  const host = $('#cart-items');
+  if (host) host.innerHTML = renderCartItems();
+  updateCartDrawerState();
+  layer.classList.add('open');
+  layer.setAttribute('aria-hidden', 'false');
+  document.body.classList.add('drawer-open');
+  layer.querySelector('.modal-close')?.focus();
+}
 
 function chooseBulk(packId) {
   if (state.cart.length) return toast('Clear your current cart before building a bulk package.', 'info', 5000);
@@ -1045,7 +1080,14 @@ async function copyText(value) {
   if (!copied) throw new Error('Copy is unavailable in this browser. Please select and copy the text manually.');
   return true;
 }
-function mobileMenu() { $('#mobile-nav')?.classList.toggle('open'); }
+function mobileMenu(forceOpen) {
+  const nav = $('#mobile-nav');
+  if (!nav) return;
+  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !nav.classList.contains('open');
+  nav.classList.toggle('open', shouldOpen);
+  nav.setAttribute('aria-hidden', String(!shouldOpen));
+  $('[data-action="mobile-menu"]')?.setAttribute('aria-expanded', String(shouldOpen));
+}
 function focusSearch() {
   showModal('Search WEMABEATZ', `<form id="search-form" class="search-modal-form">
     <label for="global-search">Find a beat, artist or genre</label>
@@ -1059,7 +1101,7 @@ function submitSearch(form) {
   state.genre = 'All';
   state.listFilter = 'all';
   closeModal();
-  if (state.route !== '/store') { history.pushState({}, '', '/store'); state.route = '/store'; }
+  if (state.route !== '/store') { clearToasts(); history.pushState({}, '', '/store'); state.route = '/store'; }
   renderPage();
   window.scrollTo({ top: 0, behavior: 'instant' });
   $('#store-search')?.focus();
@@ -1067,12 +1109,13 @@ function submitSearch(form) {
 function navigate(path, options={}) {
   if(!path.startsWith('/')) path=`/${path}`;
   if(path===state.route) return;
+  clearToasts();
   history.pushState({},'',path);
   state.route=path;
   if(path==='/store' && !options.preserveStoreState) { state.search=''; state.genre='All'; state.listFilter='all'; }
   renderPage();
   if(!options.preserveScroll) window.scrollTo({top:0,behavior:'instant'});
-  $('#mobile-nav')?.classList.remove('open');
+  mobileMenu(false);
 }
 
 // Broken remote artwork falls back to the locally bundled brand image without inline event handlers.
@@ -1091,19 +1134,25 @@ document.addEventListener('click', event => {
     event.preventDefault(); navigate(anchor.getAttribute('href'));
   }
 });
-window.addEventListener('popstate',()=>{state.route=location.pathname;renderPage();});
+window.addEventListener('popstate',()=>{clearToasts();state.route=location.pathname;renderPage();});
 
 document.addEventListener('click', async event => {
+  if (!event.target.closest('.theme-wrap')) {
+    $('#theme-menu')?.classList.add('hidden');
+    $('[data-action="theme-menu"]')?.setAttribute('aria-expanded', 'false');
+  }
+  if (event.target.id === 'cart-drawer') { closeDrawer(); return; }
+  if (event.target.id === 'mobile-nav') { mobileMenu(false); return; }
   const button=event.target.closest('[data-action]'); if(!button) return;
   const action=button.dataset.action;
   try {
     if(action==='reload') location.reload();
-    else if(action==='auth') openAuth();
+    else if(action==='auth') { mobileMenu(false); openAuth(); }
     else if(action==='close-modal') closeModal();
     else if(action==='auth-tab') openAuth(button.dataset.tab);
     else if(action==='google-login') {
-      if (!CONFIG.googleOAuthEnabled) throw new Error('Google sign-in is not enabled for this Supabase project yet.');
-      if (!supabase) throw new Error('Google sign-in is not connected. Use email sign-in or contact support.');
+      if (!CONFIG.googleOAuthEnabled) throw new Error('Sign in with your email address and password below.');
+      if (!supabase) throw new Error('Email sign-in is available below.');
       const redirectTo = new URL('/account', CONFIG.siteUrl).toString();
       const { error } = await supabase.auth.signInWithOAuth({ provider:'google', options:{ redirectTo } });
       if (error) throw error;
@@ -1194,8 +1243,13 @@ document.addEventListener('change',async event=>{
   }
 });
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');$('#mobile-nav')?.classList.remove('open');$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');return;}
-  const modal=$('#active-modal .modal');
+  if(event.key==='Escape'){
+    const themeWasOpen = Boolean($('#theme-menu') && !$('#theme-menu').classList.contains('hidden'));
+    closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');mobileMenu(false);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');
+    if(themeWasOpen) $('[data-action="theme-menu"]')?.focus();
+    return;
+  }
+  const modal=$('#active-modal .modal') || $('#cart-drawer.open .drawer');
   if(event.key==='Tab'&&modal){
     const focusable=$$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
     if(!focusable.length){event.preventDefault();modal.focus();return;}
