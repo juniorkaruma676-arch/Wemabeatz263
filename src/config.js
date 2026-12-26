@@ -8,6 +8,7 @@ export const CONFIG = Object.freeze({
   supabaseAnonKey: env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_6tr1YG7Z73m7THc4uusZPg_PEj9LVrQ',
   youtubeUrl: env.VITE_YOUTUBE_CHANNEL_URL || 'https://www.youtube.com/@prod.wemabeatz263',
   youtubeHandle: env.VITE_YOUTUBE_CHANNEL_HANDLE || 'prod.wemabeatz263',
+  googleOAuthEnabled: String(env.VITE_GOOGLE_OAUTH_ENABLED || 'false') === 'true',
   contacts: {
     whatsappNumber: '+263713057303',
     callNumber: '+263784762920',
