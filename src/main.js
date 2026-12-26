@@ -1211,7 +1211,7 @@ document.addEventListener('click', async event => {
     }
     else if(action==='share-beat') {const url=`${CONFIG.siteUrl}/beat/${button.dataset.slug}`;await copyText(url);toast('Beat link copied.','success');}
     else if(action==='copy') {await copyText(button.dataset.copy);toast('Copied to clipboard.','success');}
-  } catch(error) { console.error(`[WEMABEATZ] ${action} failed`,error); toast(error.message||'Something went wrong. Please try again.','error',6000); }
+  } catch(error) { toast(error.message||'Something went wrong. Please try again.','error',6000); }
 });
 
 document.addEventListener('submit', async event=>{
@@ -1228,7 +1228,7 @@ document.addEventListener('submit', async event=>{
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
     if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
     if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
-  } catch(error) { console.error('[WEMABEATZ] form submission failed',error); toast(error.message||'Your request could not be completed.','error',6500); const status=form.querySelector('.form-help');if(status)status.textContent=error.message; }
+  } catch(error) { toast(error.message||'Your request could not be completed.','error',6500); const status=form.querySelector('.form-help');if(status)status.textContent=error.message; }
 });
 
 document.addEventListener('input',event=>{
@@ -1279,12 +1279,11 @@ async function init() {
       supabase.auth.onAuthStateChange(async (_event,session)=>{
         if (_event === 'PASSWORD_RECOVERY') { showModal('Set a new password', `<form id="password-update-form"><div class="form-field"><label>New password</label><input name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-field"><label>Confirm password</label><input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button></form>`); }
         state.user=session?.user||null;
-        await refreshUser().catch(console.error);
+        await refreshUser().catch(() => toast('Your session could not be refreshed. Please sign in again.', 'warning', 5500));
         if (!['TOKEN_REFRESHED'].includes(_event)) renderPage();
       });
     }
-  } catch(error) {
-    console.error('[WEMABEATZ] Startup error:',error);
+  } catch {
     $('#app').innerHTML=`<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>The website could not finish loading. The rest of the site is still available after refreshing.</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
     toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.','error',6500);
   } finally {
