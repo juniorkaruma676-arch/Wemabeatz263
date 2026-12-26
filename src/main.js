@@ -199,10 +199,11 @@ function gridOrEmpty(list, emptyTitle = 'No releases yet', emptyText = 'New WEMA
 
 function homePage() {
   const all=currentCatalogue();
-  const featured=all.filter(track=>track.featured||track.is_featured).slice(0,4);
-  const top=featured.length?featured:all.slice(0,4);
+  const manual=all.filter(track=>track.source==='manual');
+  const featured=manual.filter(track=>track.featured||track.is_featured).slice(0,4);
+  const top=featured.length?featured:manual.slice(0,4);
   const latest=[...all].sort((a,b)=>new Date(b.published_at||b.created_at||0)-new Date(a.published_at||a.created_at||0)).slice(0,4);
-  const trending=[...all].sort((a,b)=>Number(b.trending_score||b.view_count||0)-Number(a.trending_score||a.view_count||0)).slice(0,4);
+  const trending=[...all].filter(track=>Number(track.trending_score||0)>0||Number(track.view_count||0)>0||Number(track.play_count||0)>0).sort((a,b)=>(Number(b.trending_score||0)+Number(b.view_count||0)+Number(b.play_count||0))-(Number(a.trending_score||0)+Number(a.view_count||0)+Number(a.play_count||0))).slice(0,4);
   const releaseSections=`
     ${top.length?`<section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Selected productions</span><h2>Top beats.</h2><p>Preview a production and choose the licence that fits your release.</p></div><a class="text-link" href="/store" data-link>View full store ${icon('arrow',14)}</a></div><div class="music-grid">${top.map(trackCard).join('')}</div></div></section>`:''}
     ${latest.length?`<section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Fresh from the studio</span><h2>New releases.</h2></div><a class="text-link" href="/discover" data-link>Discover releases ${icon('arrow',14)}</a></div><div class="music-grid">${latest.map(trackCard).join('')}</div></div></section>`:''}
@@ -222,7 +223,7 @@ function homePage() {
 function discoverPage() {
   const all=currentCatalogue();
   const fresh=[...all].sort((a,b)=>new Date(b.published_at||b.created_at||0)-new Date(a.published_at||a.created_at||0));
-  const top=[...all].sort((a,b)=>Number(b.view_count||0)-Number(a.view_count||0));
+  const top=[...all].filter(track=>Number(track.view_count||0)>0).sort((a,b)=>Number(b.view_count||0)-Number(a.view_count||0));
   return `${pageHeading('Music feed','Discover the sound.','Browse the latest WEMABEATZ productions and official channel releases.')}
     <section class="section"><div class="container">
       ${fresh.length?`<div class="section-head"><div><span class="eyebrow">Latest uploads</span><h2>Fresh releases.</h2></div></div><div class="music-grid">${fresh.slice(0,12).map(trackCard).join('')}</div>`:`<div class="track-empty"><strong>No releases are listed yet.</strong><p>The official WEMABEATZ YouTube channel is available while the website catalogue is being populated.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel ${icon('external',13)}</a><a class="btn btn-ghost" href="/contact" data-link>Contact WemaBeatz</a></div></div>`}
@@ -242,7 +243,7 @@ function storePage() {
   if (state.sort === 'popular') filtered.sort((a,b) => (Number(b.trending_score || 0) + Number(b.view_count || 0) + Number(b.play_count || 0))-(Number(a.trending_score || 0) + Number(a.view_count || 0) + Number(a.play_count || 0)));
   if (state.sort === 'price-low') filtered.sort((a,b) => Number(a.min_price_cents ?? a.price_cents ?? 999999)-Number(b.min_price_cents ?? b.price_cents ?? 999999));
   if (state.sort === 'price-high') filtered.sort((a,b) => Number(b.min_price_cents ?? b.price_cents ?? 0)-Number(a.min_price_cents ?? a.price_cents ?? 0));
-  return `${pageHeading('Official catalogue', 'Find your next sound.', 'Preview productions, search by title or genre, and choose the licence that fits your release.')}
+  return `${pageHeading('Official catalogue', 'Find your next sound.', 'Browse published beat products and official YouTube previews. Saleable beats show their active licence options.')}
     <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><select id="store-sort" class="field toolbar-select"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select></div>
       <div class="feed-tabs" style="margin-bottom:12px">${['All',...availableGenres()].map(g=>`<button type="button" class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${esc(g)}">${g==='All'?'All Beats':esc(g)}</button>`).join('')}</div>
       <div class="feed-tabs" style="margin-bottom:20px"><button class="chip ${state.listFilter==='all'?'active':''}" data-action="list-filter" data-filter="all">All releases</button><button class="chip ${state.listFilter==='favorites'?'active':''}" data-action="list-filter" data-filter="favorites">My favourites</button><button class="chip ${state.listFilter==='liked'?'active':''}" data-action="list-filter" data-filter="liked">Liked</button></div>
