@@ -3,7 +3,7 @@ export const CONFIG = Object.freeze({
   siteName: 'WEMABEATZ',
   producer: 'Prod. WemaBeatz',
   tagline: 'Beats That Hit Different',
-  siteUrl: env.VITE_SITE_URL || 'https://wemabeatz.pages.dev',
+  siteUrl: env.VITE_SITE_URL || 'https://wemabeatz263.pages.dev',
   supabaseUrl: env.VITE_SUPABASE_URL || '',
   supabaseAnonKey: env.VITE_SUPABASE_ANON_KEY || '',
   youtubeUrl: env.VITE_YOUTUBE_CHANNEL_URL || 'https://www.youtube.com/@prod.wemabeatz263',
