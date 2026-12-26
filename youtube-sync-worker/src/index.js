@@ -91,6 +91,121 @@ async function sync(env) {
   return {ok:true,synced,channel:channel.snippet?.title || 'WEMABEATZ',checked:ids.length,updated_at:new Date().toISOString()};
 }
 
+
+async function platformHealthCheck(env) {
+  const started = Date.now();
+  const siteUrl = 'https://wemabeatz263.pages.dev';
+  const apiKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+
+  async function runCheck(name, operation) {
+    const checkStarted = Date.now();
+    try {
+      const result = await operation();
+      return {
+        name,
+        status: result?.status || 'healthy',
+        duration_ms: Date.now() - checkStarted,
+        details: result?.details || {}
+      };
+    } catch (error) {
+      return {
+        name,
+        status: 'critical',
+        duration_ms: Date.now() - checkStarted,
+        error: String(error?.message || error).slice(0, 240)
+      };
+    }
+  }
+
+  const checks = await Promise.all([
+    runCheck('website', async () => {
+      const response = await fetch(siteUrl, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('Production homepage returned HTTP ' + response.status);
+      return { details: { http_status: response.status } };
+    }),
+    runCheck('catalogue_api', async () => {
+      const response = await fetch(siteUrl + '/api/catalog', {
+        headers: { 'cache-control': 'no-cache' },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error('Catalogue API returned HTTP ' + response.status);
+      const data = await response.json();
+      if (data.status !== 'ready' || !Array.isArray(data.beats) || !Array.isArray(data.youtube)) {
+        throw new Error('Catalogue API response is missing expected data');
+      }
+      return { details: { status: data.status, beats: data.beats.length, youtube_previews: data.youtube.length } };
+    }),
+    runCheck('supabase_auth_google', async () => {
+      if (!apiKey) throw new Error('Supabase Worker secret is missing');
+      const response = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/settings', {
+        headers: { apikey: apiKey },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error('Supabase Auth settings returned HTTP ' + response.status);
+      const settings = await response.json();
+      const googleEnabled = settings?.external?.google === true;
+      return {
+        status: googleEnabled ? 'healthy' : 'warning',
+        details: { auth_api: 'reachable', google_oauth_enabled: googleEnabled }
+      };
+    }),
+    runCheck('youtube_database_access', async () => {
+      const rows = await supabase(env, 'youtube_imports?select=video_id,synced_at&order=synced_at.desc&limit=1');
+      const latest = rows?.[0];
+      if (!latest) {
+        return { status: 'warning', details: { access: 'ok', imported_videos: 0, note: 'No YouTube imports recorded yet' } };
+      }
+      const ageMinutes = Math.max(0, Math.round((Date.now() - new Date(latest.synced_at).getTime()) / 60000));
+      return {
+        status: ageMinutes <= 90 ? 'healthy' : 'warning',
+        details: { access: 'ok', latest_synced_at: latest.synced_at, age_minutes: ageMinutes }
+      };
+    }),
+    runCheck('github_ci', async () => {
+      const response = await fetch('https://api.github.com/repos/juniorkaruma676-arch/Wemabeatz263/actions/workflows/ci.yml/runs?per_page=1', {
+        headers: { accept: 'application/vnd.github+json', 'user-agent': 'WEMABEATZ-Health-Monitor' },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error('GitHub Actions API returned HTTP ' + response.status);
+      const data = await response.json();
+      const latest = data.workflow_runs?.[0];
+      if (!latest) return { status: 'warning', details: { note: 'No CI runs found' } };
+      const passed = latest.status === 'completed' && latest.conclusion === 'success';
+      return {
+        status: passed ? 'healthy' : 'warning',
+        details: { run_status: latest.status, conclusion: latest.conclusion || null, updated_at: latest.updated_at }
+      };
+    })
+  ]);
+
+  const overall_status = checks.some(item => item.status === 'critical')
+    ? 'critical'
+    : checks.some(item => item.status !== 'healthy') ? 'warning' : 'healthy';
+  const record = {
+    checked_at: new Date().toISOString(),
+    overall_status,
+    checks,
+    duration_ms: Date.now() - started
+  };
+
+  try {
+    await supabase(env, 'platform_health_checks', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify(record)
+    });
+  } catch (error) {
+    console.error('[WEMABEATZ Health] Could not save check record:', error?.message || error);
+  }
+
+  console.log('[WEMABEATZ Health]', JSON.stringify({
+    checked_at: record.checked_at,
+    overall_status,
+    checks: checks.map(({ name, status, duration_ms, error }) => ({ name, status, duration_ms, error }))
+  }));
+  return record;
+}
+
 function constantTimeEqual(a,b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
   let mismatch=0;
@@ -106,5 +221,12 @@ export default {
     try { return Response.json(await sync(env)); }
     catch(error) { return Response.json({error:error.message},{status:502}); }
   },
-  async scheduled(_event,env,ctx) { ctx.waitUntil(sync(env).catch(error=>console.error('[WEMABEATZ YouTube sync] scheduled run failed:',error))); }
+  async scheduled(event,env,ctx) {
+    const scheduledAt = new Date(event.scheduledTime || Date.now());
+    ctx.waitUntil(platformHealthCheck(env).catch(error => console.error('[WEMABEATZ Health] scheduled check failed:', error)));
+    // The cron runs every ten minutes; keep the YouTube statistics import hourly.
+    if (scheduledAt.getUTCMinutes() === 0) {
+      ctx.waitUntil(sync(env).catch(error => console.error('[WEMABEATZ YouTube sync] scheduled run failed:', error)));
+    }
+  }
 };

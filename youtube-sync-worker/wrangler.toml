@@ -4,7 +4,7 @@ compatibility_date = "2026-12-26"
 workers_dev = true
 
 [triggers]
-crons = ["0 * * * *"]
+crons = ["*/10 * * * *"]
 
 # Required Worker secrets: YOUTUBE_API_KEY, SUPABASE_SECRET_KEY, SYNC_SECRET
 # Legacy SUPABASE_SERVICE_ROLE_KEY remains supported for existing deployments.

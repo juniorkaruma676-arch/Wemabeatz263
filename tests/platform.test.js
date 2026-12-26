@@ -148,7 +148,9 @@ test('YouTube Worker imports every uploads-playlist page and supports the Supaba
   assert.ok(worker.includes('while(true)'));
   assert.ok(worker.includes('env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY'));
   assert.ok(worker.includes('apikey: apiKey'));
-  assert.ok(wrangler.includes('crons = ["0 * * * *"]'));
+  assert.ok(worker.includes('platform_health_checks'));
+  assert.ok(worker.includes('scheduledAt.getUTCMinutes() === 0'));
+  assert.ok(wrangler.includes('crons = ["*/10 * * * *"]'));
   assert.ok(wrangler.includes('SUPABASE_SECRET_KEY'));
 });
 
