@@ -112,13 +112,14 @@ function socialIcon(name) {
 
 function header() {
   const active = state.route;
+  const unreadNotifications = Array.isArray(state.notifications) ? state.notifications.filter(item => !item.read_at && !item.read && !item.is_read).length : 0;
   return `<header class="site-header"><div class="container nav-wrap">
     <a class="brand" href="/" data-link aria-label="WEMABEATZ home"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><span class="brand-copy"><strong>WEMABEATZ</strong><span>BEATS THAT HIT DIFFERENT</span></span></a>
     <nav class="nav-links" aria-label="Main navigation">${navItems.map(([label, href]) => `<a href="${href}" data-link class="${active === href || (href !== '/' && active.startsWith(href)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <div class="nav-actions">
       <button type="button" class="icon-btn search-top" data-action="focus-search" aria-label="Search beats">${icon('search')}</button>
       <div class="theme-wrap"><button type="button" class="icon-btn" data-action="theme-menu" aria-label="Choose theme" aria-haspopup="true" aria-expanded="false">${icon('palette')}</button><div id="theme-menu" class="panel hidden theme-menu" role="menu" aria-label="Website themes">${THEME_OPTIONS.map(theme=>`<button type="button" role="menuitemradio" aria-checked="${state.theme===theme.id}" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}">${theme.label}</button>`).join('')}</div></div>
-      <button type="button" class="icon-btn notification-btn" data-action="notifications" aria-label="Notifications">${icon('bell')}</button>
+      <button type="button" class="icon-btn notification-btn" data-action="notifications" aria-label="${unreadNotifications ? `Notifications, ${unreadNotifications} unread` : 'Notifications'}">${icon('bell')}${unreadNotifications > 0 ? `<span class="pill-count notification-count">${unreadNotifications > 9 ? '9+' : unreadNotifications}</span>` : ''}</button>
       <button type="button" class="icon-btn cart-btn" data-action="cart" aria-label="Open cart"><span class="header-action-icon">${icon('cart')}</span><span class="pill-count cart-count" id="cart-count">${state.cart.length}</span></button>
       ${state.user ? `<a class="btn btn-sm btn-ghost login-btn" href="/account" data-link>My Account</a>` : `<button class="btn btn-sm btn-primary login-btn" data-action="auth">Sign In</button>`}
       <button type="button" class="icon-btn mobile-menu-btn" data-action="mobile-menu" aria-label="Open menu" aria-controls="mobile-nav" aria-expanded="false">${icon('menu')}</button>
@@ -533,7 +534,7 @@ function googleIcon() {
 }
 function openAuth(tab = 'login') {
   tab = tab === 'signup' ? 'signup' : 'login';
-  if (!authReady) { toast('Account services are not connected yet. Configure Supabase to enable secure sign-in.', 'error', 6000); return; }
+  if (!authReady) { toast('Account access is temporarily unavailable. Please try again later.', 'error', 6000); return; }
   showModal('WEMABEATZ account', `<div class="feed-tabs auth-tabs" role="tablist" aria-label="Account access">
     <button type="button" role="tab" id="auth-tab-login" aria-controls="auth-panel" aria-selected="${tab === 'login'}" class="chip ${tab === 'login' ? 'active' : ''}" data-action="auth-tab" data-tab="login">Sign in</button>
     <button type="button" role="tab" id="auth-tab-signup" aria-controls="auth-panel" aria-selected="${tab === 'signup'}" class="chip ${tab === 'signup' ? 'active' : ''}" data-action="auth-tab" data-tab="signup">Create account</button>
@@ -547,10 +548,9 @@ function openAuth(tab = 'login') {
       <div class="form-field full"><button class="btn btn-primary btn-block" type="submit">${tab === 'login' ? 'Sign in' : 'Create account'}</button></div>
     </div></form>
   </div>
-  <div class="divider auth-divider"><span>OR CONTINUE WITH</span></div>
   ${CONFIG.googleOAuthEnabled
-    ? `<button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">${googleIcon()}</span>Continue with Google</button>`
-    : `<button type="button" class="btn btn-ghost btn-block google-login" disabled aria-disabled="true"><span class="google-mark">${googleIcon()}</span>Google sign-in unavailable</button><p class="form-help">Google sign-in is not enabled for this Supabase project yet. Email sign-in remains available.</p>`}
+    ? `<div class="divider auth-divider"><span>OR CONTINUE WITH</span></div><button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">${googleIcon()}</span>Continue with Google</button>`
+    : `<p class="form-help auth-email-hint">Sign in with email below.</p>`}
   ${tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : ''}
   <p class="form-help" id="auth-status" role="status" aria-live="polite">${tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Use the email address and password registered to your WEMABEATZ account.'}</p>`);
 }
