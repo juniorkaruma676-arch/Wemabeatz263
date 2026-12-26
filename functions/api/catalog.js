@@ -38,7 +38,7 @@ function xmlAttribute(entry, tagName, attributeName) {
  * prices or downloadable master files.
  */
 export function parseYouTubeAtomFeed(xml) {
-  const entries = String(xml || '').match(/<entry\\b[\\s\\S]*?<\\/entry>/gi) || [];
+  const entries = String(xml || '').match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   const videos = [];
   for (const entry of entries) {
     const videoId = xmlTag(entry, 'yt:videoId');
@@ -80,10 +80,10 @@ async function fetchPublicChannelFeed(handle) {
     if (!channelResponse.ok) return [];
     const page = await channelResponse.text();
     const channelId =
-      page.match(/<meta\\s+itemprop=["']channelId["']\\s+content=["'](UC[A-Za-z0-9_-]{20,})["']/i)?.[1] ||
-      page.match(/"externalId"\\s*:\\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1] ||
-      page.match(/"channelId"\\s*:\\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1] ||
-      page.match(/"browseId"\\s*:\\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1];
+      page.match(/<meta\s+itemprop=["']channelId["']\s+content=["'](UC[A-Za-z0-9_-]{20,})["']/i)?.[1] ||
+      page.match(/"externalId"\s*:\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1] ||
+      page.match(/"channelId"\s*:\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1] ||
+      page.match(/"browseId"\s*:\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1];
     if (!channelId) return [];
 
     const feedResponse = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, {
