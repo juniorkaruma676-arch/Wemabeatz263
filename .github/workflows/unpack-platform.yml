@@ -58,6 +58,11 @@ jobs:
                   if relative.name in (".env", ".dev.vars"):
                       skipped += 1
                       continue
+                  # The GitHub App runner lacks the workflow-write permission.
+                  # Upload the bundled CI workflow separately through the GitHub contents API.
+                  if relative.as_posix() == ".github/workflows/ci.yml":
+                      skipped += 1
+                      continue
 
                   unix_mode = (info.external_attr >> 16) & 0o170000
                   if unix_mode == stat.S_IFLNK:
@@ -83,7 +88,7 @@ jobs:
               "The WEMABEATZ-NEW-PLATFORM.zip archive was extracted into the repository root by GitHub Actions.\n",
               encoding="utf-8"
           )
-          print(f"Extracted {written} project files. Skipped {skipped} unsafe or excluded entries.")
+          print(f"Extracted {written} project files. Skipped {skipped} excluded entries.")
           PY
 
       - name: Commit all extracted project files
