@@ -433,7 +433,7 @@ function updatePlayerUI(track) {
   const playable = Boolean(track && (track.source === 'audio' || track.source === 'youtube'));
   const canSkip = Boolean(track && queueLength() > 1);
   ['#player-play','#expanded-play'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
-  $('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
+  $$('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
   ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!track || track.source!=='audio'; });
   if (!track) {
     bar.classList.add('visible');
@@ -1146,7 +1146,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Escape'){closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');$('#mobile-nav')?.classList.remove('open');$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');return;}
   const modal=$('#active-modal .modal');
   if(event.key==='Tab'&&modal){
-    const focusable=$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
+    const focusable=$$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
     if(!focusable.length){event.preventDefault();modal.focus();return;}
     const first=focusable[0],last=focusable[focusable.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
