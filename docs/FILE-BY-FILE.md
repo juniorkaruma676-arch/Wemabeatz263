@@ -1,0 +1,29 @@
+# Repository map
+
+- `index.html` — Vite entry HTML and root application mount.
+- `src/main.js` — client-side application, routing, page views, account/admin actions and interactions.
+- `src/styles.css` — responsive WEMABEATZ styling, design tokens, motion and components.
+- `src/config.js` — public brand, contact, URL and price configuration; no secrets.
+- `src/lib/api.js` — frontend API helpers.
+- `src/lib/supabase.js` — browser Supabase client bootstrap from public build variables.
+- `src/lib/player.js` — audio/YouTube playback controller and Media Session integration.
+- `src/lib/documents.js` — member card, purchase ticket and licence PDF generation.
+- `src/lib/toast.js` — user notification/toast handling.
+- `src/lib/format.js` — display formatting helpers.
+- `functions/` — Cloudflare Pages Functions (server routes).
+- `functions/_shared/` — common response, Supabase REST/Auth and Paynow validation helpers.
+- `functions/api/catalog.js` — public catalogue reads using the public key and RLS.
+- `functions/api/orders/create.js` — authenticated order creation against database-authoritative prices.
+- `functions/api/payments/` — Paynow checkout/status and manual proof submission.
+- `functions/api/webhooks/paynow.js` — signed provider callback plus independent status verification.
+- `functions/api/download.js` — owner/payment/licence checks and short-lived private file URLs.
+- `functions/api/admin/` — admin-only proof and YouTube sync actions.
+- `functions/beat/[slug].js` — beat-specific SEO metadata and social previews.
+- `supabase/migrations/0001_wemabeatz.sql` — initial schema, RLS, storage buckets, order/ticket/licence triggers and restricted RPC functions.
+- `youtube-sync-worker/` — independently deployed hourly YouTube uploads playlist importer and statistics sampler.
+- `public/assets/` — optimized images made from the supplied logo, bulk-deal art, producer image and profile infographic.
+- `tests/platform.test.js` — Node built-in automated source/security/payment/config checks.
+- `.github/workflows/ci.yml` — GitHub Actions test and Vite build checks.
+- `.env.example` — variable names and descriptions only; no real credentials.
+- `wrangler.toml` — Cloudflare Pages build output / runtime compatibility.
+- `README.md` and `DEPLOYMENT-START-HERE.md` — architecture, provider limitations, deployment and production testing instructions.

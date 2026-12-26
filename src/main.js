@@ -1,0 +1,1025 @@
+import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS } from './config.js';
+import { supabase, authReady, currentSession } from './lib/supabase.js';
+import { api, authenticatedApi, getCatalog } from './lib/api.js';
+import { esc, money, compact, date, slugify } from './lib/format.js';
+import { toast } from './lib/toast.js';
+import { playTrack, pauseTrack, next, previous, seek, getCurrentTrack, setQueue } from './lib/player.js';
+import { downloadPurchaseTicket, downloadLicenceAgreement } from './lib/documents.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const state = {
+  route: location.pathname,
+  catalog: { beats: [], youtube: [], status: 'loading' },
+  user: null,
+  profile: null,
+  isAdmin: false,
+  cart: loadCart(),
+  theme: localStorage.getItem('wb-theme') || 'dark',
+  search: '',
+  genre: 'All',
+  listFilter: 'all',
+  sort: 'newest',
+  favourites: new Set(),
+  likes: new Set(),
+  notifications: [],
+  currentPlayer: null,
+  adminTab: 'overview',
+  adminBeats: [],
+  selectedBulkPack: null,
+  pendingManualOrder: null
+};
+
+function loadCart() { try { const value = JSON.parse(localStorage.getItem('wb-cart') || '[]'); return Array.isArray(value) ? value.slice(0, 50) : []; } catch { return []; } }
+function saveCart() { localStorage.setItem('wb-cart', JSON.stringify(state.cart)); updateCartCount(); }
+function updateCartCount() { const count = $('#cart-count'); if (count) count.textContent = state.cart.length; }
+function applyTheme(theme) { state.theme = theme; document.documentElement.dataset.theme = theme; localStorage.setItem('wb-theme', theme); }
+applyTheme(state.theme);
+
+const navItems = [
+  ['Home', '/'], ['Discover', '/discover'], ['Beat Store', '/store'], ['Bulk Deals', '/bulk'],
+  ['About', '/about'], ['Placements', '/placements'], ['Services', '/services'], ['Contact', '/contact']
+];
+const links = {
+  whatsapp: `https://wa.me/${CONFIG.contacts.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent('Hi WemaBeatz, I would like to enquire about your beats and services.')}`,
+  call: `tel:${CONFIG.contacts.callNumber}`,
+  email: `mailto:${CONFIG.contacts.email}?subject=${encodeURIComponent('WEMABEATZ enquiry')}`,
+  youtube: CONFIG.youtubeUrl,
+  beatstars: CONFIG.contacts.beatstars,
+  tiktok: CONFIG.contacts.tiktok,
+  instagram: CONFIG.contacts.instagram,
+  paypal: CONFIG.contacts.paypal,
+  ecocashDial: 'tel:*151%23'
+};
+
+function icon(name, size = 18) {
+  const paths = {
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
+    cart: '<path d="M3 4h2l2.2 11h10.6l2-8H6"/><circle cx="9" cy="19" r="1"/><circle cx="17" cy="19" r="1"/>',
+    bell: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+    palette: '<circle cx="12" cy="12" r="9"/><path d="M7 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4m4-5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m5 4a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3m-3 7h1a2 2 0 0 0 0-4h-1a2 2 0 0 0-2 2 2 2 0 0 0 2 2Z"/>',
+    play: '<path d="m8 5 11 7-11 7z"/>', pause: '<path d="M8 5h3v14H8zm6 0h3v14h-3z"/>',
+    prev: '<path d="M6 5v14M19 5 8 12l11 7z"/>', next: '<path d="M18 5v14M5 5l11 7-11 7z"/>',
+    arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>', external: '<path d="M14 4h6v6m0-6-9 9"/><path d="M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"/>',
+    heart: '<path d="M20.8 8.8c0 5.2-8.8 10.2-8.8 10.2S3.2 14 3.2 8.8A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.6Z"/>',
+    star: '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
+    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    shield: '<path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="m8.5 12 2.2 2.2 4.8-4.8"/>',
+    headphones: '<path d="M3 13v-1a9 9 0 0 1 18 0v1M3 13h4v7H5a2 2 0 0 1-2-2zm18 0h-4v7h2a2 2 0 0 0 2-2z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    check: '<path d="m5 12 4 4L19 6"/>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    phone: '<path d="M7 3h4l2 5-3 2a14 14 0 0 0 4 4l2-3 5 2v4a2 2 0 0 1-2 2C10 19 5 14 5 5a2 2 0 0 1 2-2Z"/>',
+    zap: '<path d="m13 2-3 9h7l-6 11 2-9H6z"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.5.9l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.5-.9l-1.7.6-1.4-2.4L7.7 15a7 7 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.7.6a8 8 0 0 1 1.5-.9l.3-1.8H14l.3 1.8a8 8 0 0 1 1.5.9l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1-.1 1.8Z"/>',
+    menuDots: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
+  };
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.zap}</svg>`;
+}
+
+function socialIcon(name) {
+  const values = {
+    youtube: 'youtube/FF0033', instagram: 'instagram/E4405F', tiktok: 'tiktok/FFFFFF',
+    whatsapp: 'whatsapp/25D366', paypal: 'paypal/00457C'
+  };
+  const path = values[name];
+  return path ? `<img src="https://cdn.simpleicons.org/${path}" alt="${esc(name)}" loading="lazy" width="26" height="26" referrerpolicy="no-referrer">` : icon('external', 22);
+}
+
+function header() {
+  const active = state.route;
+  return `<header class="site-header"><div class="container nav-wrap">
+    <a class="brand" href="/" data-link aria-label="WEMABEATZ home"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><span class="brand-copy"><strong>WEMABEATZ</strong><span>BEATS THAT HIT DIFFERENT</span></span></a>
+    <nav class="nav-links" aria-label="Main navigation">${navItems.map(([label, href]) => `<a href="${href}" data-link class="${active === href || (href !== '/' && active.startsWith(href)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
+    <div class="nav-actions">
+      <button class="icon-btn search-top" data-action="focus-search" aria-label="Search beats">${icon('search')}</button>
+      <div class="theme-wrap" style="position:relative"><button class="icon-btn" data-action="theme-menu" aria-label="Choose theme">${icon('palette')}</button><div id="theme-menu" class="panel hidden" style="position:absolute;right:0;top:48px;padding:8px;min-width:140px;z-index:150"><button class="chip" data-action="set-theme" data-theme="dark">Dark theme</button><button class="chip" data-action="set-theme" data-theme="light">Light theme</button></div></div>
+      <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon('bell')}<span class="pill-count" id="notification-count"></span></button>
+      <button class="icon-btn" data-action="cart" aria-label="Open cart">${icon('cart')}<span class="pill-count" id="cart-count">${state.cart.length}</span></button>
+      ${state.user ? `<a class="btn btn-sm btn-ghost login-btn" href="/account" data-link>My Account</a>` : `<button class="btn btn-sm btn-primary login-btn" data-action="auth">Sign In</button>`}
+      <button class="icon-btn mobile-menu-btn" data-action="mobile-menu" aria-label="Open menu">${icon('menu')}</button>
+    </div>
+  </div></header>`;
+}
+
+function footer() {
+  return `<footer class="site-footer"><div class="container"><div class="footer-grid">
+    <div class="footer-brand"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><strong style="letter-spacing:.14em">WEMABEATZ</strong><p>Connecting Zimbabwean creativity with Jamaican energy through modern Traphall production. Born and bred in Mhangura. Producing since 2019.</p><div class="hero-ctas"><a class="icon-btn" href="${links.youtube}" target="_blank" rel="noopener noreferrer" aria-label="YouTube">${socialIcon('youtube')}</a><a class="icon-btn" href="${links.instagram}" target="_blank" rel="noopener noreferrer" aria-label="Instagram">${socialIcon('instagram')}</a><a class="icon-btn" href="${links.tiktok}" target="_blank" rel="noopener noreferrer" aria-label="TikTok">${socialIcon('tiktok')}</a><a class="icon-btn" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">${socialIcon('whatsapp')}</a></div></div>
+    <div class="footer-col"><h4>Explore</h4><div class="footer-links"><a href="/store" data-link>Beat Store</a><a href="/bulk" data-link>Bulk Beat Deals</a><a href="/about" data-link>About WemaBeatz</a><a href="/placements" data-link>Placements</a><a href="/services" data-link>Services</a></div></div>
+    <div class="footer-col"><h4>Work with Wema</h4><div class="footer-links"><a href="/collab" data-link>Collaborate</a><a href="/contact" data-link>Contact</a><a href="/terms" data-link>Terms & Conditions</a><a href="/royalties" data-link>Licensing & Royalties</a><a href="${links.email}">Email support</a><a href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">WhatsApp support</a></div></div>
+  </div><div class="footer-bottom"><span>© ${new Date().getFullYear()} WEMABEATZ · Prod. WemaBeatz · Mhangura, Zimbabwe</span><span>REAL SOUND. REAL CULTURE. REAL IMPACT.</span></div></div></footer>`;
+}
+
+function shell(content) {
+  $('#app').innerHTML = `${header()}<main id="main-content">${content}</main>${footer()}${playerMarkup()}${mobileMenuMarkup()}${drawerMarkup()}`;
+  updateCartCount();
+  observeReveals();
+  updatePlayerUI(state.currentPlayer || getCurrentTrack());
+}
+
+function pageHeading(label, title, description) {
+  return `<section class="page-hero"><div class="container page-heading"><span class="eyebrow">${esc(label)}</span><h1>${title}</h1><p>${description}</p></div></section>`;
+}
+
+function currentCatalogue() {
+  const manual = state.catalog.beats || [];
+  const imports = state.catalog.youtube || [];
+  const videoById = new Map(imports.map(video => [video.video_id, video]));
+  const linkedManual = manual.map(beat => {
+    const video = beat.youtube_video_id ? videoById.get(beat.youtube_video_id) : null;
+    return {
+      ...beat,
+      source: 'manual',
+      view_count: Number(video?.view_count ?? beat.view_count ?? 0),
+      youtube_like_count: Number(video?.like_count ?? 0),
+      youtube_trending_score: Number(video?.trending_score ?? 0),
+      trending_score: Number(video?.trending_score ?? beat.trending_score ?? 0)
+    };
+  });
+  const videos = imports.map(v => ({
+    id: `yt-${v.video_id}`, youtube_video_id: v.video_id, title: v.title, producer: 'Prod. WemaBeatz',
+    cover_url: v.thumbnail_url || '/assets/brand-logo.webp', genre: v.genre || 'Traphall',
+    published_at: v.published_at, view_count: Number(v.view_count || 0), like_count: Number(v.like_count || 0),
+    trending_score: Number(v.trending_score || 0), source: 'youtube',
+    description: v.description || 'Watch the official WEMABEATZ production on YouTube.'
+  }));
+  return [...linkedManual, ...videos.filter(v => !manual.some(b => b.youtube_video_id === v.youtube_video_id))];
+}
+
+function trackCard(track) {
+  // A manual product remains purchasable even when its preview is linked to YouTube.
+  // Only an import with no corresponding database beat is a YouTube-only preview.
+  const videoOnly = track.source === 'youtube' && !track.beat_id;
+  const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
+  const price = track.min_price_cents ?? track.price_cents;
+  const title = esc(track.title || 'Untitled beat');
+  const productHref = videoOnly ? `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtube_video_id)}` : `/beat/${encodeURIComponent(track.slug || slugify(track.title || 'beat'))}`;
+  const canEngage = !videoOnly && /^[0-9a-f-]{36}$/i.test(String(track.id || ''));
+  const saved = canEngage && state.favourites.has(track.id);
+  const liked = canEngage && state.likes.has(track.id);
+  const popularity = Number(track.view_count || 0) + Number(track.play_count || 0);
+  return `<article class="track-card reveal" data-track-id="${esc(track.id)}">
+    <div class="track-art"><a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'} aria-label="Open ${title}"><img src="${esc(cover)}" alt="${title} cover artwork" loading="lazy" width="480" height="480" onerror="this.src='/assets/brand-logo.webp'"></a><span class="track-label">${videoOnly ? 'YouTube preview' : esc(track.genre || 'Instrumental')}</span><button class="track-play" data-action="play-track" data-track="${esc(track.id)}" aria-label="Play ${title}">${icon('play')}</button></div>
+    <div class="track-info"><h3><a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'}>${title}</a></h3><p>${esc(track.featured_artist ? `ft. ${track.featured_artist}` : track.producer || 'Prod. WemaBeatz')}</p>
+      <div class="track-meta"><span>${track.bpm ? `${Number(track.bpm)} BPM` : 'Official release'}</span><span>${compact(popularity)} plays/views</span></div>
+      <div class="track-foot"><span class="track-price">${videoOnly ? 'Watch on YouTube' : price != null ? money(price) : 'View licences'}</span>
+      ${videoOnly ? `<a class="text-link" href="${productHref}" target="_blank" rel="noopener noreferrer">Watch ${icon('external',13)}</a>` : `<a class="btn btn-sm btn-primary" href="${productHref}" data-link>View licences</a>`}</div>
+      ${canEngage ? `<div class="track-foot"><button class="text-link" data-action="favorite-track" data-track="${esc(track.id)}" aria-pressed="${saved}">${icon('star',13)} ${saved ? 'Saved' : 'Save'}</button><button class="text-link" data-action="like-track" data-track="${esc(track.id)}" aria-pressed="${liked}">${icon('heart',13)} ${compact(track.like_count || 0)}</button></div>` : ''}
+    </div></article>`;
+}
+
+function gridOrEmpty(list, emptyTitle = 'No releases yet', emptyText = 'New WEMABEATZ releases will appear here as soon as they are published.') {
+  if (state.catalog.status === 'loading') return `<div class="music-grid">${[1,2,3,4].map(() => '<div class="skeleton"></div>').join('')}</div>`;
+  if (!list.length) return `<div class="track-empty"><strong>${esc(emptyTitle)}</strong>${esc(emptyText)}<div class="hero-ctas" style="justify-content:center"><a class="btn btn-sm btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Visit YouTube channel ${icon('external',13)}</a><a class="btn btn-sm btn-primary" href="/contact" data-link>Ask about a beat</a></div></div>`;
+  return `<div class="music-grid">${list.map(trackCard).join('')}</div>`;
+}
+
+function homePage() {
+  const all = currentCatalogue();
+  const featured = all.filter(x => x.featured || x.is_featured).slice(0,4);
+  const top = featured.length ? featured : all.slice(0,4);
+  const latest = [...all].sort((a,b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0)).slice(0,4);
+  const trending = [...all].sort((a,b) => Number(b.trending_score || b.view_count || 0) - Number(a.trending_score || a.view_count || 0)).slice(0,4);
+  return `<section class="hero"><div class="container"><div class="hero-content"><span class="hero-kicker">${icon('zap',13)} Zimbabwean creativity · Jamaican energy</span><h1>BEATS THAT <span>HIT DIFFERENT.</span></h1><p class="hero-sub">Original Traphall, Trap and Dancehall instrumentals built to move records. From Mhangura, Zimbabwe to the world.</p><div class="hero-ctas"><a class="btn btn-primary" href="/store" data-link>${icon('headphones')} Explore the beat store</a><a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">${socialIcon('youtube')} Watch on YouTube</a><a class="btn btn-ghost" href="/collab" data-link>Collaborate ${icon('arrow')}</a></div><div class="hero-meta"><div><strong>2019</strong><span>Producing since</span></div><div><strong>Zimbabwe 🇿🇼</strong><span>Born and bred</span></div><div><strong>Traphall</strong><span>Signature sound</span></div></div></div></div></section>
+  <div class="container stat-strip"><div class="stat-grid"><div class="stat"><strong>TRAPHALL</strong><span>Signature sound</span></div><div class="stat"><strong>TRAP</strong><span>Production style</span></div><div class="stat"><strong>DANCEHALL</strong><span>Caribbean influence</span></div><div class="stat"><strong>2019</strong><span>Producing since</span></div></div></div>
+  <section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Selected productions</span><h2>Top beats.</h2><p>Original sound. Industry-ready instrumentals. Preview a release and explore its licence options.</p></div><a class="text-link" href="/store" data-link>View full store ${icon('arrow',14)}</a></div>${gridOrEmpty(top, 'Featured beats are being prepared', 'The featured section will fill from your published catalogue and verified YouTube uploads.')}</div></section>
+  <section class="section-tight"><div class="container panel youtube-banner"><div><span class="eyebrow">The WEMABEATZ channel</span><h3>New music on YouTube.<br><span class="gold">Discovered here automatically.</span></h3><p class="muted">Follow the channel for new Traphall, Trap and Dancehall releases. New public uploads are imported into the website feed when the YouTube sync is configured.</p><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Subscribe on YouTube ${icon('external',14)}</a></div><div class="youtube-frame"><div class="yt-placeholder">YouTube channel preview · <a class="gold" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open channel</a></div></div></div></section>
+  <section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Fresh from the studio</span><h2>New beats.</h2></div><a class="text-link" href="/discover" data-link>Discover all releases ${icon('arrow',14)}</a></div>${gridOrEmpty(latest, 'No new releases yet', 'Automatic YouTube imports and manually published beats will appear here.')}</div></section>
+  <section class="section-tight"><div class="container"><div class="section-head"><div><span class="eyebrow">Listener favourites</span><h2>Trending now.</h2><p>Popularity is based on available YouTube view data and website engagement, not invented figures.</p></div></div>${gridOrEmpty(trending, 'Trending data will appear here', 'Once your channel sync runs and your catalogue receives plays, trending releases will be ranked here.')}</div></section>
+  <section class="section-tight"><div class="container content-grid"><div><span class="eyebrow">The producer</span><h2 style="font-size:clamp(34px,5vw,56px);line-height:1.02;letter-spacing:-.05em">Born in Mhangura.<br><span class="gold">Built for the world.</span></h2><p class="copy-block">Prod. WemaBeatz blends Trap energy with Dancehall bounce, creating a modern Traphall sound that connects Zimbabwean creativity with Jamaican energy.</p><div class="hero-ctas"><a class="btn btn-primary" href="/about" data-link>Meet WemaBeatz ${icon('arrow')}</a></div></div><div class="about-photo"><img src="/assets/producer-street.webp" alt="Prod. WemaBeatz wearing WEMABEATZ apparel" width="1152" height="1536" loading="lazy"></div></div></section>
+  <section class="section-tight"><div class="container panel" style="padding:28px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap"><div><span class="eyebrow">More beats. More value.</span><h2 style="font-size:32px;margin:9px 0">Build a project with bulk deals.</h2><p class="muted" style="margin:0">Choose 5, 10, 20, 30 or 50 beats for your next release.</p></div><a class="btn btn-lime" href="/bulk" data-link>Explore bulk packs ${icon('arrow')}</a></div></section>`;
+}
+
+function discoverPage() {
+  const all = currentCatalogue();
+  const fresh = [...all].sort((a,b) => new Date(b.published_at || b.created_at || 0) - new Date(a.published_at || a.created_at || 0));
+  const top = [...all].sort((a,b) => Number(b.view_count || 0) - Number(a.view_count || 0));
+  return `${pageHeading('Music feed', 'Discover the sound.', 'A release feed for new WEMABEATZ productions, official YouTube drops and the instrumentals getting attention.')}
+    <section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Latest uploads</span><h2>Fresh releases.</h2></div></div>${gridOrEmpty(fresh.slice(0,12))}<div class="section-head" style="margin-top:55px"><div><span class="eyebrow">Most viewed</span><h2>Audience favourites.</h2></div></div>${gridOrEmpty(top.slice(0,8), 'View rankings are building', 'YouTube statistics are refreshed by the scheduled channel sync.')}</div></section>`;
+}
+
+function storePage() {
+  const all = currentCatalogue();
+  let filtered = all.filter(x => state.genre === 'All' || String(x.genre || '').toLowerCase() === state.genre.toLowerCase());
+  if (state.listFilter === 'favorites') filtered = filtered.filter(x => state.favourites.has(x.id));
+  if (state.listFilter === 'liked') filtered = filtered.filter(x => state.likes.has(x.id));
+  if (state.search.trim()) {
+    const q = state.search.trim().toLowerCase();
+    filtered = filtered.filter(x => [x.title,x.producer,x.featured_artist,x.genre,x.description].join(' ').toLowerCase().includes(q));
+  }
+  if (state.sort === 'newest') filtered.sort((a,b) => new Date(b.published_at || b.created_at || 0)-new Date(a.published_at || a.created_at || 0));
+  if (state.sort === 'popular') filtered.sort((a,b) => (Number(b.trending_score || 0) + Number(b.view_count || 0) + Number(b.play_count || 0))-(Number(a.trending_score || 0) + Number(a.view_count || 0) + Number(a.play_count || 0)));
+  if (state.sort === 'price-low') filtered.sort((a,b) => Number(a.min_price_cents ?? a.price_cents ?? 999999)-Number(b.min_price_cents ?? b.price_cents ?? 999999));
+  if (state.sort === 'price-high') filtered.sort((a,b) => Number(b.min_price_cents ?? b.price_cents ?? 0)-Number(a.min_price_cents ?? a.price_cents ?? 0));
+  return `${pageHeading('Official catalogue', 'Find your next sound.', 'Preview productions, search by title or genre, and choose the licence that fits your release.')}
+    <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><select id="store-sort" class="field toolbar-select"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select></div>
+      <div class="feed-tabs" style="margin-bottom:12px">${['All','Traphall','Trap','Dancehall'].map(g => `<button class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${g}">${g==='All'?'All Beats':g}</button>`).join('')}</div>
+      <div class="feed-tabs" style="margin-bottom:20px"><button class="chip ${state.listFilter==='all'?'active':''}" data-action="list-filter" data-filter="all">All releases</button><button class="chip ${state.listFilter==='favorites'?'active':''}" data-action="list-filter" data-filter="favorites">My favourites</button><button class="chip ${state.listFilter==='liked'?'active':''}" data-action="list-filter" data-filter="liked">Liked</button></div>
+      ${state.listFilter!=='all'&&!state.user?'<div class="notice">Sign in to see your saved or liked beats.</div>':''}
+      ${gridOrEmpty(filtered, 'No beats match this view', state.listFilter==='favorites'?'Save beats to build your favourites.':state.listFilter==='liked'?'Like a beat to find it here.':'Try a different search or genre. New releases will appear automatically from YouTube and the producer dashboard.')}
+    </div></section>`;
+}
+
+function bulkPage() {
+  return `${pageHeading('More beats. More value.', 'Bulk beat deals.', 'Build a catalogue for singles, EPs, albums and label projects. Select the tracks you want and the package that fits your release plan.')}
+    <section class="bulk-hero"><div class="container"><div class="bulk-sub">Choose your package</div><h2 class="bulk-title">MORE BEATS.<span>MORE VALUE.</span></h2><p class="bulk-sub">One investment · Multiple hits · Endless possibilities</p><div class="bulk-grid">${BULK_PACKS.map(p => `<article class="bulk-card ${p.popular?'popular':''}"><div class="bulk-label">${esc(p.name)}</div><div class="bulk-count">${p.beats}</div><div class="bulk-beats">BEATS</div><div class="bulk-price">${money(p.price)}</div><div class="bulk-per">${p.beats} selected beats · one package price</div><ul class="bulk-list">${p.features.map(f=>`<li>${esc(f)}</li>`).join('')}</ul><button class="btn ${p.popular?'btn-lime':'btn-primary'} btn-block" style="margin-top:14px" data-action="select-bulk" data-pack="${p.id}">Choose ${esc(p.name)}</button></article>`).join('')}</div>
+    <div class="bulk-bottom"><div class="bulk-note"><h3>Basic licence · $29.99</h3><p>MP3 lease · Commercial use within the agreement · Non-exclusive · Producer credit required.</p><h3>Premium licence · $49.99</h3><p>WAV + MP3 lease · Expanded permitted use · Non-exclusive · Producer credit required.</p></div><div class="bulk-note"><h3>Why buy bulk?</h3><p>Save against individual purchases, build a consistent sound across an EP or album, and choose the productions that fit your project. Stems are included only where supplied.</p><h3>Important</h3><p>Bulk packages are non-exclusive. Exclusive rights must be negotiated and purchased separately for each available beat. No resale or redistribution of standalone instrumentals.</p></div><div class="bulk-note"><h3>Need a custom selection?</h3><p>For labels, studios and larger projects, tell WemaBeatz what you are building and receive a tailored offer.</p><a class="btn btn-lime btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">DM to discuss a custom pack</a></div></div></div></section>`;
+}
+
+function aboutPage() {
+  return `${pageHeading('The producer', 'Prod. WemaBeatz.', 'Born and bred in Mhangura, Zimbabwe. Connecting Zimbabwean creativity with Jamaican energy through modern Traphall production.')}
+    <section class="section"><div class="container content-grid"><div class="about-photo"><img src="/assets/producer-street.webp" alt="Prod. WemaBeatz in WEMABEATZ apparel" width="1152" height="1536" loading="eager"></div><div><span class="eyebrow">About me</span><h2 style="font-size:38px;line-height:1.05;letter-spacing:-.05em">A sound with roots.<br><span class="gold">A global direction.</span></h2><p class="copy-block">I'm Wema, professionally known as Prod. WemaBeatz. Born and raised in Mhangura, Zimbabwe, I've been crafting hard-hitting Traphall beats since 2019.</p><p class="copy-block">I blend the energy of Trap with the bounce of Dancehall to create records that artists connect with and the streets respect. My mission is simple: push Traphall global and represent Zimbabwe on the world stage.</p><div class="sound-pills">${['TRAP','DANCEHALL','TRAPHALL','HARD-HITTING DRUMS','MODERN CARIBBEAN VIBES'].map(x=>`<span class="sound-pill">${x}</span>`).join('')}</div></div></div></section>
+    <section class="section-tight"><div class="container"><div class="section-head"><div><span class="eyebrow">The visual identity</span><h2>Sound that sells.</h2></div></div><div class="about-photo"><img src="/assets/producer-profile-reference.webp" alt="WEMABEATZ brand and producer profile reference artwork" width="1024" height="1536" loading="lazy"></div></div></section>`;
+}
+
+function placementsPage() {
+  const credits = [
+    ['ANTUWANG','Jamaica','E SIM','26,000+ views shown in supplied brand artwork'],
+    ['J SYEE','Jamaica','DARK AND PSYCHO','3,100+ views shown in supplied brand artwork'],
+    ['MADBOSS','—','Production credit',''],
+    ['1 LETHAL','—','Production credit','']
+  ];
+  return `${pageHeading('Real sound. Real culture. Real impact.', 'Placements & work.', 'Artists, collaborations and productions connected through the WEMABEATZ sound.')}
+    <section class="section"><div class="container"><div class="credits-grid">${credits.map(([artist,country,track,views])=>`<article class="credit-card reveal"><span class="eyebrow">${esc(country)}</span><h3>${esc(artist)}</h3><p>${esc(track)}</p>${views?`<span class="small muted">${esc(views)}</span>`:''}</article>`).join('')}</div></div></section>`;
+}
+
+const services = [
+  ['headphones','Custom Beat Production','Original instrumentals shaped around your sound, mood, references and release goals.','Custom quote','Request a beat','Custom Beat'],
+  ['download','Beat Leasing','Choose a published production and review its available lease options and permissions before checkout.','Prices shown per beat','Browse beats','Beat Leasing'],
+  ['shield','Exclusive Rights','Ask about exclusive ownership terms, availability and usage conditions for a production.','Quote on request','Discuss rights','Exclusive Rights'],
+  ['user','Artist Collaborations','Work together on a record, a remake or a production idea from first concept to final direction.','Project-based','Collaborate','Artist Collaboration'],
+  ['zap','Traphall Production','Trap energy with Dancehall bounce, built around modern Caribbean-influenced rhythms.','Custom quote','Request production','Traphall Production'],
+  ['globe','Trap Production','Hard-hitting drums, bass and melodic direction tailored to your vocal and artistic style.','Custom quote','Request production','Trap Production'],
+  ['headphones','Dancehall Production','Rhythmic, modern Dancehall instrumentals with space for your melodies and performance.','Custom quote','Request production','Dancehall Production'],
+  ['settings','Mixing Assistance','Get help refining balance, clarity and the overall presentation of your track.','Quote on request','Request assistance','Mixing Assistance']
+];
+function servicesPage() {
+  return `${pageHeading('Industry-ready production', 'Services.', 'Production services for artists, songwriters, studios and labels. Tell us about your project to receive a quote.')}
+    <section class="section"><div class="container"><div class="service-grid">${services.map(([ic,title,desc,price,cta,req])=>`<article class="service-card reveal"><div class="service-icon">${icon(ic,20)}</div><h3>${esc(title)}</h3><p>${esc(desc)}</p><div class="service-foot"><span class="quote">${esc(price)}</span><a class="btn btn-sm btn-primary" href="/collab?service=${encodeURIComponent(req)}" data-link> ${esc(cta)} ${icon('arrow',12)}</a></div></article>`).join('')}</div></div></section>`;
+}
+
+function contactPage() {
+  const items = [
+    ['whatsapp','WhatsApp WemaBeatz',links.whatsapp,'Chat with a drafted enquiry','whatsapp'],
+    ['phone','Call WemaBeatz',links.call,'Direct phone call','phone'],
+    ['mail','Email WemaBeatz',links.email,'Send a direct email','mail'],
+    ['youtube','YouTube',links.youtube,'Official channel','youtube'],
+    ['external','BeatStars Store',links.beatstars,'Browse the BeatStars store','external'],
+    ['tiktok','TikTok',links.tiktok,'Follow on TikTok','tiktok'],
+    ['instagram','Instagram',links.instagram,'Follow on Instagram','instagram'],
+    ['paypal','PayPal',links.paypal,'PayPal profile','paypal']
+  ];
+  return `${pageHeading('Let’s work', 'Connect with Wema.', 'For beats, custom production, licensing, collaborations and support, use the direct contact links below.')}
+    <section class="section"><div class="container"><div class="contact-grid">${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
+    <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><span class="eyebrow">Zimbabwe direct payment information</span><h3 style="font-size:21px;margin:10px 0">EcoCash · ${esc(CONFIG.contacts.ecocashNumber)}</h3><p class="muted small">You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Online push payment becomes available when the merchant API is approved and configured.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
+}
+
+function collabPage() {
+  const params = new URLSearchParams(location.search);
+  const selected = params.get('service') || '';
+  return `${pageHeading('Start a project', 'Let’s create something.', 'Send a collaboration, remake, custom beat, production or mixing request. The team will respond using the contact details you provide.')}
+    <section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include as much detail as you can so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> submitting this form sends a real collaboration request to the WEMABEATZ project inbox when the database is configured. A local success message is not shown unless the request is saved.</div></div><form id="collab-form" class="form-card"><div class="form-grid"><div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required maxlength="100" autocomplete="name"></div><div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email"></div><div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required>${['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'].map(x=>`<option ${selected===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…"></textarea></div><div class="form-field full"><label class="checkbox-row"><input type="checkbox" required> I agree that WEMABEATZ may use these details to respond to my enquiry.</label></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ${icon('arrow',14)}</button><p class="form-help" id="collab-status">Please provide a valid email and at least 20 characters of project details.</p></div></div></form></div></section>`;
+}
+
+function termsPage() {
+  return `${pageHeading('Read before purchasing', 'Terms & conditions.', 'These terms explain how WEMABEATZ handles site access, beat previews, licences, purchases, refunds, customer data and intellectual property.')}
+  <section class="section"><div class="container panel terms-copy" style="padding:clamp(20px,4vw,44px)">
+    <h2>WEMABEATZ — Website and Beat Licensing Terms</h2><p><strong>Effective version:</strong> ${CONFIG.termsVersion} · <strong>Producer:</strong> Prod. WemaBeatz · Mhangura, Zimbabwe.</p>
+    <h3>1. Website and services</h3><p>WEMABEATZ provides music production services, original instrumental previews, non-exclusive beat licences, custom production enquiries and other services described on this website. A listing is an invitation to review the available licence, not a grant of rights by itself.</p>
+    <h3>2. Preview audio and YouTube imports</h3><p>Public YouTube videos may appear in the discovery feed for preview and discovery. A YouTube listing is not automatically a saleable product and does not contain a downloadable master. A downloadable product is available only after WEMABEATZ publishes the beat listing, defines a licence and supplies the authorised files.</p>
+    <h3>3. Non-exclusive licences</h3><p>Basic and Premium licences are non-exclusive unless the signed order document explicitly states otherwise. A non-exclusive licence permits only the uses written in the purchased licence snapshot. It does not transfer ownership of the underlying instrumental composition or producer master. Other customers may license the same beat.</p>
+    <h3>4. Basic licence</h3><p>The default Basic licence is an MP3 lease, commercial use within its written scope and producer credit where required. It does not permit resale, redistribution, transfer of the instrumental as a standalone file, sublicensing, unauthorised samples or claiming ownership of the producer's underlying composition.</p>
+    <h3>5. Premium licence</h3><p>The default Premium licence includes WAV and MP3 delivery where both files are supplied, expanded permitted use as stated in the order, commercial use and producer credit where required. Stems are included only when expressly listed for that beat and order.</p>
+    <h3>6. Exclusive rights</h3><p>Exclusive rights are subject to individual availability, written negotiation and a separate agreement. A beat is not exclusive merely because a customer requests exclusivity or submits payment evidence. Once an exclusive transaction is verified and the signed exclusive agreement is issued, the beat is removed from future exclusive offers. Any prior non-exclusive licences remain subject to their existing terms unless a separate written agreement says otherwise.</p>
+    <h3>7. Copyright and royalties</h3><p>Unless the relevant signed agreement explicitly assigns or licenses a particular right, the producer retains ownership of the underlying beat composition and production materials. The customer's rights in a new sound recording, publishing interests, collecting-society registrations, producer royalty points and revenue splits must be defined in the specific signed agreement. No percentage or royalty split is implied by purchasing a Basic or Premium licence. Do not register another party's work as solely yours where the contract or applicable law requires credit or shared interests.</p>
+    <h3>8. Payments and order confirmation</h3><p>An order remains pending until the payment provider or an authorised administrator confirms receipt. Browser redirects, screenshots and customer statements are not payment confirmation. A receipt ticket and licence record are issued only after the platform records a verified paid order. Manual payment proofs remain pending until reviewed.</p>
+    <h3>9. Delivery and downloads</h3><p>Purchased master files are provided through authenticated, time-limited download access. Customers must keep the purchase ticket and licence agreement. A ticket proves the recorded transaction; the attached licence defines the permitted use.</p>
+    <h3>10. No redistribution or resale</h3><p>Customers may not resell, share, publish or distribute the beat file, stems or other production assets as standalone products or make them available to third parties for extraction. A new song made using a licensed beat may be distributed only within the exact licence terms.</p>
+    <h3>11. Refunds, chargebacks and disputes</h3><p>Digital audio files and licences may be non-returnable once delivered, subject to mandatory consumer rights and the laws that apply. Contact support promptly if a payment is duplicated, an order is incorrect or delivery fails. WEMABEATZ may suspend download access while a genuine payment dispute, chargeback or suspected fraud is investigated.</p>
+    <h3>12. Customer accounts and security</h3><p>Customers are responsible for keeping login credentials secure and providing accurate contact information. Customers must not attempt to access another account, bypass download controls, interfere with the site or submit malicious files or content.</p>
+    <h3>13. Privacy</h3><p>Account information, order details, payment references and support messages are used to operate the store, verify transactions, provide downloads, maintain licences and respond to support requests. Payment card and wallet PIN credentials are not collected by WEMABEATZ. Provider privacy policies also apply to external payment and identity services.</p>
+    <h3>14. Limitation and changes</h3><p>Service availability may be affected by third-party providers, hosting, network conditions or maintenance. WEMABEATZ will not remove a customer's already-issued licence terms by changing the public template; each paid licence retains its accepted version. Updated website terms apply to future interactions after publication.</p>
+    <h3>15. Contact and governing law</h3><p>For questions about a beat, licence or purchase, contact ${esc(CONFIG.contacts.email)} or WhatsApp support. Applicable law, jurisdiction and any special royalty or assignment terms should be stated in the signed beat-specific agreement. This template should be reviewed by a Zimbabwe-qualified legal professional before production sales begin.</p>
+    <div class="notice"><strong>Important:</strong> This is a practical platform template, not a legal opinion. Have the final licence and royalty language reviewed and approved before enabling paid checkout.</div>
+  </div></section>`;
+}
+
+function royaltiesPage() {
+  return `${pageHeading('Rights, royalties and ownership', 'Know your licence.', 'Every paid beat order receives a versioned licence record. The exact rights depend on the licence selected and the written agreement accepted at checkout.')}
+    <section class="section"><div class="container service-grid"><article class="service-card"><div class="service-icon">${icon('file',20)}</div><h3>Basic · $29.99</h3><p>MP3 non-exclusive lease. Commercial use only within the written scope. Producer credit is required.</p><div class="service-foot"><span class="quote">Non-exclusive</span><a class="text-link" href="/store" data-link>Browse beats ${icon('arrow',13)}</a></div></article><article class="service-card"><div class="service-icon">${icon('shield',20)}</div><h3>Premium · $49.99</h3><p>WAV + MP3 where supplied, expanded use conditions and producer credit. Stems only where listed.</p><div class="service-foot"><span class="quote">Non-exclusive</span><a class="text-link" href="/store" data-link>Browse beats ${icon('arrow',13)}</a></div></article><article class="service-card"><div class="service-icon">${icon('star',20)}</div><h3>Exclusive Rights</h3><p>Quoted individually after checking availability. The exclusive agreement records assignment/licence details and previous licences.</p><div class="service-foot"><span class="quote">Quote required</span><a class="text-link" href="/contact" data-link>Discuss rights ${icon('arrow',13)}</a></div></article></div></section>
+    <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement.</div></section>`;
+}
+
+function beatPage(slug) {
+  const beat = (state.catalog.beats || []).find(b => b.slug === slug);
+  if (!beat && slug === 'lifestyle-mjk-ft-wema') {
+    const video=(state.catalog.youtube||[]).find(v=>/lifestyle/i.test(v.title)&&/mjk/i.test(v.title));
+    return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
+  }
+  if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
+  const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('');
+  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(beat.musical_key)}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" data-action="share-beat" data-slug="${esc(beat.slug)}">Share beat ${icon('external',13)}</button></div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
+}
+
+function accountPage() {
+  if (!state.user) return `${pageHeading('Customer account', 'Your WEMABEATZ account.', 'Sign in or create an account to access your purchases, licences, order tickets and downloads.')}<section class="section"><div class="container form-card" style="max-width:560px"><h2>Welcome to the family.</h2><p class="muted">Your account keeps your purchase history, ticket references and agreements together.</p><button class="btn btn-primary btn-block" data-action="auth">Sign in / Create account</button></div></section>`;
+  return `${pageHeading('Customer dashboard', `Welcome, ${esc(state.user.user_metadata?.full_name || state.user.email?.split('@')[0] || 'Artist')}.`, 'Your WEMABEATZ purchases, licences, downloads and account details.')}
+    <section class="section"><div class="container"><div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Tickets issued</span></div><div class="kpi"><strong>Active</strong><span>Account status</span></div></div>
+      <div class="member-card-preview panel"><div class="member-card-brand"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><div><strong>WEMABEATZ</strong><span>ARTIST MEMBER CARD</span></div></div><div class="member-card-name">${esc(state.profile?.full_name || state.user.user_metadata?.full_name || state.user.email?.split('@')[0] || 'WEMABEATZ Artist')}</div><div class="member-card-meta"><span>MEMBER ID<br><strong>WBZ-${esc(String(state.user.id).replaceAll('-','').slice(0,10).toUpperCase())}</strong></span><span>MEMBER SINCE<br><strong>${date(state.user.created_at)}</strong></span></div><div class="member-card-footer"><span>BEATS THAT HIT DIFFERENT</span><button class="btn btn-sm btn-lime" data-action="download-member-card">Download card</button></div></div>
+      <div class="content-grid" style="margin-top:24px;align-items:start"><div class="panel" style="padding:22px"><span class="eyebrow">My account</span><h3>Profile & security</h3><p class="small muted">${esc(state.user.email)}</p><form id="profile-form" class="form-grid"><div class="form-field full"><label for="profile-full-name">Full name</label><input id="profile-full-name" name="full_name" maxlength="120" required value="${esc(state.profile?.full_name || state.user.user_metadata?.full_name || '')}"></div><div class="form-field"><label for="profile-country">Country</label><input id="profile-country" name="country" maxlength="80" value="${esc(state.profile?.country || '')}"></div><div class="form-field"><label for="profile-phone">Phone</label><input id="profile-phone" name="phone" type="tel" maxlength="32" value="${esc(state.profile?.phone || '')}"></div><div class="form-field full"><button class="btn btn-primary" type="submit">Save profile</button><p class="form-help" id="profile-status"></p></div></form><div class="hero-ctas"><button class="btn btn-ghost" data-action="password-reset">Reset password</button><button class="btn btn-ghost" data-action="logout">Sign out</button></div></div><div class="panel" style="padding:22px"><span class="eyebrow">Purchase history</span><h3>My orders & licences</h3><div id="account-orders" class="small muted">Loading verified orders…</div></div></div></div></section>`;
+}
+
+function adminPage() {
+  if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.') }<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
+  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.') }<section class="section"><div class="container notice">The admin role must be granted by a database owner in Supabase. Do not add admin status in browser storage.</div></section>`;
+  const tabs = [['overview','Overview'],['beats','Beats'],['youtube','YouTube imports'],['orders','Orders'],['collabs','Enquiries'],['licenses','Licences'],['settings','Settings']];
+  return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage releases, imported videos, beat inventory, pricing, licences and orders.')}
+    <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label])=>`<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
+}
+
+function adminPanel() {
+  if (state.adminTab === 'overview') return `<div class="admin-kpis"><div class="kpi"><strong>${state.catalog.beats.length}</strong><span>Published/manual beats</span></div><div class="kpi"><strong>${state.catalog.youtube.length}</strong><span>YouTube imports</span></div><div class="kpi"><strong>—</strong><span>Paid orders · load below</span></div><div class="kpi"><strong>${state.isAdmin?'Verified role':'—'}</strong><span>Access status</span></div></div><div class="panel" style="padding:22px;margin-top:18px"><h3>Quick actions</h3><div class="hero-ctas"><button class="btn btn-primary" data-action="admin-tab" data-tab="beats">Upload a beat</button><button class="btn btn-ghost" data-action="sync-youtube">Sync YouTube now</button><button class="btn btn-ghost" data-action="admin-tab" data-tab="orders">Review orders</button></div><p class="small muted">YouTube imports can display as previews automatically. A video must be linked to a saleable beat and supplied with licensed master files before the buy option is enabled.</p></div>`;
+  if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label>Genre</label><select name="genre"><option>Traphall</option><option>Trap</option><option>Dancehall</option></select></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="form-field"><label>Cover artwork *</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="form-field"><label>Audio preview MP3 *</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></div><div class="form-field"><label>Master MP3 (required for sale · max 50 MB) *</label><input name="master_mp3" type="file" accept="audio/mpeg,audio/mp3" required></div><div class="form-field"><label>Master WAV (optional · enables Premium licence · max 50 MB)</label><input name="master_wav" type="file" accept="audio/wav,audio/x-wav"></div><div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">An MP3 master is required before publishing. Supplying a WAV master also enables the Premium licence. Masters are private and downloads are licence-checked.</p></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
+  if (state.adminTab === 'youtube') return `<div class="panel" style="padding:22px"><div class="section-head"><div><span class="eyebrow">Automatic channel import</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div><p class="small muted">Public uploads from @${esc(CONFIG.youtubeHandle)} appear as YouTube preview entries. To sell a release, link it to a beat listing with a cover, licence and private master file.</p>${state.catalog.youtube.length ? `<div class="music-grid">${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>` : '<div class="track-empty"><strong>No YouTube imports yet</strong>Configure the channel sync Worker, YouTube Data API key and Supabase service secret. Then run a sync.</div>'}</div>`;
+  if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
+  if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
+  if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
+  return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Secrets are set only in Cloudflare and Supabase dashboards.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Paynow: ${CONFIG.siteUrl}/api/webhooks/paynow<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
+}
+
+function playerMarkup() {
+  return `<div id="player-bar" class="player-bar"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button class="icon-btn optional" data-action="previous-track" aria-label="Previous track">${icon('prev')}</button><button class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause">${icon('play')}</button><button class="icon-btn optional" data-action="next-track" aria-label="Next track">${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview"><span id="player-total-time">0:00</span></div><button class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
+  <div id="expanded-player" class="player-expanded"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track"><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button class="icon-btn" data-action="previous-track">${icon('prev')}</button><button class="icon-btn play-main" id="expanded-play" data-action="toggle-player">${icon('play',23)}</button><button class="icon-btn" data-action="next-track">${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
+}
+function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav"><div class="mobile-nav-panel"><div style="display:flex;justify-content:space-between;align-items:center"><strong>WEMABEATZ</strong><button class="icon-btn" data-action="mobile-menu">${icon('close')}</button></div><div class="mobile-nav-links">${navItems.map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}<a href="/account" data-link>My Account</a><a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
+function drawerMarkup() { return `<div id="cart-drawer" class="drawer-layer"><aside class="drawer"><div class="modal-head"><h2>Your cart</h2><button class="modal-close" data-action="close-cart">×</button></div><div id="cart-items">${renderCartItems()}</div><div class="hero-ctas" style="flex-direction:column"><button class="btn btn-primary btn-block" data-action="checkout">Continue to checkout</button><button class="btn btn-ghost btn-block" data-action="clear-cart">Clear cart</button></div><p class="small muted">An order is not paid until the payment provider confirms it. Exclusive rights are subject to availability.</p></aside></div>`; }
+function renderCartItems() { return state.cart.length ? state.cart.map((item,index)=>`<div class="cart-row"><img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt=""><div><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span></div><button class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove item">${icon('close',14)}</button></div>`).join('') : '<div class="track-empty"><strong>Your cart is empty.</strong>Choose a beat and a licence to begin.</div>'; }
+
+function renderPage() {
+  let path = state.route;
+  if (path === '/lifestyle-mjk-ft-wema') { path = '/beat/lifestyle-mjk-ft-wema'; state.route = path; history.replaceState({}, '', path); }
+  let content;
+  if (path === '/' || path === '') content = homePage();
+  else if (path === '/discover') content = discoverPage();
+  else if (path === '/store') content = storePage();
+  else if (path === '/bulk') content = bulkPage();
+  else if (path === '/about') content = aboutPage();
+  else if (path === '/placements') content = placementsPage();
+  else if (path === '/services') content = servicesPage();
+  else if (path === '/contact') content = contactPage();
+  else if (path === '/collab') content = collabPage();
+  else if (path === '/terms') content = termsPage();
+  else if (path === '/royalties') content = royaltiesPage();
+  else if (path === '/account' || path === '/tickets') content = accountPage();
+  else if (path === '/payment-return') content = paymentReturnPage();
+  else if (path === '/admin') content = adminPage();
+  else if (path.startsWith('/beat/')) content = beatPage(path.split('/')[2]);
+  else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
+  shell(content);
+  document.title = `${path === '/' ? 'Beats That Hit Different' : path.replaceAll('/',' ').trim()} · WEMABEATZ`;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', path.startsWith('/beat/') ? 'Listen to and license an original WEMABEATZ production.' : 'Original Traphall, Trap and Dancehall production from Prod. WemaBeatz, Mhangura, Zimbabwe.');
+  if (path === '/account' || path === '/tickets') loadAccountData();
+  if (path === '/payment-return') refreshPaymentReturn();
+  if (path === '/admin' && state.isAdmin) loadAdminTab();
+}
+
+function observeReveals() {
+  const els = $$('.reveal');
+  if (!('IntersectionObserver' in window)) { els.forEach(e=>e.classList.add('visible')); return; }
+  const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('visible'); observer.unobserve(entry.target); } }), { threshold: .08 });
+  els.forEach(el=>observer.observe(el));
+}
+
+function updatePlayerUI(track) {
+  const bar = $('#player-bar');
+  if (!bar) return;
+  if (!track) { bar.classList.remove('visible'); return; }
+  bar.classList.add('visible');
+  const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
+  $('#player-cover').src = cover;
+  $('#expanded-cover').src = cover;
+  $('#player-title').textContent = track.title || 'WEMABEATZ';
+  $('#expanded-title').textContent = track.title || 'WEMABEATZ';
+  $('#player-subtitle').textContent = track.producer || 'Prod. WemaBeatz';
+  $('#expanded-subtitle').textContent = track.producer || 'Prod. WemaBeatz';
+  const playSvg = track.playing ? icon('pause') : icon('play');
+  $('#player-play').innerHTML = playSvg; $('#expanded-play').innerHTML = playSvg;
+  if (track.error) toast(track.error, 'error');
+  state.currentPlayer = track;
+}
+
+function showModal(title, body, sizeClass = '') {
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="modal-layer open" id="active-modal" role="presentation"><section class="modal ${sizeClass}" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button class="modal-close" data-action="close-modal" aria-label="Close">×</button></div>${body}</section></div>`;
+  document.body.classList.add('modal-open');
+  $('#active-modal').addEventListener('click', e=>{ if (e.target.id === 'active-modal') closeModal(); });
+}
+function closeModal() { $('#modal-root').innerHTML=''; document.body.classList.remove('modal-open'); }
+function openAuth(tab = 'login') {
+  if (!authReady) { toast('Account services are not connected yet. Configure Supabase to enable secure sign-in.', 'error', 6000); return; }
+  showModal('WEMABEATZ account', `<div class="feed-tabs" style="margin-bottom:18px"><button class="chip ${tab==='login'?'active':''}" data-action="auth-tab" data-tab="login">Sign in</button><button class="chip ${tab==='signup'?'active':''}" data-action="auth-tab" data-tab="signup">Create account</button></div><form id="auth-form"><div class="form-grid">${tab==='signup'?'<div class="form-field full"><label>Full name</label><input name="full_name" required autocomplete="name"></div>':''}<div class="form-field full"><label>Email address</label><input name="email" type="email" required autocomplete="email"></div><div class="form-field full"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="${tab==='login'?'current-password':'new-password'}"></div>${tab==='signup'?'<div class="form-field full"><label>Confirm password</label><input name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></div><div class="form-field"><label>Country</label><input name="country" value="Zimbabwe" autocomplete="country-name"></div><div class="form-field"><label>Phone (optional)</label><input name="phone" type="tel" autocomplete="tel"></div><div class="form-field full"><label class="checkbox-row"><input name="terms" type="checkbox" required> I agree to the WEMABEATZ terms and privacy information.</label></div>':''}<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">${tab==='login'?'Sign in':'Create account'}</button></div></div></form><div class="divider">OR CONTINUE WITH</div><button class="btn btn-ghost btn-block" data-action="google-login">Continue with Google</button>${tab==='login'?'<div style="text-align:center;margin-top:16px"><button class="text-link" data-action="forgot-password">Forgot password?</button></div>':''}<p class="form-help" id="auth-status" style="margin-top:14px">${tab==='signup'?'A verification email will be sent before account access.':'Your session is securely managed by Supabase Auth.'}</p>`);
+}
+
+async function handleAuthSubmit(form) {
+  const fd = new FormData(form); const email = String(fd.get('email')||'').trim(); const password = String(fd.get('password')||'');
+  const status = $('#auth-status'); const submit = form.querySelector('[type="submit"]');
+  if (!supabase) return toast('Supabase is not configured.', 'error');
+  submit.disabled = true; submit.textContent = 'Please wait…';
+  try {
+    if (fd.has('full_name')) {
+      if (password !== fd.get('confirm_password')) throw new Error('Passwords do not match.');
+      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: String(fd.get('full_name')).trim(), country: String(fd.get('country')||''), phone: String(fd.get('phone')||'') }, emailRedirectTo: `${CONFIG.siteUrl}/account` } });
+      if (error) throw error;
+      if (data.session) { state.user = data.user; closeModal(); await refreshUser(); renderPage(); toast('Your WEMABEATZ account is ready.', 'success'); }
+      else { showVerifyModal(email, 'signup'); }
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      closeModal(); await refreshUser(); renderPage(); toast('Welcome back to WEMABEATZ.', 'success');
+    }
+  } catch(error) { if (status) status.textContent = error.message; toast(error.message, 'error'); }
+  finally { if (submit) { submit.disabled = false; submit.textContent = form.querySelector('[name="full_name"]') ? 'Create account' : 'Sign in'; } }
+}
+
+function showVerifyModal(email, type='signup') {
+  showModal('Verify your email', `<p class="muted small">Enter the code sent to <strong>${esc(email)}</strong>. Check your spam folder if it has not arrived.</p><form id="verify-form"><input type="hidden" name="email" value="${esc(email)}"><input type="hidden" name="type" value="${type}"><div class="form-field"><label>6-digit verification code</label><input name="token" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="8" required></div><button class="btn btn-primary btn-block" type="submit">Verify email</button></form><button class="text-link" style="margin-top:14px" data-action="resend-otp" data-email="${esc(email)}">Resend code</button><p class="form-help" id="verify-status"></p>`);
+}
+async function handleVerify(form) {
+  const fd = new FormData(form); const { error } = await supabase.auth.verifyOtp({ email: fd.get('email'), token: fd.get('token'), type: fd.get('type') });
+  if (error) { $('#verify-status').textContent = error.message; throw error; }
+  closeModal(); await refreshUser(); renderPage(); toast('Email verified. Welcome to WEMABEATZ.', 'success');
+}
+async function forgotPassword() {
+  showModal('Reset your password', `<form id="reset-form"><p class="muted small">We will email a secure password reset link to your account.</p><div class="form-field"><label>Email address</label><input type="email" name="email" required></div><button class="btn btn-primary btn-block" type="submit">Send reset email</button><p class="form-help" id="reset-status"></p></form>`);
+}
+async function handlePasswordUpdate(form) {
+  const fd=new FormData(form); const password=String(fd.get('password')||'');
+  if(password.length<8 || password!==fd.get('confirm_password')) throw new Error('Passwords must match and contain at least 8 characters.');
+  const {error}=await supabase.auth.updateUser({password}); if(error) throw error;
+  closeModal(); toast('Your password has been updated.','success');
+}
+async function handleReset(form) {
+  const email = new FormData(form).get('email');
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${CONFIG.siteUrl}/account?reset=1` });
+  if (error) throw error;
+  $('#reset-status').textContent = 'If the address is registered, a password reset email has been sent.';
+  toast('Password reset email requested.', 'success');
+}
+
+async function refreshUser() {
+  if (!supabase) { state.user = null; state.isAdmin = false; return; }
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  state.user = session?.user || null; state.profile = null; state.isAdmin = false;
+  if (state.user) {
+    const { data: profile, error: profileError } = await supabase.from('profiles').select('id,full_name,country,phone,avatar_path').eq('id', state.user.id).maybeSingle();
+    if (!profileError) state.profile = profile;
+    const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', state.user.id);
+    state.isAdmin = Boolean(roles?.some(r => r.role === 'admin'));
+    await loadEngagement();
+  }
+}
+
+async function loadEngagement() {
+  if (!supabase || !state.user) return;
+  const [fav, like, notifications] = await Promise.all([
+    supabase.from('beat_favourites').select('beat_id').eq('user_id', state.user.id),
+    supabase.from('beat_likes').select('beat_id').eq('user_id', state.user.id),
+    supabase.from('notifications').select('id,title,body,created_at,read_at').eq('user_id', state.user.id).order('created_at',{ascending:false}).limit(20)
+  ]);
+  if (!fav.error) state.favourites = new Set((fav.data||[]).map(x=>x.beat_id));
+  if (!like.error) state.likes = new Set((like.data||[]).map(x=>x.beat_id));
+  if (!notifications.error) state.notifications = notifications.data || [];
+}
+
+async function loadAccountData() {
+  if (!supabase || !state.user) return;
+  const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,paid_at,payment_method,order_items(id,beat_id,title,license_name,beats(title,slug,master_mp3_path,master_wav_path)),license_documents(id,order_item_id,beat_title,license_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,seller_signature_name,price_cents,signed_at)').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(30);
+  if (error) { const host=$('#account-orders'); if(host) host.textContent = 'Purchase history is temporarily unavailable.'; return; }
+  const orders = data || [];
+  const licensed = orders.filter(o=>o.status==='paid').reduce((n,o)=>n+(o.order_items?.length||0),0);
+  const kpis=$('#account-kpis'); if(kpis) kpis.innerHTML = `<div class="kpi"><strong>${licensed}</strong><span>Licensed beats</span></div><div class="kpi"><strong>${orders.length}</strong><span>Orders</span></div><div class="kpi"><strong>${orders.filter(o=>o.ticket_code).length}</strong><span>Tickets issued</span></div><div class="kpi"><strong>${state.profile?.country ? esc(state.profile.country) : 'Active'}</strong><span>Account status</span></div>`;
+  const orderHost=$('#account-orders'); if(orderHost) orderHost.innerHTML = orders.length ? orders.map(o=>`<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(o.order_code)}</strong><span class="status-pill" style="${o.status==='paid'?'':'background:rgba(216,173,85,.1);color:var(--gold)'}">${esc(o.status)}</span></div><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)}</p>${o.ticket_code?`<p class="small gold">Unique ticket ${esc(o.ticket_code)}</p><button class="btn btn-sm btn-primary" data-action="download-ticket" data-order="${esc(o.id)}">Download purchase ticket PDF</button>`:''}<div class="small muted" style="margin-top:12px">${(o.order_items||[]).map(i=>`<div class="purchased-item"><strong>${esc(i.beats?.title || i.title || 'Beat')} · ${esc(i.license_name)}</strong>${o.status==='paid'?`<div class="hero-ctas">${i.beats?.master_mp3_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="mp3">Download MP3</button>`:''}${i.beats?.master_wav_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="wav">Download WAV</button>`:''}${(o.license_documents||[]).filter(d=>d.order_item_id===i.id).map(d=>`<button class="btn btn-sm btn-ghost" data-action="download-license" data-license="${esc(d.id)}">Licence PDF</button>`).join('')}</div>`:'<span class="small muted">Downloads unlock after verified payment.</span>'}</div>`).join('')}</div></div>`).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
+}
+
+async function loadAdminTab() {
+  if (!supabase || !state.isAdmin) return;
+  if (state.adminTab === 'beats') {
+    const { data, error } = await supabase.from('beats').select('id,title,slug,genre,status,is_featured,bpm,musical_key,description,beat_licenses(id,license_code,price_cents,is_active)').order('created_at',{ascending:false}).limit(150);
+    state.adminBeats = data || [];
+    const host=$('#admin-beat-inventory');
+    if(host) host.innerHTML = error ? 'Unable to load beat inventory.' : (data||[]).map(beat=>`<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>${esc(beat.title)}</strong><p class="small muted">${esc(beat.slug)} · ${esc(beat.genre)} · ${esc(beat.status)}</p><p class="small muted">${(beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>`${esc(l.license_code)} ${money(l.price_cents)}`).join(' · ') || 'No active licences'}</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="${esc(beat.id)}">Edit details</button>${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="${esc(beat.id)}" data-featured="${beat.is_featured?'true':'false'}">${beat.is_featured?'Remove feature':'Feature'}</button>`:''}${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="false">Unpublish</button>`:beat.status==='unpublished'?`<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="true">Republish</button>`:''}</div></div></article>`).join('') || '<p class="muted">No manual beats have been uploaded yet.</p>';
+  }
+  if (state.adminTab === 'orders') {
+    const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,payments(id,provider,status,amount_cents,customer_reference,proof_path,created_at,review_note)').order('created_at',{ascending:false}).limit(80);
+    const host = $('#admin-orders');
+    if (host) host.innerHTML = error ? 'Unable to load orders.' : (data||[]).map(o=>`<div class="order-card"><strong>${esc(o.order_code)}</strong><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)} · ${esc(o.status)} · ${esc(o.buyer_name || 'Customer')}</p><span class="small">${esc(o.payment_method || 'Payment method pending')}</span>${o.ticket_code?`<p class="small gold">Ticket ${esc(o.ticket_code)}</p>`:''}${(o.payments||[]).map(pay=>`<div class="notice" style="margin-top:10px"><strong>${esc(pay.provider)} · ${esc(pay.status)}</strong><p class="small">${money(pay.amount_cents)} · Ref: ${esc(pay.customer_reference || 'Not supplied')}</p>${pay.proof_path?`<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="${esc(pay.id)}">View proof</button>`:''}${pay.status==='manual_review'?`<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-payment="${esc(pay.id)}" data-approve="true">Approve verified payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-payment="${esc(pay.id)}" data-approve="false">Reject proof</button></div>`:''}${pay.review_note?`<p class="small muted">${esc(pay.review_note)}</p>`:''}</div>`).join('')}</div>`).join('') || '<p class="muted">No orders have been placed.</p>';
+  }
+  if (state.adminTab === 'collabs') {
+    const { data, error } = await supabase.from('collaboration_requests').select('id,name,email,country,request_type,details,status,created_at').order('created_at',{ascending:false}).limit(100);
+    const host=$('#admin-collabs');
+    if(host) host.innerHTML = error ? 'Unable to load collaboration enquiries.' : (data||[]).map(item=>`<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>${esc(item.name)}</strong><span class="status-pill">${esc(item.status)}</span></div><p class="small muted">${esc(item.email)} · ${esc(item.country||'Country not supplied')} · ${esc(item.request_type)} · ${date(item.created_at)}</p><p class="small">${esc(item.details)}</p><label class="small muted" for="collab-${esc(item.id)}">Update enquiry status</label><select id="collab-${esc(item.id)}" data-collab-status data-id="${esc(item.id)}"><option value="new" ${item.status==='new'?'selected':''}>New</option><option value="reviewing" ${item.status==='reviewing'?'selected':''}>Reviewing</option><option value="responded" ${item.status==='responded'?'selected':''}>Responded</option><option value="closed" ${item.status==='closed'?'selected':''}>Closed</option></select></article>`).join('') || '<p class="muted">No collaboration enquiries yet.</p>';
+  }
+  if (state.adminTab === 'licenses') {
+    const { data, error } = await supabase.from('license_templates').select('id,code,name,price_cents,version,is_active,terms').order('name');
+    const host=$('#admin-licenses');
+    if(host) host.innerHTML = error ? 'Unable to load licence templates.' : (data||[]).map(l=>`<div class="order-card"><strong>${esc(l.name)}</strong><p class="small muted">${esc(l.code)} · v${esc(l.version)} · ${l.is_active?'Active':'Inactive'} · ${money(l.price_cents)}</p><p class="small">${esc(l.terms).slice(0,260)}…</p></div>`).join('') || '<p class="muted">No templates configured.</p>';
+  }
+}
+
+async function refreshCatalog(showToast = false) {
+  state.catalog = { ...state.catalog, status: 'loading' };
+  const data = await getCatalog();
+  state.catalog = { beats: data.beats || [], youtube: data.youtube || [], status: data.status || (data.error ? 'unavailable' : 'ready'), message: data.message };
+  if (showToast) toast('Catalogue refreshed.', 'success');
+}
+
+function trackByKey(key) {
+  return currentCatalogue().find(t => String(t.id) === String(key) || String(t.id) === `yt-${key}` || String(t.youtube_video_id) === String(key));
+}
+function addToCart(track, licenseId = null) {
+  if (localStorage.getItem('wb-cart-pack')) return toast('Finish or clear the current bulk package before adding individual beats.', 'info', 5000);
+  if (!track || (track.source === 'youtube' && !track.beat_id)) return toast('This YouTube upload is a preview only. The producer must publish a licence and master files before it can be purchased.', 'info', 6000);
+  const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
+  if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
+  if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
+  state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, price_cents: license.price_cents });
+  saveCart();
+  const drawer = $('#cart-drawer'); if (drawer) { $('#cart-items').innerHTML=renderCartItems(); drawer.classList.add('open'); }
+  toast(`${track.title} added to your cart.`, 'success');
+}
+
+function openCheckout() {
+  if (!state.cart.length) return toast('Your cart is empty.', 'info');
+  if (!state.user) { closeDrawer(); openAuth('login'); return toast('Sign in to securely create your order.', 'info'); }
+  const items = state.cart.map(i=>`<div class="cart-row"><img src="${esc(i.cover_url || '/assets/brand-logo.webp')}" alt=""><div><strong>${esc(i.title)}</strong><span>${esc(i.license_name)}</span></div><strong>${money(i.price_cents)}</strong></div>`).join('');
+  const packCode = localStorage.getItem('wb-cart-pack');
+  const total = packCode ? (BULK_PACKS.find(p=>p.id===packCode)?.price || state.cart.reduce((n,i)=>n+Number(i.price_cents||0),0)) : state.cart.reduce((n,i)=>n+Number(i.price_cents||0),0);
+  closeDrawer();
+  showModal('Secure checkout', `<div>${items}<div style="display:flex;justify-content:space-between;padding:16px 0"><strong>Order total</strong><strong class="gold">${money(total)}</strong></div></div><form id="checkout-form"><div class="form-grid"><div class="form-field full"><label>Full legal name *</label><input name="buyer_name" required maxlength="120" value="${esc(state.profile?.full_name || state.user.user_metadata?.full_name || '')}"></div><div class="form-field full"><label>Type your name as your electronic signature *</label><input name="signature" required maxlength="120" placeholder="Full name" value="${esc(state.profile?.full_name || '')}"></div><div class="form-field full"><label class="checkbox-row"><input name="accept" type="checkbox" required> I have read and agree to the selected licence terms and WEMABEATZ terms. I understand that the licence is issued after verified payment.</label></div><div class="form-field full"><label>Payment method</label><select name="payment_method"><option value="paynow">Paynow · EcoCash and other enabled methods</option><option value="ecocash_manual">EcoCash USSD (manual payment)</option><option value="paypal_manual">PayPal link (manual verification)</option><option value="western_union_manual">Western Union (manual verification)</option></select></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Create order and continue ${icon('arrow',13)}</button></div></div></form><p class="form-help" id="checkout-status">The platform never marks an order as paid from a browser redirect or uploaded screenshot alone.</p>`);
+}
+
+async function handleCheckout(form) {
+  const fd = new FormData(form);
+  if (!fd.get('accept')) throw new Error('Please accept the licence terms before continuing.');
+  const session = await currentSession();
+  const order = await authenticatedApi('/api/orders/create', session, { method:'POST', body: JSON.stringify({ items: state.cart.map(i=>({ beat_id:i.beat_id, license_id:i.license_id })), buyer_name:fd.get('buyer_name'), buyer_signature_name:fd.get('signature'), terms_version:CONFIG.termsVersion, accepted:true, bulk_pack_code:localStorage.getItem('wb-cart-pack') || null }) });
+  const method = fd.get('payment_method');
+  if (method === 'paynow') {
+    const payment = await authenticatedApi('/api/payments/paynow', session, { method:'POST', body:JSON.stringify({ order_id:order.order_id }) });
+    if (!payment.redirect_url) throw new Error('Payment provider did not return a checkout URL.');
+    state.cart=[]; localStorage.removeItem('wb-cart-pack'); saveCart(); location.href = payment.redirect_url; return;
+  }
+  state.pendingManualOrder = { ...order, method };
+  closeModal();
+  openManualPayment(order, method);
+}
+
+function openManualPayment(order, method) {
+  const instructions = method === 'ecocash_manual'
+    ? `<p>Send <strong class="gold">${money(order.total_cents)}</strong> to the WEMABEATZ EcoCash number <strong>0784762920</strong>. On your phone, dial the EcoCash USSD menu and follow the send-money prompts. Enter the order code ${esc(order.order_code)} as your reference where available.</p><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD</a><p class="small muted">This opens the USSD menu; it does not create a push request or pre-fill the amount. Never share your wallet PIN.</p>`
+    : method === 'paypal_manual'
+      ? `<p>Pay <strong class="gold">${money(order.total_cents)}</strong> through the official WEMABEATZ PayPal profile. Include order code ${esc(order.order_code)} in the payment note where possible.</p><a class="btn btn-primary" href="${links.paypal}" target="_blank" rel="noopener noreferrer">Open PayPal</a>`
+      : `<p>Contact WEMABEATZ on WhatsApp to receive the correct Western Union recipient details before sending. Quote order <strong>${esc(order.order_code)}</strong> and amount <strong class="gold">${money(order.total_cents)}</strong>.</p><a class="btn btn-primary" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Request Western Union details</a>`;
+  showModal('Complete manual payment', `<div class="notice"><strong>Order ${esc(order.order_code)}</strong><br>Amount due: <strong class="gold">${money(order.total_cents)}</strong><br>Status: Awaiting payment verification</div>${instructions}<form id="manual-proof-form" style="margin-top:18px"><input type="hidden" name="order_id" value="${esc(order.order_id)}"><input type="hidden" name="provider" value="${esc(method)}"><div class="form-field"><label>Payment reference / sender name *</label><input name="customer_reference" required minlength="3" maxlength="120" autocomplete="off" placeholder="Transaction ID or sender name"></div><div class="form-field"><label>Proof of payment (image or PDF) *</label><input name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required><small class="muted">Maximum 12 MB. Your proof is stored privately for administrator review.</small></div><button class="btn btn-primary btn-block" type="submit">Submit proof for review</button></form><p class="form-help">Your order is not paid until the payment is confirmed independently or approved by the administrator. Downloads and tickets remain locked meanwhile.</p>`);
+}
+
+async function submitManualProof(form) {
+  if (!supabase || !state.user) throw new Error('Sign in to submit payment proof.');
+  const fd = new FormData(form);
+  const file = fd.get('proof');
+  if (!file?.size) throw new Error('Choose a payment proof file.');
+  if (file.size > 12*1024*1024) throw new Error('Payment proof must be 12 MB or smaller.');
+  const allowed = ['image/jpeg','image/png','image/webp','application/pdf'];
+  if (!allowed.includes(file.type)) throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
+  const orderId = String(fd.get('order_id'));
+  const extension = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${state.user.id}/${orderId}/${crypto.randomUUID()}.${extension}`;
+  const { error: uploadError } = await supabase.storage.from('payment-proofs').upload(path,file,{upsert:false,contentType:file.type});
+  if (uploadError) throw uploadError;
+  try {
+    const session = await currentSession();
+    const result = await authenticatedApi('/api/payments/manual',session,{method:'POST',body:JSON.stringify({order_id:orderId,provider:String(fd.get('provider')),proof_path:path,customer_reference:String(fd.get('customer_reference')||'').trim()})});
+    state.cart = []; state.pendingManualOrder = null; localStorage.removeItem('wb-cart-pack'); saveCart(); closeModal();
+    showModal('Payment submitted for review', `<span class="success-mark">✓</span><h3>We received your proof.</h3><p class="muted">Order ${esc(result.order_code)} is awaiting manual verification. We will place the ticket and licence in your account only after the administrator confirms the payment.</p><a class="btn btn-primary" href="/account" data-link>View my account</a>`);
+    toast('Payment proof submitted. Your order is pending review.','success');
+  } catch (error) {
+    await supabase.storage.from('payment-proofs').remove([path]).catch(()=>{});
+    throw error;
+  }
+}
+
+async function reviewManualPayment(paymentId, approve) {
+  if (!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
+  const note = approve ? 'Payment proof reviewed and verified against the merchant account.' : (window.prompt('Reason for rejecting this proof:', 'Payment could not be verified. Please contact support.') || 'Payment could not be verified.');
+  const { error } = await supabase.rpc('admin_review_manual_payment',{p_payment_id:paymentId,p_approve:approve,p_note:note});
+  if (error) throw error;
+  await loadAdminTab();
+  toast(approve ? 'Manual payment approved. The purchase ticket and licence have been issued.' : 'Payment proof rejected.','success');
+}
+
+async function openAdminProof(paymentId) {
+  const session = await currentSession();
+  const result = await authenticatedApi(`/api/admin/payment-proof?payment_id=${encodeURIComponent(paymentId)}`,session);
+  const opened = window.open(result.url,'_blank','noopener,noreferrer');
+  if (!opened) toast('The proof link is ready, but your browser blocked the new tab. Allow pop-ups and try again.','warning',6500);
+}
+
+function closeDrawer() { $('#cart-drawer')?.classList.remove('open'); }
+function openDrawer() { $('#cart-items').innerHTML=renderCartItems(); $('#cart-drawer')?.classList.add('open'); }
+
+function chooseBulk(packId) {
+  if (state.cart.length) return toast('Clear your current cart before building a bulk package.', 'info', 5000);
+  const pack = BULK_PACKS.find(p=>p.id===packId);
+  if (!pack) return;
+  const available = (state.catalog.beats || []).filter(b=>(b.licenses||[]).some(l=>l.code===pack.license.toLowerCase()));
+  if (available.length < pack.beats) return toast(`This pack requires ${pack.beats} published beats with an active ${pack.license} licence. ${available.length} are currently eligible.`, 'info', 6000);
+  state.selectedBulkPack=pack;
+  showModal(`Build your ${pack.name}`, `<p class="muted small">Select exactly ${pack.beats} productions. Only published manual beats with active licences are eligible.</p><div id="bulk-select-list" style="max-height:48vh;overflow:auto">${available.map(b=>`<label class="checkbox-row" style="padding:9px;border-bottom:1px solid var(--line)"><input type="checkbox" name="bulk-beat" value="${esc(b.id)}"><span><strong>${esc(b.title)}</strong><br><small class="muted">${esc(b.genre||'Beat')} · ${esc((b.licenses||[]).some(l=>l.code===pack.license.toLowerCase())?pack.license:(b.licenses||[])[0]?.name||'Licence unavailable')}</small></span></label>`).join('')}</div><div style="display:flex;justify-content:space-between;padding:14px 0"><strong id="bulk-selected-count">0 / ${pack.beats} selected</strong><strong class="lime">${money(pack.price)}</strong></div><button class="btn btn-lime btn-block" data-action="confirm-bulk" disabled id="bulk-confirm">Add package to cart</button>`);
+}
+
+async function handleBulkConfirm() {
+  const pack=state.selectedBulkPack; if(!pack) return;
+  const selected=$$('input[name="bulk-beat"]:checked').map(i=>i.value);
+  if(selected.length!==pack.beats) return toast(`Select exactly ${pack.beats} beats.`, 'error');
+  const chosen=selected.map(id=>state.catalog.beats.find(b=>String(b.id)===id)).filter(Boolean);
+  const licenseCode=pack.license.toLowerCase();
+  const items=chosen.map(beat=>{
+    const l=(beat.licenses||[]).find(x=>x.code===licenseCode);
+    return {beat_id:beat.id, title:beat.title, cover_url:beat.cover_url, license_id:l?.id, license_name:l?.name || pack.license, price_cents:Math.floor(pack.price/pack.beats)};
+  });
+  if(items.some(i=>!i.license_id)) return toast(`Every beat in this package must have an active ${pack.license} licence.`, 'error');
+  state.cart.push(...items);
+  state.cartBulkPack={id:pack.id,price_cents:pack.price};
+  // Store a bundle marker separately so the server can price it from the database, not this client value.
+  localStorage.setItem('wb-cart-pack', pack.id);
+  saveCart(); closeModal(); openDrawer(); toast(`${pack.name} selection added to your cart.`, 'success');
+}
+
+async function recordBeatPlay(beatId) {
+  if (!supabase || !/^[0-9a-f-]{36}$/i.test(String(beatId))) return;
+  try {
+    let visitor = localStorage.getItem('wb-visitor-id');
+    if (!visitor || !/^[0-9a-f-]{36}$/i.test(visitor)) {
+      visitor = crypto.randomUUID();
+      localStorage.setItem('wb-visitor-id', visitor);
+    }
+    const { data, error } = await supabase.rpc('record_beat_play', { p_beat_id: beatId, p_visitor_id: visitor });
+    if (error) throw error;
+    const beat = state.catalog.beats.find(item => item.id === beatId);
+    if (beat && Number.isFinite(Number(data))) beat.play_count = Number(data);
+  } catch (error) {
+    // Playback must never fail because an analytics counter is unavailable.
+    console.warn('[WEMABEATZ] Play count was not recorded:', error.message);
+  }
+}
+
+async function toggleEngagement(kind, beatId) {
+  if(!state.user) return openAuth('login');
+  if(!supabase) return toast('Account services are not configured.', 'error');
+  const table=kind==='favorite'?'beat_favourites':'beat_likes';
+  const set=kind==='favorite'?state.favourites:state.likes;
+  const present=set.has(beatId);
+  const result=present?await supabase.from(table).delete().eq('user_id',state.user.id).eq('beat_id',beatId):await supabase.from(table).insert({user_id:state.user.id,beat_id:beatId});
+  if(result.error) return toast(result.error.message,'error');
+  present?set.delete(beatId):set.add(beatId);
+  await refreshCatalog(); renderPage(); toast(present?'Removed from saved beats.':kind==='favorite'?'Beat saved to your account.':'Thanks for supporting the release.','success');
+}
+
+async function submitCollab(form) {
+  if(!supabase) throw new Error('Collaboration submissions are not connected yet. Please use WhatsApp or email instead.');
+  const fd=new FormData(form);
+  const payload={name:String(fd.get('name')).trim(),email:String(fd.get('email')).trim(),country:String(fd.get('country')||'').trim(),request_type:String(fd.get('request_type')),details:String(fd.get('details')).trim()};
+  const { error }=await supabase.from('collaboration_requests').insert(payload);
+  if(error) throw error;
+  form.reset(); $('#collab-status').textContent='Your request has been received. WEMABEATZ will contact you using the email provided.';
+  toast('Collaboration request received.','success');
+}
+
+function editBeat(beatId) {
+  const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
+  if(!beat) return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
+  const licenses=beat.licenses || (beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>({id:l.id,code:l.license_code,price_cents:l.price_cents,name:l.license_code}));
+  const basic=licenses.find(l=>l.code==='basic');
+  const premium=licenses.find(l=>l.code==='premium');
+  showModal(`Edit ${esc(beat.title)}`, `<form id="edit-beat-form"><input type="hidden" name="id" value="${esc(beat.id)}"><div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required maxlength="120" value="${esc(beat.title)}"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="${esc(beat.featured_artist||'')}"></div><div class="form-field"><label>Genre</label><select name="genre">${['Traphall','Trap','Dancehall','Other'].map(g=>`<option ${beat.genre===g?'selected':''}>${g}</option>`).join('')}</select></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="${esc(beat.bpm??'')}"></div><div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="${esc(beat.musical_key||'')}"></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500">${esc(beat.description||'')}</textarea></div><div class="form-field"><label>Basic price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="${basic?(basic.price_cents/100).toFixed(2):'29.99'}" ${basic?'':'disabled'}></div><div class="form-field"><label>Premium price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="${premium?(premium.price_cents/100).toFixed(2):'49.99'}" ${premium?'':'disabled'}></div><div class="form-field full"><label class="checkbox-row"><input name="featured" type="checkbox" ${beat.is_featured?'checked':''}> Feature this beat on the homepage</label><p class="small muted">This edit keeps its existing URL and original uploaded files. Use a new upload to replace the cover/audio masters.</p></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat changes</button></div></div></form>`);
+}
+
+async function saveBeatEdits(form) {
+  if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
+  const fd=new FormData(form);
+  const beatId=String(fd.get('id')||'');
+  const title=String(fd.get('title')||'').trim();
+  const bpm=String(fd.get('bpm')||'').trim();
+  if(title.length<2) throw new Error('Beat title must contain at least two characters.');
+  if(bpm && (!Number.isInteger(Number(bpm)) || Number(bpm)<40 || Number(bpm)>240)) throw new Error('BPM must be a whole number between 40 and 240.');
+  const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
+  if(!beat) throw new Error('Beat not found in the administrator inventory. Refresh and try again.');
+  const licenses=beat.licenses || (beat.beat_licenses||[]).filter(item=>item.is_active).map(item=>({id:item.id,code:item.license_code,price_cents:item.price_cents,name:item.license_code}));
+  const prices=[];
+  for(const license of licenses) {
+    const field=license.code==='basic'?'basic_price':license.code==='premium'?'premium_price':null;
+    if(!field) continue;
+    const value=Number(fd.get(field));
+    if(!Number.isFinite(value) || value<0.99 || Math.round(value*100)%100!==99) throw new Error(`${license.name} price must be positive and end in .99.`);
+    prices.push({license_id:license.id,price_cents:Math.round(value*100)});
+  }
+  const payload={title,featured_artist:String(fd.get('featured_artist')||'').trim()||null,genre:String(fd.get('genre')||'Traphall'),bpm:bpm?Number(bpm):null,musical_key:String(fd.get('musical_key')||'').trim()||null,description:String(fd.get('description')||'').trim(),is_featured:fd.has('featured')};
+  const {error}=await supabase.rpc('admin_update_beat',{p_beat_id:beatId,p_beat:payload,p_licenses:prices});
+  if(error) throw error;
+  closeModal(); await refreshCatalog(); renderPage(); toast('Beat details and prices updated.','success');
+}
+
+async function setBeatVisibility(beatId,published) {
+  if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
+  const {error}=await supabase.rpc('admin_set_beat_visibility',{p_beat_id:beatId,p_published:published});
+  if(error) throw error;
+  await refreshCatalog(); renderPage(); toast(published?'Beat republished.':'Beat unpublished. Historic orders and licences remain intact.','success');
+}
+
+async function adminUpload(form) {
+  if (!supabase || !state.isAdmin) throw new Error('Administrator authentication is required.');
+  const fd = new FormData(form);
+  const title = String(fd.get('title') || '').trim();
+  if (title.length < 2) throw new Error('Enter a beat title.');
+  const files = { cover: fd.get('cover'), preview: fd.get('preview'), masterMp3: fd.get('master_mp3'), masterWav: fd.get('master_wav') };
+  if (!files.cover?.size || !files.preview?.size || !files.masterMp3?.size) throw new Error('Cover artwork, an audio preview and a master MP3 are required before a beat can be published for sale.');
+  if (!['image/jpeg','image/png','image/webp'].includes(files.cover.type)) throw new Error('Cover artwork must be JPEG, PNG or WebP.');
+  const previewTypes = ['audio/mpeg','audio/mp3','audio/wav','audio/x-wav'];
+  if (!previewTypes.includes(files.preview.type)) throw new Error('Preview must be an MP3 or WAV audio file.');
+  if (!['audio/mpeg','audio/mp3'].includes(files.masterMp3.type)) throw new Error('The saleable master must be an MP3 file. Upload a WAV separately for Premium.');
+  if (files.masterWav?.size && !['audio/wav','audio/x-wav'].includes(files.masterWav.type)) throw new Error('Premium WAV master must be a WAV file.');
+  if (files.cover.size > 8*1024*1024 || files.preview.size > 35*1024*1024 || files.masterMp3.size > 50*1024*1024 || files.masterWav?.size > 50*1024*1024) throw new Error('One of the uploads exceeds the configured file-size limit.');
+  const id = crypto.randomUUID();
+  const slug = `${slugify(title)}-${id.slice(0,7)}`;
+  const uploaded = [];
+  async function upload(bucket,file,path) {
+    if (!file?.size) return null;
+    const { error } = await supabase.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type});
+    if (error) throw error;
+    uploaded.push({bucket,path});
+    return path;
+  }
+  const safeExt = (file,fallback) => String(file?.name || '').split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'') || fallback;
+  try {
+    const coverPath = await upload('beat-covers',files.cover,`${id}/cover-${crypto.randomUUID()}.${safeExt(files.cover,'webp')}`);
+    const previewPath = await upload('beat-previews',files.preview,`${id}/preview-${crypto.randomUUID()}.${safeExt(files.preview,'mp3')}`);
+    const masterMp3Path = files.masterMp3?.size ? await upload('beat-masters',files.masterMp3,`${id}/master-${crypto.randomUUID()}.${safeExt(files.masterMp3,'mp3')}`) : null;
+    const masterWavPath = files.masterWav?.size ? await upload('beat-masters',files.masterWav,`${id}/master-${crypto.randomUUID()}.${safeExt(files.masterWav,'wav')}`) : null;
+    const coverUrl = supabase.storage.from('beat-covers').getPublicUrl(coverPath).data.publicUrl;
+    const previewUrl = supabase.storage.from('beat-previews').getPublicUrl(previewPath).data.publicUrl;
+    const basic = Number(fd.get('basic_price'));
+    const premium = Number(fd.get('premium_price'));
+    if (!Number.isFinite(basic) || Math.round(basic*100)%100 !== 99 || basic < .99) throw new Error('Basic licence prices must end in .99.');
+    if (files.masterWav?.size && (!Number.isFinite(premium) || Math.round(premium*100)%100 !== 99 || premium < .99)) throw new Error('Add a valid Premium licence price ending in .99 when you upload a WAV master.');
+    const beatPayload = {
+      id, title, slug, featured_artist: fd.get('featured_artist') || null, producer: 'Prod. WemaBeatz',
+      genre: fd.get('genre'), bpm: fd.get('bpm') ? Number(fd.get('bpm')) : null,
+      musical_key: fd.get('musical_key') || null, description: fd.get('description') || '',
+      cover_url: coverUrl, preview_url: previewUrl, master_mp3_path: masterMp3Path,
+      master_wav_path: masterWavPath, youtube_video_id: String(fd.get('youtube_video_id') || '').trim() || null,
+      is_featured: fd.get('featured') === 'true'
+    };
+    const licences = [{ license_code: 'basic', price_cents: Math.round(basic*100) }];
+    if (files.masterWav?.size) licences.push({ license_code: 'premium', price_cents: Math.round(premium*100) });
+    const { data: published, error } = await supabase.rpc('admin_publish_beat', { p_beat: beatPayload, p_licenses: licences });
+    if (error) throw error;
+    form.reset();
+    await refreshCatalog();
+    toast(`${published?.title || title} uploaded and published.`, 'success');
+    renderPage();
+  } catch (error) {
+    // If the database transaction failed, remove newly uploaded objects so no orphaned files remain.
+    await Promise.allSettled(uploaded.map(item => supabase.storage.from(item.bucket).remove([item.path])));
+    throw error;
+  }
+}
+
+async function updateProfile(form) {
+  if (!supabase || !state.user) throw new Error('Sign in to update your profile.');
+  const fd=new FormData(form);
+  const full_name=String(fd.get('full_name')||'').trim();
+  const country=String(fd.get('country')||'').trim();
+  const phone=String(fd.get('phone')||'').trim();
+  if(full_name.length<2) throw new Error('Enter your full name.');
+  const {error:profileError}=await supabase.from('profiles').update({full_name,country,phone,updated_at:new Date().toISOString()}).eq('id',state.user.id);
+  if(profileError) throw profileError;
+  const {error:authError}=await supabase.auth.updateUser({data:{full_name,country,phone}});
+  if(authError) throw authError;
+  state.profile={...(state.profile||{}),full_name,country,phone};
+  const status=$('#profile-status'); if(status) status.textContent='Your profile has been updated.';
+  toast('Profile saved.','success'); renderPage();
+}
+
+async function downloadMemberCard() {
+  if(!state.user) throw new Error('Sign in to download your WEMABEATZ member card.');
+  const canvas=document.createElement('canvas'); canvas.width=1200; canvas.height=700;
+  const ctx=canvas.getContext('2d'); if(!ctx) throw new Error('Your browser could not create the member card.');
+  const bg=ctx.createLinearGradient(0,0,1200,700); bg.addColorStop(0,'#080807'); bg.addColorStop(1,'#17150e');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,1200,700); ctx.strokeStyle='#d8ad55'; ctx.lineWidth=4; ctx.strokeRect(24,24,1152,652);
+  ctx.fillStyle='#d8ad55'; ctx.font='700 24px Arial'; ctx.fillText('ARTIST MEMBER CARD',70,90);
+  const logo=new Image(); logo.crossOrigin='anonymous'; logo.src='/assets/brand-logo.webp';
+  await new Promise((resolve,reject)=>{logo.onload=resolve;logo.onerror=()=>reject(new Error('WEMABEATZ logo could not be loaded.'));});
+  ctx.drawImage(logo,70,125,220,220);
+  ctx.fillStyle='#f5f3ed'; ctx.font='900 64px Arial'; ctx.fillText('WEMABEATZ',340,225);
+  ctx.fillStyle='#d8ad55'; ctx.font='600 24px Arial'; ctx.fillText('BEATS THAT HIT DIFFERENT',345,275);
+  const name=state.profile?.full_name || state.user.user_metadata?.full_name || state.user.email || 'WEMABEATZ Artist';
+  ctx.fillStyle='#fff'; ctx.font='700 42px Arial'; ctx.fillText(name.slice(0,34),70,440);
+  ctx.fillStyle='#b9e52e'; ctx.font='600 22px Arial'; ctx.fillText(`MEMBER ID  WBZ-${state.user.id.replaceAll('-','').slice(0,10).toUpperCase()}`,70,515);
+  ctx.fillStyle='#c7c2b7'; ctx.font='20px Arial'; ctx.fillText(`MEMBER SINCE  ${new Date(state.user.created_at).toLocaleDateString('en')}`,70,565);
+  ctx.fillStyle='#d8ad55'; ctx.font='600 19px Arial'; ctx.fillText('Mhangura, Zimbabwe  ·  Prod. WemaBeatz',70,625);
+  const link=document.createElement('a'); link.download=`WEMABEATZ-member-${state.user.id.slice(0,8)}.png`; link.href=canvas.toDataURL('image/png'); link.click();
+}
+
+async function downloadTicket(orderId) {
+  if(!supabase||!state.user) throw new Error('Sign in to download your purchase ticket.');
+  const {data,error}=await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,paid_at,payment_method,payment_reference,order_items(title,license_name)').eq('id',orderId).eq('user_id',state.user.id).single();
+  if(error) throw error;
+  await downloadPurchaseTicket({...data,customer_name:state.profile?.full_name || state.user.email,payment_reference:data.payment_reference || data.order_code,items:data.order_items});
+}
+
+async function downloadAgreement(licenceId) {
+  if(!supabase || !state.user) throw new Error('Sign in to access your licence.');
+  const {data,error}=await supabase.from('license_documents').select('id,order_id,beat_title,license_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,seller_signature_name,price_cents,signed_at,orders(ticket_code,order_code)').eq('id',licenceId).eq('user_id',state.user.id).single();
+  if(error) throw error;
+  await downloadLicenceAgreement({...data,order:data.orders});
+}
+
+function paymentReturnPage() {
+  return `${pageHeading('Secure payment status','Your order is being confirmed.','The return from a payment provider is not proof of payment. WEMABEATZ checks the provider status on the server before issuing your ticket or downloads.')}<section class="section"><div class="container form-card" style="max-width:680px"><div id="payment-return-status"><span class="eyebrow">Checking order status</span><h2>Waiting for payment confirmation…</h2><p class="muted">Keep this page open or visit My Account to see the final status.</p></div><div class="hero-ctas"><a class="btn btn-ghost" href="/account" data-link>My account</a><a class="btn btn-primary" href="/store" data-link>Back to store</a></div></div></section>`;
+}
+async function refreshPaymentReturn() {
+  const orderId=new URLSearchParams(location.search).get('order');
+  const target=$('#payment-return-status');
+  if(!target) return;
+  if(!orderId || !supabase || !state.user) {target.innerHTML='<h2>Sign in to check your order.</h2><p class="muted">Your payment return is not a payment confirmation. Sign in to view your order status.</p>';return;}
+  try {
+    const session=await currentSession();
+    if(session?.access_token) await authenticatedApi('/api/payments/status',session,{method:'POST',body:JSON.stringify({order_id:orderId})});
+    const {data,error}=await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,payment_method,payment_reference').eq('id',orderId).eq('user_id',state.user.id).single();
+    if(error) throw error;
+    if(data.status==='paid') target.innerHTML=`<span class="success-mark">✓</span><span class="eyebrow">Verified payment</span><h2>Successfully purchased.</h2><p>${esc(data.order_code)} · ${money(data.total_cents)}</p><p class="gold">Unique WEMABEATZ ticket: ${esc(data.ticket_code)}</p><button class="btn btn-primary" data-action="download-ticket" data-order="${esc(data.id)}">Download ticket PDF</button>`;
+    else {
+      target.innerHTML=`<span class="eyebrow">${esc(data.status)}</span><h2>Payment is not confirmed yet.</h2><p class="muted">Order ${esc(data.order_code)} remains ${esc(data.status)}. Do not pay again until the first attempt is resolved.</p><button class="btn btn-ghost" data-action="refresh-payment">Refresh status</button>`;
+      const attempt=Number(target.dataset.pollAttempt||'0');
+      if(attempt<10 && ['pending','awaiting_customer_payment','processing'].includes(data.status)) {
+        target.dataset.pollAttempt=String(attempt+1);
+        setTimeout(()=>{if(location.pathname==='/payment-return') refreshPaymentReturn();},5000);
+      }
+    }
+  } catch(error) { target.innerHTML=`<h2>We could not check this order.</h2><p class="muted">${esc(error.message)}</p><a class="btn btn-primary" href="/account" data-link>Open My Account</a>`; }
+}
+
+async function syncYoutube() {
+  const session=await currentSession();
+  const result=await authenticatedApi('/api/admin/youtube-sync',session,{method:'POST',body:JSON.stringify({})});
+  await refreshCatalog(); renderPage(); toast(`YouTube sync completed. ${result.synced || 0} videos checked.`,'success');
+}
+
+function mobileMenu() { $('#mobile-nav')?.classList.toggle('open'); }
+function focusSearch() { if(state.route!=='/store') navigate('/store'); setTimeout(()=>$('#store-search')?.focus(),80); }
+function navigate(path, options={}) {
+  if(!path.startsWith('/')) path=`/${path}`;
+  if(path===state.route) return;
+  history.pushState({},'',path);
+  state.route=path;
+  if(path==='/store') { state.search=''; state.genre='All'; state.listFilter='all'; }
+  renderPage();
+  if(!options.preserveScroll) window.scrollTo({top:0,behavior:'instant'});
+  $('#mobile-nav')?.classList.remove('open');
+}
+
+// Click routing preserves open-in-new-tab, middle-click, modifier keys and real href behaviour.
+document.addEventListener('click', event => {
+  const anchor=event.target.closest('a[data-link]');
+  if(anchor && event.button===0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && anchor.target!=='_blank') {
+    event.preventDefault(); navigate(anchor.getAttribute('href'));
+  }
+});
+window.addEventListener('popstate',()=>{state.route=location.pathname;renderPage();});
+
+document.addEventListener('click', async event => {
+  const button=event.target.closest('[data-action]'); if(!button) return;
+  const action=button.dataset.action;
+  try {
+    if(action==='auth') openAuth();
+    else if(action==='close-modal') closeModal();
+    else if(action==='auth-tab') openAuth(button.dataset.tab);
+    else if(action==='google-login') { const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:`${CONFIG.siteUrl}/account`}}); if(error) throw error; }
+    else if(action==='forgot-password') forgotPassword();
+    else if(action==='resend-otp') { const {error}=await supabase.auth.resend({type:'signup',email:button.dataset.email}); if(error) throw error; toast('Verification email requested again.','success'); }
+    else if(action==='password-reset') { const email=state.user?.email; if(!email) return openAuth(); const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${CONFIG.siteUrl}/account?reset=1`}); if(error) throw error; toast('Password reset email sent.','success'); }
+    else if(action==='logout') { const {error}=await supabase.auth.signOut(); if(error) throw error; state.user=null;state.isAdmin=false;renderPage();toast('You have signed out.','success'); }
+    else if(action==='cart') openDrawer();
+    else if(action==='close-cart') closeDrawer();
+    else if(action==='clear-cart') {state.cart=[];localStorage.removeItem('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='remove-cart') {state.cart.splice(Number(button.dataset.index),1);if(!state.cart.length)localStorage.removeItem('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='checkout') openCheckout();
+    else if(action==='theme-menu') $('#theme-menu')?.classList.toggle('hidden');
+    else if(action==='set-theme') {applyTheme(button.dataset.theme);$('#theme-menu')?.classList.add('hidden');toast(`${button.dataset.theme} theme applied.`,'success');}
+    else if(action==='mobile-menu') mobileMenu();
+    else if(action==='focus-search') focusSearch();
+    else if(action==='play-track') { const track=trackByKey(button.dataset.track); if(!track) throw new Error('This release could not be found.'); const all=currentCatalogue(); const index=all.findIndex(x=>String(x.id)===String(track.id)); setQueue(all,index,updatePlayerUI); await playTrack(track); if(track.source==='manual') recordBeatPlay(track.id); }
+    else if(action==='toggle-player') { if(state.currentPlayer?.playing) await pauseTrack(); else if(state.currentPlayer) await playTrack(state.currentPlayer); }
+    else if(action==='next-track') next();
+    else if(action==='previous-track') previous();
+    else if(action==='expand-player') $('#expanded-player')?.classList.add('open');
+    else if(action==='close-player') $('#expanded-player')?.classList.remove('open');
+    else if(action==='buy-track') addToCart(trackByKey(button.dataset.track));
+    else if(action==='buy-beat-license') {const t=state.catalog.beats.find(x=>String(x.id)===button.dataset.beat);addToCart(t,button.dataset.license);}
+    else if(action==='favorite-track') await toggleEngagement('favorite',button.dataset.track);
+    else if(action==='like-track') await toggleEngagement('like',button.dataset.track);
+    else if(action==='genre') {state.genre=button.dataset.genre;renderPage();}
+    else if(action==='list-filter') {state.listFilter=button.dataset.filter;renderPage();}
+    else if(action==='select-bulk') chooseBulk(button.dataset.pack);
+    else if(action==='confirm-bulk') await handleBulkConfirm();
+    else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
+    else if(action==='edit-beat') editBeat(button.dataset.beat);
+    else if(action==='feature-beat') { if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.'); const {error}=await supabase.rpc('admin_set_beat_featured',{p_beat_id:button.dataset.beat,p_featured:button.dataset.featured!=='true'}); if(error) throw error; await refreshCatalog(); renderPage(); toast('Homepage feature setting updated.','success'); }
+    else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
+    else if(action==='sync-youtube') await syncYoutube();
+    else if(action==='download-ticket') await downloadTicket(button.dataset.order);
+    else if(action==='download-member-card') await downloadMemberCard();
+    else if(action==='download-license') await downloadAgreement(button.dataset.license);
+    else if(action==='refresh-payment') await refreshPaymentReturn();
+    else if(action==='admin-review-payment') await reviewManualPayment(button.dataset.payment,button.dataset.approve==='true');
+    else if(action==='admin-payment-proof') await openAdminProof(button.dataset.payment);
+    else if(action==='download-file') { const session=await currentSession(); const response=await fetch(`/api/download?order_item=${encodeURIComponent(button.dataset.item)}&type=${encodeURIComponent(button.dataset.type)}`,{headers:{Authorization:`Bearer ${session?.access_token||''}`}}); const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error||'Download is unavailable.'); if(!data.signed_url) throw new Error('Secure download link was not returned.'); location.href=data.signed_url; }
+    else if(action==='notifications') {
+      if(!state.user) {openAuth();return;}
+      if(state.notifications.length) showModal('Your notifications',state.notifications.map(n=>`<div class="order-card"><strong>${esc(n.title)}</strong><p class="small muted">${esc(n.body||'')} · ${date(n.created_at)}</p></div>`).join(''));
+      else showModal('Your notifications','<div class="track-empty"><strong>You are all caught up.</strong>New order and account alerts will appear here.</div>');
+    }
+    else if(action==='share-beat') {const url=`${CONFIG.siteUrl}/beat/${button.dataset.slug}`; await navigator.clipboard.writeText(url);toast('Beat link copied.','success');}
+    else if(action==='copy') {await navigator.clipboard.writeText(button.dataset.copy);toast('Copied to clipboard.','success');}
+  } catch(error) { console.error(`[WEMABEATZ] ${action} failed`,error); toast(error.message||'Something went wrong. Please try again.','error',6000); }
+});
+
+document.addEventListener('submit', async event=>{
+  const form=event.target;
+  try {
+    if(form.id==='auth-form') {event.preventDefault();await handleAuthSubmit(form);}
+    if(form.id==='verify-form') {event.preventDefault();await handleVerify(form);}
+    if(form.id==='reset-form') {event.preventDefault();await handleReset(form);}
+    if(form.id==='password-update-form') {event.preventDefault();await handlePasswordUpdate(form);}
+    if(form.id==='checkout-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Creating order…';try{await handleCheckout(form);}finally{btn.disabled=false;btn.textContent='Create order and continue';}}
+    if(form.id==='collab-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting…';try{await submitCollab(form);}finally{btn.disabled=false;btn.textContent='Submit project enquiry';}}
+    if(form.id==='admin-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Uploading…';try{await adminUpload(form);}finally{btn.disabled=false;btn.textContent='Upload and publish beat';}}
+    if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
+    if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
+    if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
+  } catch(error) { console.error('[WEMABEATZ] form submission failed',error); toast(error.message||'Your request could not be completed.','error',6500); const status=form.querySelector('.form-help');if(status)status.textContent=error.message; }
+});
+
+document.addEventListener('input',event=>{
+  if(event.target.id==='store-search') {state.search=event.target.value;const pos=event.target.selectionStart;renderPage();const search=$('#store-search');if(search){search.focus();search.setSelectionRange(pos,pos);}}
+  if(event.target.matches('input[name="bulk-beat"]')) {
+    const n=$$('input[name="bulk-beat"]:checked').length;const max=state.selectedBulkPack?.beats||0;
+    $('#bulk-selected-count').textContent=`${n} / ${max} selected`;$('#bulk-confirm').disabled=n!==max;
+  }
+});
+document.addEventListener('change',async event=>{
+  if(event.target.id==='store-sort'){state.sort=event.target.value;renderPage();}
+  if(event.target.id==='player-seek'||event.target.id==='expanded-seek')seek(event.target.value);
+  if(event.target.matches('[data-collab-status]')) {
+    try {
+      if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
+      const {error}=await supabase.from('collaboration_requests').update({status:event.target.value}).eq('id',event.target.dataset.id);
+      if(error) throw error;
+      toast('Enquiry status updated.','success');
+    } catch(error) { toast(error.message||'Could not update the enquiry.','error'); }
+  }
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');$('#mobile-nav')?.classList.remove('open');$('#theme-menu')?.classList.add('hidden');}
+});
+
+async function init() {
+  try {
+    const app=$('#app');
+    if (!app) throw new Error('Application mount element is missing.');
+    await refreshUser().catch(error=>console.warn('[WEMABEATZ] Auth is not ready:',error));
+    await refreshCatalog();
+    state.route=location.pathname;
+    renderPage();
+    if (supabase) {
+      supabase.auth.onAuthStateChange(async (_event,session)=>{
+        if (_event === 'PASSWORD_RECOVERY') { showModal('Set a new password', `<form id="password-update-form"><div class="form-field"><label>New password</label><input name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-field"><label>Confirm password</label><input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button></form>`); }
+        state.user=session?.user||null;
+        await refreshUser().catch(console.error);
+        if (!['TOKEN_REFRESHED'].includes(_event)) renderPage();
+      });
+    }
+  } catch(error) {
+    console.error('[WEMABEATZ] Startup error:',error);
+    $('#app').innerHTML=`<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>The website could not finish loading. The rest of the site is still available after refreshing.</p><button class="btn btn-primary" onclick="location.reload()">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
+    toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.','error',6500);
+  } finally {
+    setTimeout(()=>$('#app-loader')?.classList.add('done'),250);
+  }
+}
+
+init();
