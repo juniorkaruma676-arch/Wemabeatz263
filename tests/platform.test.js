@@ -212,7 +212,7 @@ test('brand assets, licensing language, empty catalogue and themes use consisten
   const css = await readFile(join(root, 'src/styles.css'), 'utf8');
   const config = await readFile(join(root, 'src/config.js'), 'utf8');
   for (const brand of ['youtube','instagram','tiktok','whatsapp']) {
-    assert.match(main, new RegExp('socialIcon\\(' + brand + '\\)'));
+    assert.ok(main.includes("socialIcon('" + brand + "')"), `missing footer icon reference: ${brand}`);
   }
   assert.match(main, /class="footer-social-links"/);
   assert.match(css, /\.footer-social-links \.icon-btn\s*\{[\s\S]*?width:44px;[\s\S]*?height:44px/);
