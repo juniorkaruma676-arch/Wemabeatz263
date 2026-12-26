@@ -251,11 +251,13 @@ function aboutPage() {
   const featuredBeats=['RIFLE','SCAM','GRIND','MOST WANTED'];
   const servicesOffered=['Custom beat production','Beat leasing','Exclusive rights','Artist collaborations','Traphall production','Trap production','Dancehall production','Mixing assistance'];
   return `${pageHeading('The producer','Prod. WemaBeatz.','Born and bred in Mhangura, Zimbabwe. Connecting Zimbabwean creativity with Jamaican energy through modern Traphall production.')}
-    <section class="section"><div class="container content-grid"><div class="about-photo"><img src="/assets/producer-street.webp" alt="Prod. WemaBeatz in WEMABEATZ apparel" width="1152" height="1536" loading="eager"></div><div><span class="eyebrow">About me</span><h2 style="font-size:38px;line-height:1.05;letter-spacing:-.05em">A sound with roots.<br><span class="gold">A global direction.</span></h2><p class="copy-block">I'm Wema, professionally known as Prod. WemaBeatz. Born and raised in Mhangura, Zimbabwe, I've been crafting hard-hitting TrapDancehall (Traphall) beats since 2019.</p><p class="copy-block">I blend the energy of Trap with the bounce of Dancehall to create records that artists connect with and the streets respect. My mission is simple: push Traphall global and represent Zimbabwe on the world stage.</p><div class="sound-pills">${['TRAP','DANCEHALL','TRAPHALL','HARD-HITTING DRUMS','MODERN CARIBBEAN VIBES'].map(x=>`<span class="sound-pill">${x}</span>`).join('')}</div></div></div></section>
-    <section class="section-tight"><div class="container"><div class="section-head"><div><span class="eyebrow">The visual identity</span><h2>Sound that sells.</h2><p class="muted">The WEMABEATZ story, sound and work—presented as real page content.</p></div></div>
-      <div class="identity-intro panel"><span class="eyebrow">WEMABEATZ · Since 2019</span><h3>Connecting Zimbabwean creativity with Jamaican energy.</h3><p>Modern TrapDancehall production from Mhangura, Zimbabwe, built for artists and listeners worldwide.</p></div>
-      <div class="identity-stats"><article class="identity-stat"><strong>1,164+</strong><span>YouTube subscribers</span></article><article class="identity-stat"><strong>42K+</strong><span>Most-streamed beat</span></article><article class="identity-stat"><strong>2019</strong><span>Producing since</span></article><article class="identity-stat"><strong>Mhangura</strong><span>Zimbabwe · Born and bred</span></article></div>
-      <div class="identity-columns"><article class="identity-card"><span class="eyebrow">The sound</span><h3>Our production signature</h3><div class="sound-pills">${['Trap','Dancehall','Traphall','Hard-hitting drums','Modern Caribbean vibes'].map(x=>`<span class="sound-pill">${esc(x)}</span>`).join('')}</div></article><article class="identity-card"><span class="eyebrow">The mission</span><h3>From Mhangura to the world</h3><p>Push Traphall globally and represent Zimbabwe on the world stage, while creating instrumentals that give artists room to make records their own.</p></article></div>
+    <section class="section"><div class="container">
+      <div class="identity-intro panel"><span class="eyebrow">THE VISUAL IDENTITY · WEMABEATZ</span><h2>Sound that sells.</h2><h3>Connecting Zimbabwean creativity with Jamaican energy.</h3><p>Modern TrapDancehall production from Mhangura, Zimbabwe, built for artists and listeners worldwide.</p>
+        <div class="identity-stats"><article class="identity-stat"><strong>2019</strong><span>Producing since</span></article><article class="identity-stat"><strong>Mhangura</strong><span>Zimbabwe · Born and bred</span></article><article class="identity-stat"><strong>TrapDancehall</strong><span>Core production identity</span></article></div>
+      </div>
+      <div class="identity-columns"><article class="identity-card"><span class="eyebrow">About me</span><h3>A sound with roots. A global direction.</h3><p>I'm Wema, professionally known as Prod. WemaBeatz. I've been crafting hard-hitting TrapDancehall (Traphall) beats since 2019.</p><p>I blend the energy of Trap with the bounce of Dancehall to create records that artists connect with and the streets respect.</p></article><article class="identity-card"><span class="eyebrow">The mission</span><h3>From Mhangura to the world</h3><p>Push Traphall globally and represent Zimbabwe on the world stage, while creating instrumentals that give artists room to make records their own.</p></article></div>
+      <div class="identity-stats"><article class="identity-stat"><strong>1,164+</strong><span>YouTube subscribers</span></article><article class="identity-stat"><strong>42K+</strong><span>Most-streamed beat</span></article></div>
+      <div class="section-head identity-subhead"><div><span class="eyebrow">The sound</span><h2>Production signature.</h2></div></div><div class="sound-pills">${['Trap','Dancehall','Traphall','Hard-hitting drums','Modern Caribbean vibes'].map(x=>`<span class="sound-pill">${esc(x)}</span>`).join('')}</div>
       <div class="section-head identity-subhead"><div><span class="eyebrow">Selected work</span><h2>Placements & collaborations.</h2></div></div><div class="credits-grid">${placements.map(([artist,country,track])=>`<article class="credit-card">${country?`<span class="eyebrow">${esc(country)}</span>`:''}<h3>${esc(artist)}</h3><p>${esc(track)}</p></article>`).join('')}</div>
       <div class="section-head identity-subhead"><div><span class="eyebrow">Featured productions</span><h2>Four signature beats.</h2></div></div><div class="identity-beats">${featuredBeats.map((title,index)=>`<article class="identity-beat"><span class="identity-beat-number">0${index+1}</span><strong>${title}</strong><span>TRAPHALL</span></article>`).join('')}</div>
       <div class="section-head identity-subhead"><div><span class="eyebrow">What we do</span><h2>Production services.</h2></div></div><div class="identity-services">${servicesOffered.map(item=>`<span class="identity-service">${icon('check',14)}${esc(item)}</span>`).join('')}</div>
@@ -428,12 +430,22 @@ function observeReveals() {
 function updatePlayerUI(track) {
   const bar = $('#player-bar');
   if (!bar) return;
-  const playable = Boolean(track && (track.preview_url || track.youtube_video_id));
+  const playable = Boolean(track && (track.source === 'audio' || track.source === 'youtube'));
   const canSkip = Boolean(track && queueLength() > 1);
   ['#player-play','#expanded-play'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
   $('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
   ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!track || track.source!=='audio'; });
-  if (!track) { bar.classList.remove('visible'); return; }
+  if (!track) {
+    bar.classList.add('visible');
+    $('#player-title').textContent = 'Select a beat';
+    $('#player-subtitle').textContent = 'WEMABEATZ · Preview player';
+    $('#player-current-time').textContent = '0:00';
+    $('#player-total-time').textContent = '0:00';
+    $('#player-play').innerHTML = icon('play');
+    $('#player-play').disabled = true;
+    $('#expanded-play')?.setAttribute('disabled', '');
+    return;
+  }
   bar.classList.add('visible');
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
   $('#player-cover').src = cover;
@@ -488,6 +500,60 @@ function openAuth(tab = 'login') {
   <button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">${googleIcon()}</span>Continue with Google</button>
   ${tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : ''}
   <p class="form-help" id="auth-status" role="status" aria-live="polite">${tab === 'signup' ? 'A verification email will be sent before account access.' : 'Your session is securely managed by Supabase Auth.'}</p>`);
+}
+
+async function handleAuthSubmit(form) {
+  if (!supabase || !authReady) throw new Error('Account services are not configured. Please contact WEMABEATZ support.');
+  const fd = new FormData(form);
+  const email = String(fd.get('email') || '').trim().toLowerCase();
+  const password = String(fd.get('password') || '');
+  if (!email || !password) throw new Error('Enter your email address and password.');
+  const submit = form.querySelector('[type="submit"]');
+  if (submit) { submit.disabled = true; submit.textContent = 'Please wait…'; }
+  try {
+    if (fd.has('confirm_password')) {
+      const fullName = String(fd.get('full_name') || '').trim();
+      const confirm = String(fd.get('confirm_password') || '');
+      const country = String(fd.get('country') || '').trim();
+      const phone = String(fd.get('phone') || '').trim();
+      if (fullName.length < 2 || fullName.length > 120) throw new Error('Enter your full name (2–120 characters).');
+      if (password.length < 8) throw new Error('Your password must contain at least 8 characters.');
+      if (password !== confirm) throw new Error('Your password and confirmation do not match.');
+      if (!fd.has('terms')) throw new Error('Please accept the WEMABEATZ terms to create your account.');
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: fullName, country, phone },
+          emailRedirectTo: new URL('/account', CONFIG.siteUrl).toString()
+        }
+      });
+      if (error) throw error;
+      if (data.session) {
+        await refreshUser();
+        closeModal();
+        renderPage();
+        toast('Your WEMABEATZ account has been created.', 'success');
+      } else {
+        const status = $('#auth-status');
+        if (status) status.textContent = 'Account request received. Check your email and open the WEMABEATZ confirmation link to activate your account.';
+        toast('Check your email to confirm your WEMABEATZ account.', 'success', 6500);
+      }
+      return;
+    }
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    if (!data.session) throw new Error('Sign-in did not create a session. Please try again.');
+    await refreshUser();
+    closeModal();
+    renderPage();
+    toast('Signed in to WEMABEATZ successfully.', 'success');
+  } finally {
+    if (submit?.isConnected) {
+      submit.disabled = false;
+      submit.textContent = fd.has('confirm_password') ? 'Create account' : 'Sign in';
+    }
+  }
 }
 
 function forgotPassword() {
@@ -920,6 +986,23 @@ async function syncYoutube() {
   await refreshCatalog(); renderPage(); toast(`YouTube sync completed. ${result.synced || 0} videos checked.`,'success');
 }
 
+async function copyText(value) {
+  const text = String(value ?? '');
+  if (navigator.clipboard?.writeText) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+  }
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand('copy');
+  field.remove();
+  if (!copied) throw new Error('Copy is unavailable in this browser. Please select and copy the text manually.');
+  return true;
+}
 function mobileMenu() { $('#mobile-nav')?.classList.toggle('open'); }
 function focusSearch() {
   showModal('Search WEMABEATZ', `<form id="search-form" class="search-modal-form">
@@ -1016,8 +1099,8 @@ document.addEventListener('click', async event => {
       if(state.notifications.length) showModal('Your notifications',state.notifications.map(n=>`<div class="order-card"><strong>${esc(n.title)}</strong><p class="small muted">${esc(n.body||'')} · ${date(n.created_at)}</p></div>`).join(''));
       else showModal('Your notifications','<div class="track-empty"><strong>You are all caught up.</strong>New order and account alerts will appear here.</div>');
     }
-    else if(action==='share-beat') {const url=`${CONFIG.siteUrl}/beat/${button.dataset.slug}`; await navigator.clipboard.writeText(url);toast('Beat link copied.','success');}
-    else if(action==='copy') {await navigator.clipboard.writeText(button.dataset.copy);toast('Copied to clipboard.','success');}
+    else if(action==='share-beat') {const url=`${CONFIG.siteUrl}/beat/${button.dataset.slug}`;await copyText(url);toast('Beat link copied.','success');}
+    else if(action==='copy') {await copyText(button.dataset.copy);toast('Copied to clipboard.','success');}
   } catch(error) { console.error(`[WEMABEATZ] ${action} failed`,error); toast(error.message||'Something went wrong. Please try again.','error',6000); }
 });
 
