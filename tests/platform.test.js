@@ -178,6 +178,66 @@ test('all static action controls have a delegated click handler', async () => {
   assert.match(main, /action==='buy-track'/); // dynamic template action
 });
 
+test('WEMABEATZ responsive overlays and navigation have no header-flow expansion', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const css = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(main, /<div class="theme-wrap">/);
+  assert.match(css, /\.theme-menu\s*\{[\s\S]*?position:absolute;[\s\S]*?top:calc\(100% \+ 8px\)/);
+  assert.match(main, /unreadNotifications > 0 \?/);
+  assert.match(main, /mobileMenu\(false\)/);
+  assert.match(css, /\.mobile-menu-btn\{display:none!important\}/);
+  assert.match(css, /@media\(min-width:1101px\)[\s\S]*?\.mobile-menu-btn\{display:none!important\}/);
+  assert.match(main, /id="cart-drawer" class="drawer-layer" aria-hidden="true"/);
+  assert.match(main, /document\.body\.classList\.add\('drawer-open'\)/);
+  assert.match(css, /\.drawer\s*\{[\s\S]*?width:min\(420px,100vw\);[\s\S]*?max-width:100vw/);
+});
+
+test('search, sort, empty states and route toasts are accessible and null-safe', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const css = await readFile(join(root, 'src/styles.css'), 'utf8');
+  const toast = await readFile(join(root, 'src/lib/toast.js'), 'utf8');
+  assert.match(css, /\.search-modal-form \.search-field input\s*\{[\s\S]*?padding:13px 14px 13px 46px/);
+  assert.match(css, /\.search-modal-form \.search-field:focus-within/);
+  assert.match(main, /class="sort-select-wrap"/);
+  assert.match(css, /\.toolbar-select\s*\{[\s\S]*?appearance:none/);
+  assert.match(css, /\.select-chevron[\s\S]*?pointer-events:none/);
+  assert.match(main, /if \(!Array\.isArray\(list\) \|\| !list\.length\)/);
+  assert.match(main, /empty-state-actions/);
+  assert.match(main, /clearToasts\(\)/);
+  assert.match(toast, /export function clearToasts\(\)/);
+});
+
+test('brand assets, licensing language, empty catalogue and themes use consistent responsive styles', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const css = await readFile(join(root, 'src/styles.css'), 'utf8');
+  const config = await readFile(join(root, 'src/config.js'), 'utf8');
+  for (const brand of ['youtube','instagram','tiktok','whatsapp']) {
+    assert.match(main, new RegExp('socialIcon\\(' + brand + '\\)'));
+  }
+  assert.match(main, /class="footer-social-links"/);
+  assert.match(css, /\.footer-social-links \.icon-btn\s*\{[\s\S]*?width:44px;[\s\S]*?height:44px/);
+  assert.match(css, /\.ecocash-logo\s*\{[\s\S]*?padding:12px;[\s\S]*?object-fit:contain/);
+  assert.match(css, /\.bulk-grid\{align-items:stretch\}/);
+  assert.match(css, /\.bulk-card>button\{width:100%;margin-top:auto\}/);
+  assert.match(css, /\.terms-copy\s*\{\s*font-family:inherit!important/);
+  assert.match(main, /home-producer-photo/);
+  assert.match(main, /Modern Traphall production/);
+  assert.match(config, /const SUPPORT_EMAIL = 'Wematakudzwa@gmail\.com'/);
+  assert.match(config, /email: SUPPORT_EMAIL/);
+  assert.match(config, /MP3 file delivery/);
+  assert.doesNotMatch(config.match(/id: 'starter'[\s\S]*?\n  \}/)?.[0] || '', /WAV/);
+});
+
+test('disabled Google OAuth is hidden behind its flag with customer-facing email guidance', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const config = await readFile(join(root, 'src/config.js'), 'utf8');
+  assert.match(main, /CONFIG\.googleOAuthEnabled[\s\S]*?Sign in with email below/);
+  assert.doesNotMatch(main, /Google sign-in is not enabled for this Supabase project yet/);
+  assert.doesNotMatch(main, /when the database is configured/);
+  assert.doesNotMatch(main, /merchant API is approved and configured/);
+  assert.match(config, /googleOAuthEnabled: String\(env\.VITE_GOOGLE_OAUTH_ENABLED \|\| 'false'\)/);
+});
+ 
 test('admin credentials are never copied into the rebuilt project', async () => {
   const files = await walk(root);
   const contents = await Promise.all(files.filter(file => !file.includes('tests')).map(file => readFile(file, 'utf8')));
