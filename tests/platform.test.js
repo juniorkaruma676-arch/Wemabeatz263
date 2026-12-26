@@ -225,7 +225,13 @@ test('brand assets, licensing language, empty catalogue and themes use consisten
   assert.match(config, /const SUPPORT_EMAIL = 'Wematakudzwa@gmail\.com'/);
   assert.match(config, /email: SUPPORT_EMAIL/);
   assert.match(config, /MP3 file delivery/);
-  assert.doesNotMatch(config.match(/id: 'starter'[\s\S]*?\n  \}/)?.[0] || '', /WAV/);
+  const starterPack = BULK_PACKS.find(pack => pack.id === 'starter');
+  const artistPack = BULK_PACKS.find(pack => pack.id === 'artist');
+  assert.ok(starterPack && artistPack);
+  assert.ok(starterPack.features.some(feature => /MP3/.test(feature)));
+  assert.ok(artistPack.features.some(feature => /MP3/.test(feature)));
+  assert.ok(!starterPack.features.some(feature => /WAV/.test(feature)));
+  assert.ok(!artistPack.features.some(feature => /WAV/.test(feature)));
 });
 
 test('disabled Google OAuth is hidden behind its flag with customer-facing email guidance', async () => {
