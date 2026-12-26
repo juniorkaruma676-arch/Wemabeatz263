@@ -1,13 +1,121 @@
 import { json, errorJson, requiredEnv } from '../_shared/http.js';
 import { sbRest } from '../_shared/supabase.js';
 
+function decodeXml(value) {
+  return String(value || '')
+    .replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/i, '$1')
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      try { return String.fromCodePoint(parseInt(hex, 16)); } catch { return ''; }
+    })
+    .replace(/&#(\d+);/g, (_, number) => {
+      try { return String.fromCodePoint(parseInt(number, 10)); } catch { return ''; }
+    })
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+function xmlTag(entry, name) {
+  const safeName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = entry.match(new RegExp('<' + safeName + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + safeName + '>', 'i'));
+  return match ? decodeXml(match[1].replace(/<[^>]+>/g, '').trim()) : '';
+}
+
+function xmlAttribute(entry, tagName, attributeName) {
+  const safeTag = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const safeAttribute = attributeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tag = entry.match(new RegExp('<' + safeTag + '\\b([^>]*)>', 'i'));
+  if (!tag) return '';
+  const attribute = tag[1].match(new RegExp('(?:^|\\s)' + safeAttribute + '=["\\']([^"\\']+)["\\']', 'i'));
+  return attribute ? decodeXml(attribute[1]) : '';
+}
+
+/**
+ * Convert the public YouTube Atom feed to the same safe shape used by
+ * youtube_imports. RSS-only items are previews; they do not have licences,
+ * prices or downloadable master files.
+ */
+export function parseYouTubeAtomFeed(xml) {
+  const entries = String(xml || '').match(/<entry\\b[\\s\\S]*?<\\/entry>/gi) || [];
+  const videos = [];
+  for (const entry of entries) {
+    const videoId = xmlTag(entry, 'yt:videoId');
+    if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) continue;
+    const title = xmlTag(entry, 'title') || 'WEMABEATZ YouTube upload';
+    const published = xmlTag(entry, 'published') || null;
+    const description = xmlTag(entry, 'media:description').slice(0, 5000);
+    const thumbnail = xmlAttribute(entry, 'media:thumbnail', 'url') || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    videos.push({
+      video_id: videoId,
+      title,
+      description,
+      thumbnail_url: thumbnail,
+      published_at: published,
+      view_count: 0,
+      like_count: 0,
+      comment_count: 0,
+      trending_score: 0,
+      video_url: `https://www.youtube.com/watch?v=${videoId}`,
+      privacy_status: 'public',
+      source: 'youtube'
+    });
+  }
+  return videos.slice(0, 15);
+}
+
+async function fetchPublicChannelFeed(handle) {
+  const channelHandle = String(handle || 'prod.wemabeatz263').trim().replace(/^@/, '');
+  if (!/^[A-Za-z0-9._-]{3,60}$/.test(channelHandle)) return [];
+  const headers = {
+    'user-agent': 'Mozilla/5.0 (compatible; WEMABEATZCatalogue/1.0)',
+    'accept-language': 'en-US,en;q=0.8'
+  };
+  try {
+    const channelResponse = await fetch(`https://www.youtube.com/@${encodeURIComponent(channelHandle)}/videos`, {
+      headers,
+      cf: { cacheTtl: 1800, cacheEverything: true }
+    });
+    if (!channelResponse.ok) return [];
+    const page = await channelResponse.text();
+    const channelId =
+      page.match(/<meta\\s+itemprop=["']channelId["']\\s+content=["'](UC[A-Za-z0-9_-]{20,})["']/i)?.[1] ||
+      page.match(/"externalId"\\s*:\\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1] ||
+      page.match(/"channelId"\\s*:\\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1] ||
+      page.match(/"browseId"\\s*:\\s*"(UC[A-Za-z0-9_-]{20,})"/)?.[1];
+    if (!channelId) return [];
+
+    const feedResponse = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`, {
+      headers: { ...headers, accept: 'application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.8' },
+      cf: { cacheTtl: 300, cacheEverything: true }
+    });
+    if (!feedResponse.ok) return [];
+    return parseYouTubeAtomFeed(await feedResponse.text());
+  } catch (error) {
+    console.warn('[WEMABEATZ] Public YouTube feed fallback unavailable:', error?.message || error);
+    return [];
+  }
+}
+
 export async function onRequestGet({ env }) {
   try {
     requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
-    const [beats, youtube] = await Promise.all([
+    const [beats, databaseVideos] = await Promise.all([
       sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,source,status,is_featured,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
       sbRest(env, 'youtube_imports?privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,comment_count,trending_score,video_url&order=published_at.desc&limit=100', {}, env.SUPABASE_ANON_KEY)
     ]);
+
+    // YouTube RSS makes public channel uploads discoverable even before the
+    // scheduled statistics-sync Worker is configured. Never invent catalogue
+    // records: every fallback row comes from the channel's public Atom feed.
+    const feedVideos = await fetchPublicChannelFeed(env.YOUTUBE_CHANNEL_HANDLE || 'prod.wemabeatz263');
+    const knownVideoIds = new Set((databaseVideos || []).map(video => video.video_id));
+    const youtube = [
+      ...(databaseVideos || []),
+      ...feedVideos.filter(video => !knownVideoIds.has(video.video_id))
+    ].sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
+
     const normalized = (beats || []).map((beat) => ({
       ...beat,
       licenses: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).map((x) => ({
@@ -20,7 +128,7 @@ export async function onRequestGet({ env }) {
       })),
       min_price_cents: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).reduce((min,x) => min == null ? x.price_cents : Math.min(min,x.price_cents), null)
     }));
-    return json({ status: 'ready', beats: normalized, youtube: youtube || [], generated_at: new Date().toISOString() }, 200, {
+    return json({ status: 'ready', beats: normalized, youtube, generated_at: new Date().toISOString() }, 200, {
       'cache-control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300'
     });
   } catch (error) {
