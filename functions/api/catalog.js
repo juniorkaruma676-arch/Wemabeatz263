@@ -24,9 +24,9 @@ function xmlTag(entry, name) {
 }
 
 function xmlThumbnailUrl(entry) {
-  const tag = entry.match(/<media:thumbnail\\b([^>]*)>/i);
+  const tag = entry.match(/<media:thumbnail\b([^>]*)>/i);
   if (!tag) return '';
-  const attribute = tag[1].match(/\\burl\\s*=\\s*(?:"([^"]*)"|'([^']*)')/i);
+  const attribute = tag[1].match(/\burl\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
   return attribute ? decodeXml(attribute[1] || attribute[2] || '') : '';
 }
 
