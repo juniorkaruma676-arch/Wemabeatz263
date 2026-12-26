@@ -22,7 +22,8 @@ function xmlTag(entry, name) {
   const match = entry.match(new RegExp('<' + safeName + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + safeName + '>', 'i'));
   if (!match) return '';
   const content = match[1]
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replaceAll('<![CDATA[', '')
+    .replaceAll(']]>', '')
     .replace(/<[^>]+>/g, '')
     .trim();
   return decodeXml(content);
