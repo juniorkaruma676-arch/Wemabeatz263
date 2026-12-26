@@ -1,3 +1,4 @@
+import './styles.css';
 import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS } from './config.js';
 import { supabase, authReady, currentSession } from './lib/supabase.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
