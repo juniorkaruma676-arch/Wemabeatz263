@@ -10,6 +10,7 @@ import { downloadPurchaseTicket, downloadLicenceAgreement } from './lib/document
 const $ = (selector, root = document) => root.querySelector(selector);
 let modalReturnFocus = null;
 let drawerReturnFocus = null;
+let mobileNavReturnFocus = null;
 function storageGet(key, fallback=null) { try { const value=localStorage.getItem(key); return value===null?fallback:value; } catch { return fallback; } }
 function storageSet(key,value) { try { localStorage.setItem(key,value); return true; } catch { return false; } }
 function storageRemove(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
@@ -1084,9 +1085,16 @@ function mobileMenu(forceOpen) {
   const nav = $('#mobile-nav');
   if (!nav) return;
   const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !nav.classList.contains('open');
+  if (shouldOpen && !nav.classList.contains('open')) mobileNavReturnFocus = document.activeElement;
   nav.classList.toggle('open', shouldOpen);
   nav.setAttribute('aria-hidden', String(!shouldOpen));
   $('[data-action="mobile-menu"]')?.setAttribute('aria-expanded', String(shouldOpen));
+  if (shouldOpen) nav.querySelector('.mobile-nav-links a, .mobile-nav-signin, button')?.focus();
+  else {
+    const target = mobileNavReturnFocus?.isConnected ? mobileNavReturnFocus : $('[data-action="mobile-menu"]');
+    mobileNavReturnFocus = null;
+    target?.focus();
+  }
 }
 function focusSearch() {
   showModal('Search WEMABEATZ', `<form id="search-form" class="search-modal-form">
@@ -1249,7 +1257,7 @@ document.addEventListener('keydown',event=>{
     if(themeWasOpen) $('[data-action="theme-menu"]')?.focus();
     return;
   }
-  const modal=$('#active-modal .modal') || $('#cart-drawer.open .drawer');
+  const modal=$('#active-modal .modal') || $('#cart-drawer.open .drawer') || $('#mobile-nav.open .mobile-nav-panel');
   if(event.key==='Tab'&&modal){
     const focusable=$$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
     if(!focusable.length){event.preventDefault();modal.focus();return;}
