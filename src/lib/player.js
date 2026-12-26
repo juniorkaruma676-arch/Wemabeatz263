@@ -40,14 +40,22 @@ function updateProgress() {
 
 export function setQueue(items, selected = 0, callback = () => {}) {
   queue = Array.isArray(items) ? items : [];
-  queueIndex = Math.max(0, Math.min(selected, queue.length - 1));
+  queueIndex = queue.length ? Math.max(0, Math.min(selected, queue.length - 1)) : 0;
   onChange = callback;
 }
 
 export async function playTrack(track) {
   if (!track) return;
   const a = ensureAudio();
-  const source = track.preview_url ? 'audio' : track.youtube_video_id ? 'youtube' : 'none';
+  const validYoutubeId = /^[A-Za-z0-9_-]{11}$/.test(String(track.youtube_video_id || ''));
+  const safePreviewUrl = (() => {
+    if (!track.preview_url) return '';
+    try {
+      const url = new URL(track.preview_url, location.origin);
+      return ['https:', 'http:'].includes(url.protocol) && (url.protocol === 'https:' || url.origin === location.origin) ? url.href : '';
+    } catch { return ''; }
+  })();
+  const source = safePreviewUrl ? 'audio' : validYoutubeId ? 'youtube' : 'none';
 
   if (current?.id === track.id && current?.source === source) {
     if (source === 'youtube' && ytContainer) {
@@ -71,7 +79,7 @@ export async function playTrack(track) {
   a.pause(); a.removeAttribute('src'); a.load();
 
   if (source === 'audio') {
-    a.src = track.preview_url;
+    a.src = safePreviewUrl;
     a.load();
     try { await a.play(); current.playing = true; }
     catch { current.error = 'Tap play again to start the preview.'; }
@@ -118,4 +126,5 @@ export function seek(percent) {
 export function next() { if (!queue.length) return; queueIndex = (queueIndex + 1) % queue.length; playTrack(queue[queueIndex]); }
 export function previous() { if (!queue.length) return; queueIndex = (queueIndex - 1 + queue.length) % queue.length; playTrack(queue[queueIndex]); }
 export function getCurrentTrack() { return current; }
+export function queueLength() { return queue.length; }
 export function playerTime() { return { current: audio?.currentTime || 0, duration: audio?.duration || 0 }; }
