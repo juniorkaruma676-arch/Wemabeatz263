@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
 import { parsePaynow, paynowHash, verifyPaynow, isSafePollUrl, isSafeCheckoutUrl } from '../functions/_shared/paynow.js';
 import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
+import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -79,6 +80,32 @@ test('public YouTube Atom feed parsing returns real preview metadata only', () =
   assert.equal(videos[0].privacy_status, 'public');
   assert.equal(Object.hasOwn(videos[0], 'price_cents'), false);
   assert.equal(Object.hasOwn(videos[0], 'licenses'), false);
+});
+
+test('YouTube RSS parser returns public preview metadata without sale rights', () => {
+  const xml = `<?xml version="1.0"?>
+    <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/">
+      <entry>
+        <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+        <title>RIFLE &amp; SCAM</title>
+        <published>2026-12-20T10:00:00+00:00</published>
+        <media:group>
+          <media:description><![CDATA[Official WEMABEATZ instrumental]]></media:description>
+          <media:thumbnail url="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"/>
+        </media:group>
+      </entry>
+      <entry><yt:videoId>not-a-video-id</yt:videoId><title>Invalid item</title></entry>
+    </feed>`;
+  const videos=parseYouTubeAtomFeed(xml);
+  assert.equal(videos.length,1);
+  assert.equal(videos[0].video_id,'dQw4w9WgXcQ');
+  assert.equal(videos[0].title,'RIFLE & SCAM');
+  assert.equal(videos[0].description,'Official WEMABEATZ instrumental');
+  assert.equal(videos[0].thumbnail_url,'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+  assert.equal(videos[0].video_url,'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(videos[0].privacy_status,'public');
+  assert.equal(Object.hasOwn(videos[0],'price_cents'),false);
+  assert.equal(Object.hasOwn(videos[0],'licenses'),false);
 });
 
 test('Paynow destinations are restricted to provider HTTPS endpoints', () => {
