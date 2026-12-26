@@ -122,3 +122,29 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:1000px){.royalties-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.identity-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.identity-beats{grid-template-columns:repeat(2,minmax(0,1fr))}.identity-services{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.nav-actions .search-top{display:inline-grid}.royalties-grid{grid-template-columns:1fr}.identity-columns{grid-template-columns:1fr}.youtube-preview-card,.youtube-preview-fallback{min-height:190px}}
 @media(max-width:390px){.identity-stats,.identity-beats,.identity-services{grid-template-columns:1fr}.auth-tabs{gap:6px}.auth-tabs .chip{padding:8px 10px;font-size:10px}.container{width:calc(100% - 30px)}}
+
+
+/* Persistent player uses active theme tokens and reserves page space. */
+.player-bar {
+  background: color-mix(in srgb, var(--panel) 97%, transparent);
+  color: var(--text);
+  border-top-color: var(--line-strong);
+  box-shadow: 0 -12px 36px rgba(0,0,0,.16);
+}
+.player-bar .player-track span,
+.player-bar .player-time,
+.player-bar .player-duration { color: var(--muted); }
+.player-bar .icon-btn { color: var(--text); background: var(--panel-2); border-color: var(--line); }
+.player-bar .icon-btn.play-main { color: var(--bg); background: var(--gold); border-color: var(--gold); }
+body { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+@media(max-width:760px) {
+  body { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
+  .player-bar { padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); }
+  .player-track strong { max-width: 45vw; }
+}
+@media(max-width:360px) {
+  .player-inner { gap: 6px; }
+  .player-track img { width: 38px; height: 38px; }
+  .player-controls { gap: 5px; }
+  .player-bar .icon-btn { width: 34px; height: 34px; }
+}
