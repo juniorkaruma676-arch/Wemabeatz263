@@ -22,9 +22,11 @@ A small first deployment may fit free tiers, but payment fees, mail delivery, da
 4. Do not upload `.env` files, `.dev.vars`, API keys, passwords or service-role credentials.
 5. The repository root must contain `package.json`, `index.html`, `vite.config.js` and `wrangler.toml`.
 
-## Step 2 — Create Supabase
+## Step 2 — Supabase project (already connected)
 
-1. Create a new project in Supabase. Use a strong unique database password and store it in a password manager.
+The Supabase project `ykryezwminmmwhjmexjy` is already connected to this deployment. The initial WEMABEATZ263 schema migration `wemabeatz263_platform_schema` has been applied successfully. The existing generic tables that conflicted with the new schema were renamed with a `legacy_` prefix; they were empty when checked. Do **not** rerun the migration on this project.
+
+1. Open the existing project in Supabase. Use a strong unique database password and store it in a password manager.
 2. Open **SQL Editor**.
 3. Open `supabase/migrations/0001_wemabeatz.sql` from this repository, copy its entire contents and run it once against the new empty project.
 4. Confirm the tables, functions, RLS policies and five storage buckets were created. Do not rerun the full migration blindly on an existing production database; take a backup and use a reviewed migration plan for an existing project.
@@ -32,8 +34,8 @@ A small first deployment may fit free tiers, but payment fees, mail delivery, da
 
 ### Supabase Auth settings
 
-1. In **Authentication → URL Configuration**, set the Site URL to `https://wemabeatz.pages.dev` (or the final custom domain).
-2. Add the production callback/redirect URLs used by the app, including `https://wemabeatz.pages.dev/**`.
+1. In **Authentication → URL Configuration**, set the Site URL to `https://wemabeatz263.pages.dev` (or the final custom domain).
+2. Add the production callback/redirect URLs used by the app, including `https://wemabeatz263.pages.dev/**`.
 3. Enable email sign-up and email confirmations.
 4. Configure a real SMTP provider and branded sender. The built-in default email service is not intended as a dependable production mail service. Configure SPF, DKIM and DMARC for a domain you control where possible.
 5. In **Authentication → Providers → Google**, enable Google only after the Google OAuth client has been created in Step 3.
@@ -64,10 +66,14 @@ on conflict do nothing;
 5. Paste the Google Client ID and Client Secret into Supabase's Google provider configuration, not into this repository.
 6. Enable the provider and test new sign-in, returning sign-in, consent denial and callback.
 
-## Step 4 — Deploy Cloudflare Pages
+## Step 4 — Cloudflare Pages (already connected and deployed)
+
+A Pages project named `wemabeatz263` is already connected to GitHub repository `juniorkaruma676-arch/Wemabeatz263`, branch `main`. Its build command is `npm run build`, output folder is `dist`, and the first production build/deployment completed successfully. The canonical address is `https://wemabeatz263.pages.dev`.
+
+The configured build values include the Supabase project URL, public browser key, production site URL, YouTube channel handle and Node.js 22. Use the following settings only if you need to recreate the Pages project:
 
 1. In Cloudflare, open **Workers & Pages → Create → Pages → Connect to Git**.
-2. Select your new GitHub repository.
+2. Select the WEMABEATZ263 GitHub repository.
 3. Use:
    - Framework preset: `Vite`
    - Root directory: `/`
@@ -179,6 +185,8 @@ Before public launch, test on an actual Android phone and an iPhone Safari sessi
 - Take a database backup before applying later migrations or making schema changes.
 - Have the licensing terms and consumer disclosures reviewed by a Zimbabwean legal professional.
 
-## Important scope status
+## Current deployment and remaining production setup
 
-This is a complete new application source package, but it is **not yet a live, production-certified store**. No Supabase project, Cloudflare account, OAuth client, SMTP sender, YouTube API key or payment merchant account was connected from this session. Direct EcoCash merchant push, automated PayPal verification, Paynow delivery acknowledgement, formal royalty accounting, realtime support chat, browser push, full visual CMS/media library, admin MFA enforcement and handwritten/qualified electronic signatures still require additional work or provider access. The typed buyer/seller names in PDF agreements are not a qualified electronic signature.
+The WEMABEATZ263 site is deployed on Cloudflare Pages and linked to GitHub. The Supabase project is connected, the database migration is applied, and the public client configuration is set in Cloudflare Pages. The initial production build completed successfully. This is a live deployed website, but it is **not yet a production-ready sales platform** until the server-only credentials and external providers below are configured.
+
+Still required: `SUPABASE_SERVICE_ROLE_KEY` as a Cloudflare Pages secret; Supabase Auth Site URL/redirect allow-list and email delivery; Google OAuth client credentials; YouTube Data API key and Worker secrets; Paynow merchant integration ID/key. These credentials are not available from the connected integrations in this session and must be created/retrieved in their respective provider dashboards. Never commit them to GitHub or put them in `VITE_` variables. Direct EcoCash merchant push, automated PayPal verification, Paynow delivery acknowledgement, formal royalty accounting, realtime support chat, browser push, full visual CMS/media library, admin MFA enforcement and handwritten/qualified electronic signatures still require additional work or provider access. The typed buyer/seller names in PDF agreements are not a qualified electronic signature.
