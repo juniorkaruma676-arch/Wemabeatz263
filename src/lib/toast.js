@@ -29,3 +29,14 @@ export function toast(message, type = 'info', duration = 4200) {
   active.set(key, item);
   item._timer = setTimeout(close, Math.max(1800, duration));
 }
+
+
+export function clearToasts() {
+  const host = document.getElementById('toast-region');
+  for (const item of active.values()) {
+    clearTimeout(item._timer);
+    item.remove();
+  }
+  active.clear();
+  if (host) host.replaceChildren();
+}
