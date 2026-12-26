@@ -8,8 +8,8 @@ if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
       global: { headers: { 'X-Client-Info': 'wemabeatz-web/1.0.0' } }
     });
-  } catch (error) {
-    console.error('[WEMABEATZ] Supabase client initialisation failed:', error);
+  } catch {
+    client = null;
   }
 }
 export const supabase = client;
