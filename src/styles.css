@@ -235,3 +235,7 @@ body.has-player{padding-bottom:calc(82px + env(safe-area-inset-bottom))!importan
   .hero-ctas .btn{font-size:10px;padding-inline:11px}
   .footer-grid{gap:20px 12px}
 }
+
+/* Authentic EcoCash mark and licence attribution */
+.ecocash-logo{display:block;width:120px;height:120px;object-fit:contain;background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:10px;margin-bottom:10px}
+.ecocash-logo-credit{display:block;color:var(--muted);font-size:10px;margin:-4px 0 12px}
