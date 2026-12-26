@@ -6,5 +6,9 @@ workers_dev = true
 [triggers]
 crons = ["0 * * * *"]
 
-# Required secrets: YOUTUBE_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SYNC_SECRET
-# Non-secret variable: YOUTUBE_CHANNEL_HANDLE = "prod.wemabeatz263"
+# Required Worker secrets: YOUTUBE_API_KEY, SUPABASE_SECRET_KEY, SYNC_SECRET
+# Legacy SUPABASE_SERVICE_ROLE_KEY remains supported for existing deployments.
+
+[vars]
+SUPABASE_URL = "https://ykryezwminmmwhjmexjy.supabase.co"
+YOUTUBE_CHANNEL_HANDLE = "prod.wemabeatz263"
