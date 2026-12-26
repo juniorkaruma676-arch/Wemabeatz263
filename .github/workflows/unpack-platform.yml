@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - .github/workflows/unpack-platform.yml
   workflow_dispatch:
 
 permissions:
@@ -29,6 +27,11 @@ jobs:
           from pathlib import Path, PurePosixPath
           import stat
           import zipfile
+
+          marker = Path(".wemabeatz-platform-extracted")
+          if marker.exists():
+              print("The project archive has already been unpacked; no files changed.")
+              raise SystemExit(0)
 
           archive = Path("WEMABEATZ-NEW-PLATFORM.zip")
           prefix = "wemabeatz-rebuild/"
@@ -76,6 +79,10 @@ jobs:
           if missing:
               raise SystemExit("Extraction verification failed; missing: " + ", ".join(missing))
 
+          marker.write_text(
+              "The WEMABEATZ-NEW-PLATFORM.zip archive was extracted into the repository root by GitHub Actions.\n",
+              encoding="utf-8"
+          )
           print(f"Extracted {written} project files. Skipped {skipped} unsafe or excluded entries.")
           PY
 
