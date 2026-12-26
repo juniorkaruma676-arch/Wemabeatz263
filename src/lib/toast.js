@@ -15,7 +15,10 @@ export function toast(message, type = 'info', duration = 4200) {
     if (oldest) { const oldKey = oldest.dataset.key; clearTimeout(oldest._timer); active.delete(oldKey); oldest.remove(); }
   }
   const item = document.createElement('div');
-  item.className = `toast ${type}`;
+  const safeType = ['success','error','warning','info'].includes(type) ? type : 'info';
+  item.setAttribute('role', safeType === 'error' ? 'alert' : 'status');
+  item.setAttribute('aria-live', safeType === 'error' ? 'assertive' : 'polite');
+  item.className = `toast ${safeType}`;
   item.dataset.key = key;
   const mark = type === 'success' ? '✓' : type === 'error' ? '!' : '•';
   item.innerHTML = `<span class="toast-mark" aria-hidden="true">${mark}</span><span></span><button type="button" aria-label="Dismiss notification">×</button>`;
