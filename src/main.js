@@ -4,7 +4,7 @@ import { supabase, authReady, currentSession } from './lib/supabase.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
 import { esc, money, compact, date, slugify } from './lib/format.js';
 import { toast } from './lib/toast.js';
-import { playTrack, pauseTrack, next, previous, seek, getCurrentTrack, setQueue } from './lib/player.js';
+import { playTrack, pauseTrack, next, previous, seek, getCurrentTrack, setQueue, queueLength } from './lib/player.js';
 import { downloadPurchaseTicket, downloadLicenceAgreement } from './lib/documents.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -203,7 +203,7 @@ function homePage() {
   return `<section class="hero"><div class="container"><div class="hero-content"><span class="hero-kicker">${icon('zap',13)} Zimbabwean creativity · Jamaican energy</span><h1>BEATS THAT <span>HIT DIFFERENT.</span></h1><p class="hero-sub">Original Traphall, Trap and Dancehall instrumentals built to move records. From Mhangura, Zimbabwe to the world.</p><div class="hero-ctas"><a class="btn btn-primary" href="/store" data-link>${icon('headphones')} Explore the beat store</a><a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">${socialIcon('youtube')} Watch on YouTube</a><a class="btn btn-ghost" href="/collab" data-link>Collaborate ${icon('arrow')}</a></div><div class="hero-meta"><div><strong>2019</strong><span>Producing since</span></div><div><strong>Zimbabwe 🇿🇼</strong><span>Born and bred</span></div><div><strong>Traphall</strong><span>Signature sound</span></div></div></div></div></section>
   <div class="container stat-strip"><div class="stat-grid"><div class="stat"><strong>TRAPHALL</strong><span>Signature sound</span></div><div class="stat"><strong>TRAP</strong><span>Production style</span></div><div class="stat"><strong>DANCEHALL</strong><span>Caribbean influence</span></div><div class="stat"><strong>2019</strong><span>Producing since</span></div></div></div>
   <section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Selected productions</span><h2>Top beats.</h2><p>Original sound. Industry-ready instrumentals. Preview a release and explore its licence options.</p></div><a class="text-link" href="/store" data-link>View full store ${icon('arrow',14)}</a></div>${gridOrEmpty(top, 'Featured beats are being prepared', 'The featured section will fill from your published catalogue and verified YouTube uploads.')}</div></section>
-  <section class="section-tight"><div class="container panel youtube-banner"><div><span class="eyebrow">The WEMABEATZ channel</span><h3>New music on YouTube.<br><span class="gold">Discovered here automatically.</span></h3><p class="muted">Follow the channel for new Traphall, Trap and Dancehall releases. New public uploads are imported into the website feed when the YouTube sync is configured.</p><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Subscribe on YouTube ${icon('external',14)}</a></div><div class="youtube-frame"><div class="yt-placeholder">YouTube channel preview · <a class="gold" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open channel</a></div></div></div></section>
+  <section class="section-tight"><div class="container panel youtube-banner"><div><span class="eyebrow">The WEMABEATZ channel</span><h3>New music on YouTube.<br><span class="gold">Discovered here automatically.</span></h3><p class="muted">Follow the channel for new Traphall, Trap and Dancehall releases. New public uploads are imported into the website feed when the YouTube sync is configured.</p><a class="btn btn-primary" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Subscribe on YouTube ${icon('external',14)}</a></div><div class="youtube-frame">${state.catalog.youtube[0] ? (()=>{const video=state.catalog.youtube[0];const videoUrl=video.video_url||`https://www.youtube.com/watch?v=${encodeURIComponent(video.video_id)}`;return `<a class="youtube-preview-card" href="${esc(videoUrl)}" target="_blank" rel="noopener noreferrer"><img src="${esc(video.thumbnail_url||'/assets/brand-logo.webp')}" alt="${esc(video.title||'Latest WEMABEATZ YouTube upload')}" loading="lazy"><span class="youtube-preview-overlay"><strong>${esc(video.title||'Latest WEMABEATZ upload')}</strong><span>Watch on YouTube ${icon('external',14)}</span></span></a>`;})() : `<a class="youtube-preview-fallback" href="${links.youtube}" target="_blank" rel="noopener noreferrer"><span class="youtube-fallback-icon">${socialIcon('youtube')}</span><strong>WEMABEATZ on YouTube</strong><span>Latest public uploads will appear here after the channel sync is connected.</span><em>Visit the channel ${icon('arrow',14)}</em></a>`}</div></div></section>
   <section class="section"><div class="container"><div class="section-head"><div><span class="eyebrow">Fresh from the studio</span><h2>New beats.</h2></div><a class="text-link" href="/discover" data-link>Discover all releases ${icon('arrow',14)}</a></div>${gridOrEmpty(latest, 'No new releases yet', 'Automatic YouTube imports and manually published beats will appear here.')}</div></section>
   <section class="section-tight"><div class="container"><div class="section-head"><div><span class="eyebrow">Listener favourites</span><h2>Trending now.</h2><p>Popularity is based on available YouTube view data and website engagement, not invented figures.</p></div></div>${gridOrEmpty(trending, 'Trending data will appear here', 'Once your channel sync runs and your catalogue receives plays, trending releases will be ranked here.')}</div></section>
   <section class="section-tight"><div class="container content-grid"><div><span class="eyebrow">The producer</span><h2 style="font-size:clamp(34px,5vw,56px);line-height:1.02;letter-spacing:-.05em">Born in Mhangura.<br><span class="gold">Built for the world.</span></h2><p class="copy-block">Prod. WemaBeatz blends Trap energy with Dancehall bounce, creating a modern Traphall sound that connects Zimbabwean creativity with Jamaican energy.</p><div class="hero-ctas"><a class="btn btn-primary" href="/about" data-link>Meet WemaBeatz ${icon('arrow')}</a></div></div><div class="about-photo"><img src="/assets/producer-street.webp" alt="Prod. WemaBeatz wearing WEMABEATZ apparel" width="1152" height="1536" loading="lazy"></div></div></section>
@@ -233,7 +233,7 @@ function storePage() {
   if (state.sort === 'price-high') filtered.sort((a,b) => Number(b.min_price_cents ?? b.price_cents ?? 0)-Number(a.min_price_cents ?? a.price_cents ?? 0));
   return `${pageHeading('Official catalogue', 'Find your next sound.', 'Preview productions, search by title or genre, and choose the licence that fits your release.')}
     <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><select id="store-sort" class="field toolbar-select"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select></div>
-      <div class="feed-tabs" style="margin-bottom:12px">${['All','Traphall','Trap','Dancehall'].map(g => `<button class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${g}">${g==='All'?'All Beats':g}</button>`).join('')}</div>
+      <div class="feed-tabs" style="margin-bottom:12px">${['All',...availableGenres()].map(g=>`<button type="button" class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${esc(g)}">${g==='All'?'All Beats':esc(g)}</button>`).join('')}</div>
       <div class="feed-tabs" style="margin-bottom:20px"><button class="chip ${state.listFilter==='all'?'active':''}" data-action="list-filter" data-filter="all">All releases</button><button class="chip ${state.listFilter==='favorites'?'active':''}" data-action="list-filter" data-filter="favorites">My favourites</button><button class="chip ${state.listFilter==='liked'?'active':''}" data-action="list-filter" data-filter="liked">Liked</button></div>
       ${state.listFilter!=='all'&&!state.user?'<div class="notice">Sign in to see your saved or liked beats.</div>':''}
       ${gridOrEmpty(filtered, 'No beats match this view', state.listFilter==='favorites'?'Save beats to build your favourites.':state.listFilter==='liked'?'Like a beat to find it here.':'Try a different search or genre. New releases will appear automatically from YouTube and the producer dashboard.')}
@@ -324,8 +324,8 @@ function termsPage() {
     <h3>12. Customer accounts and security</h3><p>Customers are responsible for keeping login credentials secure and providing accurate contact information. Customers must not attempt to access another account, bypass download controls, interfere with the site or submit malicious files or content.</p>
     <h3>13. Privacy</h3><p>Account information, order details, payment references and support messages are used to operate the store, verify transactions, provide downloads, maintain licences and respond to support requests. Payment card and wallet PIN credentials are not collected by WEMABEATZ. Provider privacy policies also apply to external payment and identity services.</p>
     <h3>14. Limitation and changes</h3><p>Service availability may be affected by third-party providers, hosting, network conditions or maintenance. WEMABEATZ will not remove a customer's already-issued licence terms by changing the public template; each paid licence retains its accepted version. Updated website terms apply to future interactions after publication.</p>
-    <h3>15. Contact and governing law</h3><p>For questions about a beat, licence or purchase, contact ${esc(CONFIG.contacts.email)} or WhatsApp support. Applicable law, jurisdiction and any special royalty or assignment terms should be stated in the signed beat-specific agreement. This template should be reviewed by a Zimbabwe-qualified legal professional before production sales begin.</p>
-    <div class="notice"><strong>Important:</strong> This is a practical platform template, not a legal opinion. Have the final licence and royalty language reviewed and approved before enabling paid checkout.</div>
+    <h3>15. Contact and governing law · LEGAL REVIEW REQUIRED</h3><p>For questions about a beat, licence or purchase, contact ${esc(CONFIG.contacts.email)} or WhatsApp support. Applicable law, jurisdiction and any special royalty or assignment terms should be stated in the signed beat-specific agreement. This is an unreviewed platform template; Zimbabwe governing law, jurisdiction, consumer rights, copyright assignments and royalty provisions require final review and written sign-off by a Zimbabwe-qualified legal professional before paid checkout is enabled.</p>
+    <div class="notice legal-review-warning"><strong>Production legal hold:</strong> These terms are not a reviewed legal instrument and must not be treated as legal advice. Obtain written legal sign-off on Section 15, each licence template, consumer/refund wording, copyright ownership and royalty provisions before activating paid checkout. Do not enable paid checkout until this review is complete.</div>
   </div></section>`;
 }
 
@@ -364,7 +364,7 @@ function adminPage() {
 
 function adminPanel() {
   if (state.adminTab === 'overview') return `<div class="admin-kpis"><div class="kpi"><strong>${state.catalog.beats.length}</strong><span>Published/manual beats</span></div><div class="kpi"><strong>${state.catalog.youtube.length}</strong><span>YouTube imports</span></div><div class="kpi"><strong>—</strong><span>Paid orders · load below</span></div><div class="kpi"><strong>${state.isAdmin?'Verified role':'—'}</strong><span>Access status</span></div></div><div class="panel" style="padding:22px;margin-top:18px"><h3>Quick actions</h3><div class="hero-ctas"><button class="btn btn-primary" data-action="admin-tab" data-tab="beats">Upload a beat</button><button class="btn btn-ghost" data-action="sync-youtube">Sync YouTube now</button><button class="btn btn-ghost" data-action="admin-tab" data-tab="orders">Review orders</button></div><p class="small muted">YouTube imports can display as previews automatically. A video must be linked to a saleable beat and supplied with licensed master files before the buy option is enabled.</p></div>`;
-  if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label>Genre</label><select name="genre"><option>Traphall</option><option>Trap</option><option>Dancehall</option></select></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="form-field"><label>Cover artwork *</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="form-field"><label>Audio preview MP3 *</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></div><div class="form-field"><label>Master MP3 (required for sale · max 50 MB) *</label><input name="master_mp3" type="file" accept="audio/mpeg,audio/mp3" required></div><div class="form-field"><label>Master WAV (optional · enables Premium licence · max 50 MB)</label><input name="master_wav" type="file" accept="audio/wav,audio/x-wav"></div><div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">An MP3 master is required before publishing. Supplying a WAV master also enables the Premium licence. Masters are private and downloads are licence-checked.</p></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
+  if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="form-field"><label>Cover artwork *</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="form-field"><label>Audio preview MP3 *</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></div><div class="form-field"><label>Master MP3 (required for sale · max 50 MB) *</label><input name="master_mp3" type="file" accept="audio/mpeg,audio/mp3" required></div><div class="form-field"><label>Master WAV (optional · enables Premium licence · max 50 MB)</label><input name="master_wav" type="file" accept="audio/wav,audio/x-wav"></div><div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">An MP3 master is required before publishing. Supplying a WAV master also enables the Premium licence. Masters are private and downloads are licence-checked.</p></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
   if (state.adminTab === 'youtube') return `<div class="panel" style="padding:22px"><div class="section-head"><div><span class="eyebrow">Automatic channel import</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div><p class="small muted">Public uploads from @${esc(CONFIG.youtubeHandle)} appear as YouTube preview entries. To sell a release, link it to a beat listing with a cover, licence and private master file.</p>${state.catalog.youtube.length ? `<div class="music-grid">${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>` : '<div class="track-empty"><strong>No YouTube imports yet</strong>Configure the channel sync Worker, YouTube Data API key and Supabase service secret. Then run a sync.</div>'}</div>`;
   if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
@@ -377,7 +377,17 @@ function playerMarkup() {
   <div id="expanded-player" class="player-expanded"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track"><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button class="icon-btn" data-action="previous-track">${icon('prev')}</button><button class="icon-btn play-main" id="expanded-play" data-action="toggle-player">${icon('play',23)}</button><button class="icon-btn" data-action="next-track">${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
 function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav"><div class="mobile-nav-panel"><div style="display:flex;justify-content:space-between;align-items:center"><strong>WEMABEATZ</strong><button class="icon-btn" data-action="mobile-menu">${icon('close')}</button></div><div class="mobile-nav-links">${navItems.map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}<a href="/account" data-link>My Account</a><a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
-function drawerMarkup() { return `<div id="cart-drawer" class="drawer-layer"><aside class="drawer"><div class="modal-head"><h2>Your cart</h2><button class="modal-close" data-action="close-cart">×</button></div><div id="cart-items">${renderCartItems()}</div><div class="hero-ctas" style="flex-direction:column"><button class="btn btn-primary btn-block" data-action="checkout">Continue to checkout</button><button class="btn btn-ghost btn-block" data-action="clear-cart">Clear cart</button></div><p class="small muted">An order is not paid until the payment provider confirms it. Exclusive rights are subject to availability.</p></aside></div>`; }
+function drawerMarkup() {
+  const empty = state.cart.length === 0;
+  return `<div id="cart-drawer" class="drawer-layer"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title">
+    <div class="modal-head"><h2 id="cart-title">Your cart</h2><button type="button" class="modal-close" data-action="close-cart" aria-label="Close cart">×</button></div>
+    <div id="cart-items">${renderCartItems()}</div>
+    <div class="hero-ctas" style="flex-direction:column">
+      <button type="button" class="btn btn-primary btn-block" data-action="checkout" ${empty ? 'disabled aria-disabled="true"' : ''}>Continue to checkout</button>
+      <button type="button" class="btn btn-ghost btn-block" data-action="clear-cart" ${empty ? 'disabled aria-disabled="true"' : ''}>Clear cart</button>
+    </div><p class="small muted">An order is not paid until the payment provider confirms it. Exclusive rights are subject to availability.</p>
+  </aside></div>`;
+}
 function renderCartItems() { return state.cart.length ? state.cart.map((item,index)=>`<div class="cart-row"><img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt=""><div><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span></div><button class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove item">${icon('close',14)}</button></div>`).join('') : '<div class="track-empty"><strong>Your cart is empty.</strong>Choose a beat and a licence to begin.</div>'; }
 
 function renderPage() {
@@ -435,46 +445,47 @@ function updatePlayerUI(track) {
 
 function showModal(title, body, sizeClass = '') {
   const root = $('#modal-root');
-  root.innerHTML = `<div class="modal-layer open" id="active-modal" role="presentation"><section class="modal ${sizeClass}" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button class="modal-close" data-action="close-modal" aria-label="Close">×</button></div>${body}</section></div>`;
+  if (!$('#active-modal')) modalReturnFocus = document.activeElement;
+  root.innerHTML = `<div class="modal-layer open" id="active-modal" role="presentation"><section class="modal ${sizeClass}" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button type="button" class="modal-close" data-action="close-modal" aria-label="Close">×</button></div>${body}</section></div>`;
   document.body.classList.add('modal-open');
-  $('#active-modal').addEventListener('click', e=>{ if (e.target.id === 'active-modal') closeModal(); });
+  $('#active-modal').addEventListener('click', e => { if (e.target.id === 'active-modal') closeModal(); });
+  setTimeout(() => {
+    const first = $('#active-modal .modal input:not([type="hidden"]):not([disabled]), #active-modal .modal button:not([disabled])');
+    if (first) first.focus(); else $('#active-modal .modal')?.focus();
+  }, 0);
 }
-function closeModal() { $('#modal-root').innerHTML=''; document.body.classList.remove('modal-open'); }
+function closeModal() {
+  $('#modal-root').innerHTML = '';
+  document.body.classList.remove('modal-open');
+  if (modalReturnFocus?.isConnected) modalReturnFocus.focus();
+  modalReturnFocus = null;
+}
+function googleIcon() {
+  return '<svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.9l-6.7-5.1c-1.8 1.2-4 1.9-6.5 1.9-5 0-9.3-3.4-10.8-8H6.3v5.3C9.6 39.7 16.3 44 24 44Z"/><path fill="#FBBC05" d="M13.2 27.9a12.2 12.2 0 0 1 0-7.8v-5.3H6.3a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c2.9 0 5.5 1 7.6 3l5.8-5.8C33.9 6 29.4 4 24 4 16.3 4 9.6 8.3 6.3 14.8l6.9 5.3c1.5-4.6 5.8-8 10.8-8Z"/></svg>';
+}
 function openAuth(tab = 'login') {
+  tab = tab === 'signup' ? 'signup' : 'login';
   if (!authReady) { toast('Account services are not connected yet. Configure Supabase to enable secure sign-in.', 'error', 6000); return; }
-  showModal('WEMABEATZ account', `<div class="feed-tabs" style="margin-bottom:18px"><button class="chip ${tab==='login'?'active':''}" data-action="auth-tab" data-tab="login">Sign in</button><button class="chip ${tab==='signup'?'active':''}" data-action="auth-tab" data-tab="signup">Create account</button></div><form id="auth-form"><div class="form-grid">${tab==='signup'?'<div class="form-field full"><label>Full name</label><input name="full_name" required autocomplete="name"></div>':''}<div class="form-field full"><label>Email address</label><input name="email" type="email" required autocomplete="email"></div><div class="form-field full"><label>Password</label><input name="password" type="password" required minlength="8" autocomplete="${tab==='login'?'current-password':'new-password'}"></div>${tab==='signup'?'<div class="form-field full"><label>Confirm password</label><input name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></div><div class="form-field"><label>Country</label><input name="country" value="Zimbabwe" autocomplete="country-name"></div><div class="form-field"><label>Phone (optional)</label><input name="phone" type="tel" autocomplete="tel"></div><div class="form-field full"><label class="checkbox-row"><input name="terms" type="checkbox" required> I agree to the WEMABEATZ terms and privacy information.</label></div>':''}<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">${tab==='login'?'Sign in':'Create account'}</button></div></div></form><div class="divider">OR CONTINUE WITH</div><button class="btn btn-ghost btn-block" data-action="google-login">Continue with Google</button>${tab==='login'?'<div style="text-align:center;margin-top:16px"><button class="text-link" data-action="forgot-password">Forgot password?</button></div>':''}<p class="form-help" id="auth-status" style="margin-top:14px">${tab==='signup'?'A verification email will be sent before account access.':'Your session is securely managed by Supabase Auth.'}</p>`);
+  showModal('WEMABEATZ account', `<div class="feed-tabs auth-tabs" role="tablist" aria-label="Account access">
+    <button type="button" role="tab" id="auth-tab-login" aria-controls="auth-panel" aria-selected="${tab === 'login'}" class="chip ${tab === 'login' ? 'active' : ''}" data-action="auth-tab" data-tab="login">Sign in</button>
+    <button type="button" role="tab" id="auth-tab-signup" aria-controls="auth-panel" aria-selected="${tab === 'signup'}" class="chip ${tab === 'signup' ? 'active' : ''}" data-action="auth-tab" data-tab="signup">Create account</button>
+  </div>
+  <div id="auth-panel" role="tabpanel" aria-labelledby="auth-tab-${tab}">
+    <form id="auth-form"><div class="form-grid">
+      ${tab === 'signup' ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name"></div>' : ''}
+      <div class="form-field full"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" required maxlength="200" autocomplete="email"></div>
+      <div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="8" autocomplete="${tab === 'login' ? 'current-password' : 'new-password'}"></div>
+      ${tab === 'signup' ? '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div><div class="form-field full"><label class="checkbox-row"><input name="terms" type="checkbox" required> <span>I agree to the WEMABEATZ terms and privacy information.</span></label></div>' : ''}
+      <div class="form-field full"><button class="btn btn-primary btn-block" type="submit">${tab === 'login' ? 'Sign in' : 'Create account'}</button></div>
+    </div></form>
+  </div>
+  <div class="divider auth-divider"><span>OR CONTINUE WITH</span></div>
+  <button type="button" class="btn btn-ghost btn-block google-login"><span class="google-mark">${googleIcon()}</span>Continue with Google</button>
+  ${tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : ''}
+  <p class="form-help" id="auth-status" role="status" aria-live="polite">${tab === 'signup' ? 'A verification email will be sent before account access.' : 'Your session is securely managed by Supabase Auth.'}</p>`);
 }
 
-async function handleAuthSubmit(form) {
-  const fd = new FormData(form); const email = String(fd.get('email')||'').trim(); const password = String(fd.get('password')||'');
-  const status = $('#auth-status'); const submit = form.querySelector('[type="submit"]');
-  if (!supabase) return toast('Supabase is not configured.', 'error');
-  submit.disabled = true; submit.textContent = 'Please wait…';
-  try {
-    if (fd.has('full_name')) {
-      if (password !== fd.get('confirm_password')) throw new Error('Passwords do not match.');
-      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: String(fd.get('full_name')).trim(), country: String(fd.get('country')||''), phone: String(fd.get('phone')||'') }, emailRedirectTo: `${CONFIG.siteUrl}/account` } });
-      if (error) throw error;
-      if (data.session) { state.user = data.user; closeModal(); await refreshUser(); renderPage(); toast('Your WEMABEATZ account is ready.', 'success'); }
-      else { showVerifyModal(email, 'signup'); }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      closeModal(); await refreshUser(); renderPage(); toast('Welcome back to WEMABEATZ.', 'success');
-    }
-  } catch(error) { if (status) status.textContent = error.message; toast(error.message, 'error'); }
-  finally { if (submit) { submit.disabled = false; submit.textContent = form.querySelector('[name="full_name"]') ? 'Create account' : 'Sign in'; } }
-}
-
-function showVerifyModal(email, type='signup') {
-  showModal('Verify your email', `<p class="muted small">Enter the code sent to <strong>${esc(email)}</strong>. Check your spam folder if it has not arrived.</p><form id="verify-form"><input type="hidden" name="email" value="${esc(email)}"><input type="hidden" name="type" value="${type}"><div class="form-field"><label>6-digit verification code</label><input name="token" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="8" required></div><button class="btn btn-primary btn-block" type="submit">Verify email</button></form><button class="text-link" style="margin-top:14px" data-action="resend-otp" data-email="${esc(email)}">Resend code</button><p class="form-help" id="verify-status"></p>`);
-}
-async function handleVerify(form) {
-  const fd = new FormData(form); const { error } = await supabase.auth.verifyOtp({ email: fd.get('email'), token: fd.get('token'), type: fd.get('type') });
-  if (error) { $('#verify-status').textContent = error.message; throw error; }
-  closeModal(); await refreshUser(); renderPage(); toast('Email verified. Welcome to WEMABEATZ.', 'success');
-}
-async function forgotPassword() {
+function forgotPassword() {
   showModal('Reset your password', `<form id="reset-form"><p class="muted small">We will email a secure password reset link to your account.</p><div class="form-field"><label>Email address</label><input type="email" name="email" required></div><button class="btn btn-primary btn-block" type="submit">Send reset email</button><p class="form-help" id="reset-status"></p></form>`);
 }
 async function handlePasswordUpdate(form) {
@@ -651,7 +662,7 @@ async function openAdminProof(paymentId) {
 }
 
 function closeDrawer() { $('#cart-drawer')?.classList.remove('open'); }
-function openDrawer() { $('#cart-items').innerHTML=renderCartItems(); $('#cart-drawer')?.classList.add('open'); }
+function openDrawer() { const host=$('#cart-items'); if(host) host.innerHTML=renderCartItems(); updateCartDrawerState(); $('#cart-drawer')?.classList.add('open'); $('#cart-drawer .modal-close')?.focus(); }
 
 function chooseBulk(packId) {
   if (state.cart.length) return toast('Clear your current cart before building a bulk package.', 'info', 5000);
@@ -727,7 +738,7 @@ function editBeat(beatId) {
   const licenses=beat.licenses || (beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>({id:l.id,code:l.license_code,price_cents:l.price_cents,name:l.license_code}));
   const basic=licenses.find(l=>l.code==='basic');
   const premium=licenses.find(l=>l.code==='premium');
-  showModal(`Edit ${esc(beat.title)}`, `<form id="edit-beat-form"><input type="hidden" name="id" value="${esc(beat.id)}"><div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required maxlength="120" value="${esc(beat.title)}"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="${esc(beat.featured_artist||'')}"></div><div class="form-field"><label>Genre</label><select name="genre">${['Traphall','Trap','Dancehall','Other'].map(g=>`<option ${beat.genre===g?'selected':''}>${g}</option>`).join('')}</select></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="${esc(beat.bpm??'')}"></div><div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="${esc(beat.musical_key||'')}"></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500">${esc(beat.description||'')}</textarea></div><div class="form-field"><label>Basic price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="${basic?(basic.price_cents/100).toFixed(2):'29.99'}" ${basic?'':'disabled'}></div><div class="form-field"><label>Premium price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="${premium?(premium.price_cents/100).toFixed(2):'49.99'}" ${premium?'':'disabled'}></div><div class="form-field full"><label class="checkbox-row"><input name="featured" type="checkbox" ${beat.is_featured?'checked':''}> Feature this beat on the homepage</label><p class="small muted">This edit keeps its existing URL and original uploaded files. Use a new upload to replace the cover/audio masters.</p></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat changes</button></div></div></form>`);
+  showModal(`Edit ${esc(beat.title)}`, `<form id="edit-beat-form"><input type="hidden" name="id" value="${esc(beat.id)}"><div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required maxlength="120" value="${esc(beat.title)}"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="${esc(beat.featured_artist||'')}"></div><div class="form-field"><label for="edit-beat-genre">Beat genre (select or type a new one)</label><input id="edit-beat-genre" name="genre" list="edit-beat-genre-options" maxlength="40" required value="${esc(beat.genre||'Traphall')}"><datalist id="edit-beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="${esc(beat.bpm??'')}"></div><div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="${esc(beat.musical_key||'')}"></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500">${esc(beat.description||'')}</textarea></div><div class="form-field"><label>Basic price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="${basic?(basic.price_cents/100).toFixed(2):'29.99'}" ${basic?'':'disabled'}></div><div class="form-field"><label>Premium price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="${premium?(premium.price_cents/100).toFixed(2):'49.99'}" ${premium?'':'disabled'}></div><div class="form-field full"><label class="checkbox-row"><input name="featured" type="checkbox" ${beat.is_featured?'checked':''}> Feature this beat on the homepage</label><p class="small muted">This edit keeps its existing URL and original uploaded files. Use a new upload to replace the cover/audio masters.</p></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat changes</button></div></div></form>`);
 }
 
 async function saveBeatEdits(form) {
@@ -749,7 +760,8 @@ async function saveBeatEdits(form) {
     if(!Number.isFinite(value) || value<0.99 || Math.round(value*100)%100!==99) throw new Error(`${license.name} price must be positive and end in .99.`);
     prices.push({license_id:license.id,price_cents:Math.round(value*100)});
   }
-  const payload={title,featured_artist:String(fd.get('featured_artist')||'').trim()||null,genre:String(fd.get('genre')||'Traphall'),bpm:bpm?Number(bpm):null,musical_key:String(fd.get('musical_key')||'').trim()||null,description:String(fd.get('description')||'').trim(),is_featured:fd.has('featured')};
+  const genre=String(fd.get('genre')||'').trim();if(genre.length<2||genre.length>40)throw new Error('Genre must contain between 2 and 40 characters.');
+  const payload={title,featured_artist:String(fd.get('featured_artist')||'').trim()||null,genre,bpm:bpm?Number(bpm):null,musical_key:String(fd.get('musical_key')||'').trim()||null,description:String(fd.get('description')||'').trim(),is_featured:fd.has('featured')};
   const {error}=await supabase.rpc('admin_update_beat',{p_beat_id:beatId,p_beat:payload,p_licenses:prices});
   if(error) throw error;
   closeModal(); await refreshCatalog(); renderPage(); toast('Beat details and prices updated.','success');
@@ -766,6 +778,8 @@ async function adminUpload(form) {
   if (!supabase || !state.isAdmin) throw new Error('Administrator authentication is required.');
   const fd = new FormData(form);
   const title = String(fd.get('title') || '').trim();
+  const genre = String(fd.get('genre') || '').trim();
+  if (genre.length < 2 || genre.length > 40) throw new Error('Beat genre must contain between 2 and 40 characters.');
   if (title.length < 2) throw new Error('Enter a beat title.');
   const files = { cover: fd.get('cover'), preview: fd.get('preview'), masterMp3: fd.get('master_mp3'), masterWav: fd.get('master_wav') };
   if (!files.cover?.size || !files.preview?.size || !files.masterMp3?.size) throw new Error('Cover artwork, an audio preview and a master MP3 are required before a beat can be published for sale.');
@@ -799,7 +813,7 @@ async function adminUpload(form) {
     if (files.masterWav?.size && (!Number.isFinite(premium) || Math.round(premium*100)%100 !== 99 || premium < .99)) throw new Error('Add a valid Premium licence price ending in .99 when you upload a WAV master.');
     const beatPayload = {
       id, title, slug, featured_artist: fd.get('featured_artist') || null, producer: 'Prod. WemaBeatz',
-      genre: fd.get('genre'), bpm: fd.get('bpm') ? Number(fd.get('bpm')) : null,
+      genre, bpm: fd.get('bpm') ? Number(fd.get('bpm')) : null,
       musical_key: fd.get('musical_key') || null, description: fd.get('description') || '',
       cover_url: coverUrl, preview_url: previewUrl, master_mp3_path: masterMp3Path,
       master_wav_path: masterWavPath, youtube_video_id: String(fd.get('youtube_video_id') || '').trim() || null,
@@ -902,13 +916,30 @@ async function syncYoutube() {
 }
 
 function mobileMenu() { $('#mobile-nav')?.classList.toggle('open'); }
-function focusSearch() { if(state.route!=='/store') navigate('/store'); setTimeout(()=>$('#store-search')?.focus(),80); }
+function focusSearch() {
+  showModal('Search WEMABEATZ', `<form id="search-form" class="search-modal-form">
+    <label for="global-search">Find a beat, artist or genre</label>
+    <div class="search-field">${icon('search')}<input id="global-search" name="query" type="search" maxlength="100" autocomplete="off" placeholder="Try Traphall, ZimDancehall or Afro…" value="${esc(state.search)}" required></div>
+    <button type="submit" class="btn btn-primary btn-block">Search the store</button>
+  </form>`);
+  setTimeout(() => $('#global-search')?.focus(), 0);
+}
+function submitSearch(form) {
+  state.search = String(new FormData(form).get('query') || '').trim().slice(0, 100);
+  state.genre = 'All';
+  state.listFilter = 'all';
+  closeModal();
+  if (state.route !== '/store') { history.pushState({}, '', '/store'); state.route = '/store'; }
+  renderPage();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  $('#store-search')?.focus();
+}
 function navigate(path, options={}) {
   if(!path.startsWith('/')) path=`/${path}`;
   if(path===state.route) return;
   history.pushState({},'',path);
   state.route=path;
-  if(path==='/store') { state.search=''; state.genre='All'; state.listFilter='all'; }
+  if(path==='/store' && !options.preserveStoreState) { state.search=''; state.genre='All'; state.listFilter='all'; }
   renderPage();
   if(!options.preserveScroll) window.scrollTo({top:0,behavior:'instant'});
   $('#mobile-nav')?.classList.remove('open');
@@ -930,18 +961,23 @@ document.addEventListener('click', async event => {
     if(action==='auth') openAuth();
     else if(action==='close-modal') closeModal();
     else if(action==='auth-tab') openAuth(button.dataset.tab);
-    else if(action==='google-login') { const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:`${CONFIG.siteUrl}/account`}}); if(error) throw error; }
+    else if(action==='google-login') {
+      if (!supabase) throw new Error('Google sign-in is not connected. Use email sign-in or contact support.');
+      const redirectTo = new URL('/account', CONFIG.siteUrl).toString();
+      const { error } = await supabase.auth.signInWithOAuth({ provider:'google', options:{ redirectTo } });
+      if (error) throw error;
+    }
     else if(action==='forgot-password') forgotPassword();
     else if(action==='resend-otp') { const {error}=await supabase.auth.resend({type:'signup',email:button.dataset.email}); if(error) throw error; toast('Verification email requested again.','success'); }
     else if(action==='password-reset') { const email=state.user?.email; if(!email) return openAuth(); const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${CONFIG.siteUrl}/account?reset=1`}); if(error) throw error; toast('Password reset email sent.','success'); }
     else if(action==='logout') { const {error}=await supabase.auth.signOut(); if(error) throw error; state.user=null;state.isAdmin=false;renderPage();toast('You have signed out.','success'); }
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
-    else if(action==='clear-cart') {state.cart=[];storageRemove('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
-    else if(action==='remove-cart') {state.cart.splice(Number(button.dataset.index),1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='clear-cart') {if(!state.cart.length)return;state.cart=[];storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='remove-cart') {const index=Number(button.dataset.index);if(!Number.isInteger(index)||index<0||index>=state.cart.length)return;state.cart.splice(index,1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
     else if(action==='checkout') openCheckout();
-    else if(action==='theme-menu') $('#theme-menu')?.classList.toggle('hidden');
-    else if(action==='set-theme') {applyTheme(button.dataset.theme);$('#theme-menu')?.classList.add('hidden');toast(`${button.dataset.theme} theme applied.`,'success');}
+    else if(action==='theme-menu') {const menu=$('#theme-menu');const open=menu?.classList.toggle('hidden')===false;button.setAttribute('aria-expanded',String(open));if(open)menu?.querySelector('button')?.focus();}
+    else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');renderPage();toast(`${theme.label} applied.`,'success');}
     else if(action==='mobile-menu') mobileMenu();
     else if(action==='focus-search') focusSearch();
     else if(action==='play-track') { const track=trackByKey(button.dataset.track); if(!track) throw new Error('This release could not be found.'); const all=currentCatalogue(); const index=all.findIndex(x=>String(x.id)===String(track.id)); setQueue(all,index,updatePlayerUI); await playTrack(track); if(track.source==='manual') recordBeatPlay(track.id); }
@@ -983,7 +1019,8 @@ document.addEventListener('click', async event => {
 document.addEventListener('submit', async event=>{
   const form=event.target;
   try {
-    if(form.id==='auth-form') {event.preventDefault();await handleAuthSubmit(form);}
+    if(form.id==='search-form') {event.preventDefault();submitSearch(form);}
+    if(form.id==='auth-form') {event.preventDefault();if(!form.reportValidity())return;await handleAuthSubmit(form);}
     if(form.id==='verify-form') {event.preventDefault();await handleVerify(form);}
     if(form.id==='reset-form') {event.preventDefault();await handleReset(form);}
     if(form.id==='password-update-form') {event.preventDefault();await handlePasswordUpdate(form);}
@@ -1016,7 +1053,15 @@ document.addEventListener('change',async event=>{
   }
 });
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'){closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');$('#mobile-nav')?.classList.remove('open');$('#theme-menu')?.classList.add('hidden');}
+  if(event.key==='Escape'){closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');$('#mobile-nav')?.classList.remove('open');$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');return;}
+  const modal=$('#active-modal .modal');
+  if(event.key==='Tab'&&modal){
+    const focusable=$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
+    if(!focusable.length){event.preventDefault();modal.focus();return;}
+    const first=focusable[0],last=focusable[focusable.length-1];
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  }
 });
 
 async function init() {
