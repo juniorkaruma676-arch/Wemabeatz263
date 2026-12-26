@@ -142,14 +142,14 @@ test('download endpoint checks paid ownership and licence file permissions', asy
 test('YouTube Worker imports every uploads-playlist page and supports the Supabase secret key', async () => {
   const worker = await readFile(join(root, 'youtube-sync-worker/src/index.js'), 'utf8');
   const wrangler = await readFile(join(root, 'youtube-sync-worker/wrangler.toml'), 'utf8');
-  assert.match(worker, /relatedPlaylists\\?\\.uploads/);
-  assert.match(worker, /playlistItems\\?/);
-  assert.match(worker, /videos\\?part=snippet,statistics,status/);
-  assert.match(worker, /while\\s*\\(true\\)/);
-  assert.match(worker, /env\\.SUPABASE_SECRET_KEY\\s*\\|\\|\\s*env\\.SUPABASE_SERVICE_ROLE_KEY/);
-  assert.match(worker, /apikey:\\s*apiKey/);
-  assert.match(wrangler, /crons\\s*=\\s*\\[\"0 \\* \\* \\* \\*\"\\]/);
-  assert.match(wrangler, /SUPABASE_SECRET_KEY/);
+  assert.ok(worker.includes('relatedPlaylists?.uploads'));
+  assert.ok(worker.includes('playlistItems?'));
+  assert.ok(worker.includes('videos?part=snippet,statistics,status'));
+  assert.ok(worker.includes('while(true)'));
+  assert.ok(worker.includes('env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY'));
+  assert.ok(worker.includes('apikey: apiKey'));
+  assert.ok(wrangler.includes('crons = ["0 * * * *"]'));
+  assert.ok(wrangler.includes('SUPABASE_SECRET_KEY'));
 });
 
 test('no private credentials are placed in browser config', async () => {
