@@ -7,12 +7,16 @@ async function youtubeJson(url, key) {
   return data;
 }
 async function supabase(env, path, options={}) {
-  const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/,'')}/rest/v1/${path}`,{
+  const apiKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers = { apikey: apiKey, 'content-type': 'application/json', ...(options.headers || {}) };
+  // Modern sb_secret_ keys are API keys, not JWTs. Only legacy service_role JWTs belong in Authorization.
+  if (/^eyJ/.test(apiKey || '')) headers.authorization = 'Bearer ' + apiKey;
+  const response = await fetch(env.SUPABASE_URL.replace(/\/$/,'') + '/rest/v1/' + path, {
     ...options,
-    headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:`Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,'content-type':'application/json',...(options.headers||{})}
+    headers
   });
   const text=await response.text();
-  if(!response.ok) throw new Error(`Supabase write failed (${response.status}): ${text.slice(0,300)}`);
+  if(!response.ok) throw new Error('Supabase write failed (' + response.status + '): ' + text.slice(0,300));
   try{return text?JSON.parse(text):null;}catch{return text;}
 }
 async function getChannel(env) {
@@ -25,14 +29,17 @@ async function getChannel(env) {
   return data.items?.[0];
 }
 async function sync(env) {
-  for(const key of ['YOUTUBE_API_KEY','SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY']) if(!env[key]) throw new Error(`${key} is not configured`);
+  const supabaseKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  for(const [name,value] of [['YOUTUBE_API_KEY',env.YOUTUBE_API_KEY],['SUPABASE_URL',env.SUPABASE_URL],['SUPABASE_SECRET_KEY',supabaseKey]]) {
+    if(!value) throw new Error(name + ' is not configured');
+  }
   const channel=await getChannel(env);
   const uploads=channel?.contentDetails?.relatedPlaylists?.uploads;
   if(!uploads) throw new Error('Could not resolve the channel uploads playlist. Confirm the YouTube channel handle or channel ID.');
   const playlistItems=[];
   let pageToken='';
-  // Five 50-item pages per run allow a recent catalogue backfill while keeping quota predictable.
-  for(let page=0;page<5;page++) {
+  // Walk every page of the uploads playlist so the first sync imports the full public catalogue.
+  while(true) {
     const query=new URLSearchParams({part:'snippet,contentDetails',playlistId:uploads,maxResults:'50'});
     if(pageToken) query.set('pageToken',pageToken);
     const result=await youtubeJson(`${YT}/playlistItems?${query.toString()}`,env.YOUTUBE_API_KEY);
