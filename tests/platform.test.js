@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
 import { parsePaynow, paynowHash, verifyPaynow, isSafePollUrl, isSafeCheckoutUrl } from '../functions/_shared/paynow.js';
 import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
-import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
+
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
