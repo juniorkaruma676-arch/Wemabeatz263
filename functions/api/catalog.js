@@ -23,13 +23,11 @@ function xmlTag(entry, name) {
   return match ? decodeXml(match[1].replace(/<[^>]+>/g, '').trim()) : '';
 }
 
-function xmlAttribute(entry, tagName, attributeName) {
-  const safeTag = tagName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const safeAttribute = attributeName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const tag = entry.match(new RegExp('<' + safeTag + '\\b([^>]*)>', 'i'));
+function xmlThumbnailUrl(entry) {
+  const tag = entry.match(/<media:thumbnail\\b([^>]*)>/i);
   if (!tag) return '';
-  const attribute = tag[1].match(new RegExp('(?:^|\\s)' + safeAttribute + '=["\\']([^"\\']+)["\\']', 'i'));
-  return attribute ? decodeXml(attribute[1]) : '';
+  const attribute = tag[1].match(/\\burl\\s*=\\s*(?:"([^"]*)"|'([^']*)')/i);
+  return attribute ? decodeXml(attribute[1] || attribute[2] || '') : '';
 }
 
 /**
@@ -46,7 +44,7 @@ export function parseYouTubeAtomFeed(xml) {
     const title = xmlTag(entry, 'title') || 'WEMABEATZ YouTube upload';
     const published = xmlTag(entry, 'published') || null;
     const description = xmlTag(entry, 'media:description').slice(0, 5000);
-    const thumbnail = xmlAttribute(entry, 'media:thumbnail', 'url') || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    const thumbnail = xmlThumbnailUrl(entry) || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
     videos.push({
       video_id: videoId,
       title,
