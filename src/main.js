@@ -439,6 +439,8 @@ function updatePlayerUI(track) {
     bar.classList.add('visible');
     $('#player-title').textContent = 'Select a beat';
     $('#player-subtitle').textContent = 'WEMABEATZ · Preview player';
+    $('#expanded-title').textContent = 'Select a beat';
+    $('#expanded-subtitle').textContent = 'WEMABEATZ · Preview player';
     $('#player-current-time').textContent = '0:00';
     $('#player-total-time').textContent = '0:00';
     $('#player-play').innerHTML = icon('play');
