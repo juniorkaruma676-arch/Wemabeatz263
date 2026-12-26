@@ -1,5 +1,5 @@
 import './styles.css';
-import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS } from './config.js';
+import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS, BEAT_GENRES } from './config.js';
 import { supabase, authReady, currentSession } from './lib/supabase.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
 import { esc, money, compact, date, slugify } from './lib/format.js';
@@ -8,6 +8,12 @@ import { playTrack, pauseTrack, next, previous, seek, getCurrentTrack, setQueue 
 import { downloadPurchaseTicket, downloadLicenceAgreement } from './lib/documents.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
+let modalReturnFocus = null;
+function storageGet(key, fallback=null) { try { const value=localStorage.getItem(key); return value===null?fallback:value; } catch { return fallback; } }
+function storageSet(key,value) { try { localStorage.setItem(key,value); return true; } catch { return false; } }
+function storageRemove(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
+function safeTheme(value) { return ['dark','light','white-blue','blue-white'].includes(value)?value:'dark'; }
+const THEME_OPTIONS=[{id:'dark',label:'WEMABEATZ Dark'},{id:'light',label:'White & Gold'},{id:'white-blue',label:'White & Blue'},{id:'blue-white',label:'Blue & White'}];
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const state = {
   route: location.pathname,
@@ -16,7 +22,7 @@ const state = {
   profile: null,
   isAdmin: false,
   cart: loadCart(),
-  theme: localStorage.getItem('wb-theme') || 'dark',
+  theme: safeTheme(storageGet('wb-theme','dark')),
   search: '',
   genre: 'All',
   listFilter: 'all',
@@ -31,10 +37,18 @@ const state = {
   pendingManualOrder: null
 };
 
-function loadCart() { try { const value = JSON.parse(localStorage.getItem('wb-cart') || '[]'); return Array.isArray(value) ? value.slice(0, 50) : []; } catch { return []; } }
-function saveCart() { localStorage.setItem('wb-cart', JSON.stringify(state.cart)); updateCartCount(); }
-function updateCartCount() { const count = $('#cart-count'); if (count) count.textContent = state.cart.length; }
-function applyTheme(theme) { state.theme = theme; document.documentElement.dataset.theme = theme; localStorage.setItem('wb-theme', theme); }
+function loadCart() {
+  try {
+    const value=JSON.parse(storageGet('wb-cart','[]'));
+    if(!Array.isArray(value))return [];
+    return value.filter(item=>item&&typeof item==='object'&&typeof item.beat_id==='string'&&typeof item.title==='string'&&typeof item.license_id==='string'&&Number.isFinite(Number(item.price_cents))&&Number(item.price_cents)>=0).slice(0,50);
+  } catch { return []; }
+}
+function saveCart() { storageSet('wb-cart',JSON.stringify(state.cart)); updateCartCount(); updateCartDrawerState(); }
+function updateCartCount() { const count=$('#cart-count'); if(count){count.textContent=String(state.cart.length);count.setAttribute('aria-label',`${state.cart.length} item${state.cart.length===1?'':'s'} in cart`);} }
+function updateCartDrawerState() { const empty=state.cart.length===0; ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); }
+function applyTheme(theme) { state.theme=safeTheme(theme); document.documentElement.dataset.theme=state.theme; storageSet('wb-theme',state.theme); }
+function availableGenres() { const map=new Map(); [...BEAT_GENRES,...currentCatalogue().map(t=>t.genre).filter(Boolean)].forEach(v=>{const label=String(v).trim(),key=label.toLocaleLowerCase();if(label&&!map.has(key))map.set(key,label);});return [...map.values()]; }
 applyTheme(state.theme);
 
 const navItems = [
@@ -82,12 +96,14 @@ function icon(name, size = 18) {
 }
 
 function socialIcon(name) {
-  const values = {
-    youtube: 'youtube/FF0033', instagram: 'instagram/E4405F', tiktok: 'tiktok/FFFFFF',
-    whatsapp: 'whatsapp/25D366', paypal: 'paypal/00457C'
+  const paths={
+    youtube:'<rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="var(--icon-cutout, var(--panel))" stroke="none"/>',
+    instagram:'<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.6" cy="6.6" r="1" fill="currentColor" stroke="none"/>',
+    tiktok:'<path d="M14 4v10.2a4.2 4.2 0 1 1-3.1-4.05"/><path d="M14 4c.5 2.5 2.1 4.1 5 4.5"/>',
+    whatsapp:'<path d="M20.2 11.8a8.2 8.2 0 0 1-12.1 7.1L4 20l1.2-3.9a8.2 8.2 0 1 1 15-4.3Z"/><path d="M9 8.7c.6 3 2.4 4.8 5.4 5.5l1.2-1.2 2 1c-.2 1.5-1.4 2.3-2.8 2.2-3.7-.4-7.1-3.8-7.5-7.5-.1-1.4.7-2.6 2.2-2.8l1 2-1.5.8Z"/>',
+    paypal:'<path d="M8 4h6.1c3 0 4.7 1.6 4.2 4.2-.5 2.8-2.3 4.3-5.4 4.3h-2l-.9 5H6.5L8 4Z"/><path d="M10.1 14.7h4.2c2.6 0 4.1 1.3 3.7 3.5-.4 2.2-1.9 3.3-4.5 3.3h-5l.6-3.7"/>'
   };
-  const path = values[name];
-  return path ? `<img src="https://cdn.simpleicons.org/${path}" alt="${esc(name)}" loading="lazy" width="26" height="26" referrerpolicy="no-referrer">` : icon('external', 22);
+  return `<svg class="social-svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${esc(name)}">${paths[name]||paths.youtube}</svg>`;
 }
 
 function header() {
@@ -96,8 +112,8 @@ function header() {
     <a class="brand" href="/" data-link aria-label="WEMABEATZ home"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><span class="brand-copy"><strong>WEMABEATZ</strong><span>BEATS THAT HIT DIFFERENT</span></span></a>
     <nav class="nav-links" aria-label="Main navigation">${navItems.map(([label, href]) => `<a href="${href}" data-link class="${active === href || (href !== '/' && active.startsWith(href)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <div class="nav-actions">
-      <button class="icon-btn search-top" data-action="focus-search" aria-label="Search beats">${icon('search')}</button>
-      <div class="theme-wrap" style="position:relative"><button class="icon-btn" data-action="theme-menu" aria-label="Choose theme">${icon('palette')}</button><div id="theme-menu" class="panel hidden" style="position:absolute;right:0;top:48px;padding:8px;min-width:140px;z-index:150"><button class="chip" data-action="set-theme" data-theme="dark">Dark theme</button><button class="chip" data-action="set-theme" data-theme="light">Light theme</button></div></div>
+      <button type="button" class="icon-btn search-top" data-action="focus-search" aria-label="Search beats">${icon('search')}</button>
+      <div class="theme-wrap" style="position:relative"><button type="button" class="icon-btn" data-action="theme-menu" aria-label="Choose theme" aria-haspopup="true" aria-expanded="false">${icon('palette')}</button><div id="theme-menu" class="panel hidden theme-menu" role="menu" aria-label="Website themes">${THEME_OPTIONS.map(theme=>`<button type="button" role="menuitemradio" aria-checked="${state.theme===theme.id}" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}">${theme.label}</button>`).join('')}</div></div>
       <button class="icon-btn" data-action="notifications" aria-label="Notifications">${icon('bell')}<span class="pill-count" id="notification-count"></span></button>
       <button class="icon-btn" data-action="cart" aria-label="Open cart">${icon('cart')}<span class="pill-count" id="cart-count">${state.cart.length}</span></button>
       ${state.user ? `<a class="btn btn-sm btn-ghost login-btn" href="/account" data-link>My Account</a>` : `<button class="btn btn-sm btn-primary login-btn" data-action="auth">Sign In</button>`}
@@ -542,7 +558,7 @@ function trackByKey(key) {
   return currentCatalogue().find(t => String(t.id) === String(key) || String(t.id) === `yt-${key}` || String(t.youtube_video_id) === String(key));
 }
 function addToCart(track, licenseId = null) {
-  if (localStorage.getItem('wb-cart-pack')) return toast('Finish or clear the current bulk package before adding individual beats.', 'info', 5000);
+  if (storageGet('wb-cart-pack')) return toast('Finish or clear the current bulk package before adding individual beats.', 'info', 5000);
   if (!track || (track.source === 'youtube' && !track.beat_id)) return toast('This YouTube upload is a preview only. The producer must publish a licence and master files before it can be purchased.', 'info', 6000);
   const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
   if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
@@ -557,7 +573,7 @@ function openCheckout() {
   if (!state.cart.length) return toast('Your cart is empty.', 'info');
   if (!state.user) { closeDrawer(); openAuth('login'); return toast('Sign in to securely create your order.', 'info'); }
   const items = state.cart.map(i=>`<div class="cart-row"><img src="${esc(i.cover_url || '/assets/brand-logo.webp')}" alt=""><div><strong>${esc(i.title)}</strong><span>${esc(i.license_name)}</span></div><strong>${money(i.price_cents)}</strong></div>`).join('');
-  const packCode = localStorage.getItem('wb-cart-pack');
+  const packCode = storageGet('wb-cart-pack');
   const total = packCode ? (BULK_PACKS.find(p=>p.id===packCode)?.price || state.cart.reduce((n,i)=>n+Number(i.price_cents||0),0)) : state.cart.reduce((n,i)=>n+Number(i.price_cents||0),0);
   closeDrawer();
   showModal('Secure checkout', `<div>${items}<div style="display:flex;justify-content:space-between;padding:16px 0"><strong>Order total</strong><strong class="gold">${money(total)}</strong></div></div><form id="checkout-form"><div class="form-grid"><div class="form-field full"><label>Full legal name *</label><input name="buyer_name" required maxlength="120" value="${esc(state.profile?.full_name || state.user.user_metadata?.full_name || '')}"></div><div class="form-field full"><label>Type your name as your electronic signature *</label><input name="signature" required maxlength="120" placeholder="Full name" value="${esc(state.profile?.full_name || '')}"></div><div class="form-field full"><label class="checkbox-row"><input name="accept" type="checkbox" required> I have read and agree to the selected licence terms and WEMABEATZ terms. I understand that the licence is issued after verified payment.</label></div><div class="form-field full"><label>Payment method</label><select name="payment_method"><option value="paynow">Paynow · EcoCash and other enabled methods</option><option value="ecocash_manual">EcoCash USSD (manual payment)</option><option value="paypal_manual">PayPal link (manual verification)</option><option value="western_union_manual">Western Union (manual verification)</option></select></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Create order and continue ${icon('arrow',13)}</button></div></div></form><p class="form-help" id="checkout-status">The platform never marks an order as paid from a browser redirect or uploaded screenshot alone.</p>`);
@@ -567,12 +583,12 @@ async function handleCheckout(form) {
   const fd = new FormData(form);
   if (!fd.get('accept')) throw new Error('Please accept the licence terms before continuing.');
   const session = await currentSession();
-  const order = await authenticatedApi('/api/orders/create', session, { method:'POST', body: JSON.stringify({ items: state.cart.map(i=>({ beat_id:i.beat_id, license_id:i.license_id })), buyer_name:fd.get('buyer_name'), buyer_signature_name:fd.get('signature'), terms_version:CONFIG.termsVersion, accepted:true, bulk_pack_code:localStorage.getItem('wb-cart-pack') || null }) });
+  const order = await authenticatedApi('/api/orders/create', session, { method:'POST', body: JSON.stringify({ items: state.cart.map(i=>({ beat_id:i.beat_id, license_id:i.license_id })), buyer_name:fd.get('buyer_name'), buyer_signature_name:fd.get('signature'), terms_version:CONFIG.termsVersion, accepted:true, bulk_pack_code:storageGet('wb-cart-pack') || null }) });
   const method = fd.get('payment_method');
   if (method === 'paynow') {
     const payment = await authenticatedApi('/api/payments/paynow', session, { method:'POST', body:JSON.stringify({ order_id:order.order_id }) });
     if (!payment.redirect_url) throw new Error('Payment provider did not return a checkout URL.');
-    state.cart=[]; localStorage.removeItem('wb-cart-pack'); saveCart(); location.href = payment.redirect_url; return;
+    state.cart=[]; storageRemove('wb-cart-pack'); saveCart(); location.href = payment.redirect_url; return;
   }
   state.pendingManualOrder = { ...order, method };
   closeModal();
@@ -604,7 +620,7 @@ async function submitManualProof(form) {
   try {
     const session = await currentSession();
     const result = await authenticatedApi('/api/payments/manual',session,{method:'POST',body:JSON.stringify({order_id:orderId,provider:String(fd.get('provider')),proof_path:path,customer_reference:String(fd.get('customer_reference')||'').trim()})});
-    state.cart = []; state.pendingManualOrder = null; localStorage.removeItem('wb-cart-pack'); saveCart(); closeModal();
+    state.cart = []; state.pendingManualOrder = null; storageRemove('wb-cart-pack'); saveCart(); closeModal();
     showModal('Payment submitted for review', `<span class="success-mark">✓</span><h3>We received your proof.</h3><p class="muted">Order ${esc(result.order_code)} is awaiting manual verification. We will place the ticket and licence in your account only after the administrator confirms the payment.</p><a class="btn btn-primary" href="/account" data-link>View my account</a>`);
     toast('Payment proof submitted. Your order is pending review.','success');
   } catch (error) {
@@ -656,17 +672,17 @@ async function handleBulkConfirm() {
   state.cart.push(...items);
   state.cartBulkPack={id:pack.id,price_cents:pack.price};
   // Store a bundle marker separately so the server can price it from the database, not this client value.
-  localStorage.setItem('wb-cart-pack', pack.id);
+  storageSet('wb-cart-pack', pack.id);
   saveCart(); closeModal(); openDrawer(); toast(`${pack.name} selection added to your cart.`, 'success');
 }
 
 async function recordBeatPlay(beatId) {
   if (!supabase || !/^[0-9a-f-]{36}$/i.test(String(beatId))) return;
   try {
-    let visitor = localStorage.getItem('wb-visitor-id');
+    let visitor = storageGet('wb-visitor-id');
     if (!visitor || !/^[0-9a-f-]{36}$/i.test(visitor)) {
       visitor = crypto.randomUUID();
-      localStorage.setItem('wb-visitor-id', visitor);
+      storageSet('wb-visitor-id', visitor);
     }
     const { data, error } = await supabase.rpc('record_beat_play', { p_beat_id: beatId, p_visitor_id: visitor });
     if (error) throw error;
@@ -916,8 +932,8 @@ document.addEventListener('click', async event => {
     else if(action==='logout') { const {error}=await supabase.auth.signOut(); if(error) throw error; state.user=null;state.isAdmin=false;renderPage();toast('You have signed out.','success'); }
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
-    else if(action==='clear-cart') {state.cart=[];localStorage.removeItem('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
-    else if(action==='remove-cart') {state.cart.splice(Number(button.dataset.index),1);if(!state.cart.length)localStorage.removeItem('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='clear-cart') {state.cart=[];storageRemove('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='remove-cart') {state.cart.splice(Number(button.dataset.index),1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();$('#cart-items').innerHTML=renderCartItems();}
     else if(action==='checkout') openCheckout();
     else if(action==='theme-menu') $('#theme-menu')?.classList.toggle('hidden');
     else if(action==='set-theme') {applyTheme(button.dataset.theme);$('#theme-menu')?.classList.add('hidden');toast(`${button.dataset.theme} theme applied.`,'success');}
