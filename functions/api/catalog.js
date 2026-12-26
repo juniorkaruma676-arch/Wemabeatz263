@@ -20,7 +20,12 @@ function decodeXml(value) {
 function xmlTag(entry, name) {
   const safeName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = entry.match(new RegExp('<' + safeName + '(?:\\s[^>]*)?>([\\s\\S]*?)<\\/' + safeName + '>', 'i'));
-  return match ? decodeXml(match[1].replace(/<[^>]+>/g, '').trim()) : '';
+  if (!match) return '';
+  const content = match[1]
+    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .trim();
+  return decodeXml(content);
 }
 
 function xmlThumbnailUrl(entry) {
