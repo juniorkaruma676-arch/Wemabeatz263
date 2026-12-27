@@ -210,6 +210,7 @@ const state = {
   adminBeats: [],
   selectedBulkPack: null,
   pendingManualOrder: null,
+  manualPaymentSettings: null,
   authCallbackError: null,
   pendingPasswordRecovery: false,
   accountSuspended: false,
@@ -1114,32 +1115,95 @@ function addToCart(track, licenseId = null) {
   toast(`${track.title} added to your cart.`, 'success');
 }
 
-function openCheckout() {
+async function openCheckout() {
   if (!state.cart.length) return toast('Your cart is empty.', 'info');
-  if (!state.user) { closeDrawer(); openAuth('login'); return toast('Sign in to securely create your order.', 'info'); }
-  const items = state.cart.map(i=>`<div class="cart-row"><img src="${esc(i.cover_url || '/assets/brand-logo.webp')}" alt=""><div><strong>${esc(i.title)}</strong><span>${esc(i.license_name)}</span></div><strong>${money(i.price_cents)}</strong></div>`).join('');
+  if (!state.user) {
+    closeDrawer();
+    openAuth('login');
+    return toast('Sign in to securely create your order.', 'info');
+  }
+  if (!supabase) throw new Error('Secure checkout is temporarily unavailable. Please contact WEMABEATZ support.');
+
+  const settingsResult = await supabase
+    .from('site_settings')
+    .select('value')
+    .eq('key','manual_payment_methods')
+    .eq('is_public',true)
+    .maybeSingle();
+  if (settingsResult.error) {
+    console.error('[WEMABEATZ] Could not load public manual payment settings:',settingsResult.error);
+    throw new Error('Payment instructions are temporarily unavailable. Please try again later.');
+  }
+
+  const settings = settingsResult.data?.value && typeof settingsResult.data.value === 'object'
+    ? settingsResult.data.value
+    : {};
+  state.manualPaymentSettings = settings;
+  const definitions = [
+    { code:'ecocash', label:'EcoCash' },
+    { code:'paypal', label:'PayPal' },
+    { code:'western_union', label:'Western Union' }
+  ];
+  const available = definitions.filter(method => {
+    const config = settings[method.code];
+    if (!config || config.enabled !== true) return false;
+    if (method.code === 'paypal') return Boolean(config.url || config.email);
+    if (method.code === 'western_union') return Boolean(config.receiver_name && (config.city || config.country));
+    return Boolean(config.recipient);
+  });
+  if (!available.length) throw new Error('No manual payment method is currently configured. Please contact WEMABEATZ support.');
+
+  const items = state.cart.map(item =>
+    '<div class="cart-row"><img src="' + esc(item.cover_url || '/assets/brand-logo.webp') + '" alt=""><div><strong>' +
+    esc(item.title) + '</strong><span>' + esc(item.license_name) + '</span></div><strong>' +
+    money(item.price_cents) + '</strong></div>'
+  ).join('');
   const packCode = storageGet('wb-cart-pack');
-  const total = packCode ? (BULK_PACKS.find(p=>p.id===packCode)?.price || state.cart.reduce((n,i)=>n+Number(i.price_cents||0),0)) : state.cart.reduce((n,i)=>n+Number(i.price_cents||0),0);
+  const total = packCode
+    ? (BULK_PACKS.find(pack => pack.id === packCode)?.price || state.cart.reduce((sum,item)=>sum+Number(item.price_cents||0),0))
+    : state.cart.reduce((sum,item)=>sum+Number(item.price_cents||0),0);
+  const options = available.map(method =>
+    '<option value="' + method.code + '">' + method.label + '</option>'
+  ).join('');
+  const body = '<div>' + items + '<div class="cart-total-row"><strong>Order total</strong><strong class="gold">' +
+    money(total) + '</strong></div></div>' +
+    '<form id="checkout-form"><div class="form-grid">' +
+    '<div class="form-field full"><label for="checkout-buyer-name">Full legal name *</label><input id="checkout-buyer-name" name="buyer_name" required minlength="2" maxlength="120" autocomplete="name" value="' +
+    esc(state.profile?.full_name || state.user.user_metadata?.full_name || '') + '"></div>' +
+    '<div class="form-field full"><label for="checkout-signature">Type your name as your electronic signature *</label><input id="checkout-signature" name="signature" required minlength="2" maxlength="120" autocomplete="name" placeholder="Full name" value="' +
+    esc(state.profile?.full_name || '') + '"></div>' +
+    '<div class="form-field full"><label class="checkbox-row"><input name="accept" type="checkbox" required> I have read and agree to the selected licence terms and WEMABEATZ terms. I understand that the licence is issued after verified payment.</label></div>' +
+    '<div class="form-field full"><label for="checkout-payment-method">Payment method</label><select id="checkout-payment-method" name="payment_method" required>' + options + '</select></div>' +
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Create order and continue ' + icon('arrow',13) + '</button></div></div></form>' +
+    '<p class="form-help" id="checkout-status">Your order remains pending until the payment is checked and approved by WEMABEATZ. No browser redirect or screenshot automatically marks an order as paid.</p>';
   closeDrawer();
-  showModal('Secure checkout', `<div>${items}<div style="display:flex;justify-content:space-between;padding:16px 0"><strong>Order total</strong><strong class="gold">${money(total)}</strong></div></div><form id="checkout-form"><div class="form-grid"><div class="form-field full"><label>Full legal name *</label><input name="buyer_name" required maxlength="120" value="${esc(state.profile?.full_name || state.user.user_metadata?.full_name || '')}"></div><div class="form-field full"><label>Type your name as your electronic signature *</label><input name="signature" required maxlength="120" placeholder="Full name" value="${esc(state.profile?.full_name || '')}"></div><div class="form-field full"><label class="checkbox-row"><input name="accept" type="checkbox" required> I have read and agree to the selected licence terms and WEMABEATZ terms. I understand that the licence is issued after verified payment.</label></div><div class="form-field full"><label>Payment method</label><select name="payment_method"><option value="paynow">Paynow · EcoCash and other enabled methods</option><option value="ecocash_manual">EcoCash USSD (manual payment)</option><option value="paypal_manual">PayPal link (manual verification)</option><option value="western_union_manual">Western Union (manual verification)</option></select></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Create order and continue ${icon('arrow',13)}</button></div></div></form><p class="form-help" id="checkout-status">The platform never marks an order as paid from a browser redirect or uploaded screenshot alone.</p>`);
+  showModal('Secure checkout',body);
 }
 
 async function handleCheckout(form) {
   const fd = new FormData(form);
   if (!fd.get('accept')) throw new Error('Please accept the licence terms before continuing.');
-  const session = await currentSession();
-  const order = await authenticatedApi('/api/orders/create', session, { method:'POST', body: JSON.stringify({ items: state.cart.map(i=>({ beat_id:i.beat_id, license_id:i.license_id })), buyer_name:fd.get('buyer_name'), buyer_signature_name:fd.get('signature'), terms_version:CONFIG.termsVersion, accepted:true, bulk_pack_code:storageGet('wb-cart-pack') || null }) });
-  const method = fd.get('payment_method');
-  if (method === 'paynow') {
-    const payment = await authenticatedApi('/api/payments/paynow', session, { method:'POST', body:JSON.stringify({ order_id:order.order_id }) });
-    if (!payment.redirect_url) throw new Error('Payment provider did not return a checkout URL.');
-    state.cart=[]; storageRemove('wb-cart-pack'); saveCart(); location.href = payment.redirect_url; return;
+  const method = String(fd.get('payment_method') || '');
+  const enabled = state.manualPaymentSettings?.[method]?.enabled === true;
+  if (!['ecocash','paypal','western_union'].includes(method) || !enabled) {
+    throw new Error('Choose one of the currently enabled manual payment methods.');
   }
-  state.pendingManualOrder = { ...order, method };
+  const session = await currentSession();
+  const order = await authenticatedApi('/api/orders/create',session,{
+    method:'POST',
+    body:JSON.stringify({
+      items:state.cart.map(item=>({beat_id:item.beat_id,license_id:item.license_id})),
+      buyer_name:fd.get('buyer_name'),
+      buyer_signature_name:fd.get('signature'),
+      terms_version:CONFIG.termsVersion,
+      accepted:true,
+      bulk_pack_code:storageGet('wb-cart-pack') || null
+    })
+  });
+  state.pendingManualOrder = {...order,method};
   closeModal();
-  openManualPayment(order, method);
+  openManualPayment(order,method);
 }
-
 function openManualPayment(order, method) {
   const instructions = method === 'ecocash_manual'
     ? `<p>Send <strong class="gold">${money(order.total_cents)}</strong> to the WEMABEATZ EcoCash number <strong>0784762920</strong>. On your phone, dial the EcoCash USSD menu and follow the send-money prompts. Enter the order code ${esc(order.order_code)} as your reference where available.</p><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD</a><p class="small muted">This opens the USSD menu; it does not create a push request or pre-fill the amount. Never share your wallet PIN.</p>`
