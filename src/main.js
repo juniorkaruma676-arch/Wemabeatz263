@@ -460,7 +460,7 @@ function youtubeAdminPanel() {
     <div class="section-head"><div><span class="eyebrow">Official channel feed</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div>
     <p class="small muted">Import metadata from @\${esc(CONFIG.youtubeHandle)}. Public videos are private administrator drafts until the producer adds authorised master audio, artwork and active licence records.</p>
     <form id="youtube-lookup-form" class="youtube-lookup-form">
-      <div class="form-field"><label for="youtube-url">Paste a YouTube video URL or video ID</label><input id="youtube-url" name="url" type="url" maxlength="500" autocomplete="off" placeholder="https://youtu.be/…" required></div>
+      <div class="form-field"><label for="youtube-url">Paste a YouTube video URL or video ID</label><input id="youtube-url" name="url" type="text" maxlength="500" autocomplete="off" placeholder="https://youtu.be/…" required></div>
       <button class="btn btn-primary" type="submit">Fetch video details</button>
       \${lookupStatus}
     </form>
