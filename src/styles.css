@@ -728,3 +728,45 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
   body.print-business-card .business-card-back{transform:none!important;page-break-before:always;top:60mm!important}
   body.print-business-card .business-card-contact-grid a{color:#f4f0e6!important}
 }
+
+@media print{
+  body.print-business-card .business-card-stage{
+    width:170mm!important;
+    height:55mm!important;
+    aspect-ratio:auto!important;
+    perspective:none!important;
+    margin:0!important;
+  }
+  body.print-business-card .business-card-inner{
+    position:relative!important;
+    display:grid!important;
+    grid-template-columns:85mm 85mm!important;
+    gap:0!important;
+    width:170mm!important;
+    height:55mm!important;
+    transform:none!important;
+    transition:none!important;
+  }
+  body.print-business-card .business-card-face{
+    position:relative!important;
+    inset:auto!important;
+    width:85mm!important;
+    height:55mm!important;
+    min-width:85mm!important;
+    border-radius:2mm!important;
+    transform:none!important;
+    backface-visibility:visible!important;
+    -webkit-backface-visibility:visible!important;
+    box-shadow:none!important;
+    print-color-adjust:exact;
+    -webkit-print-color-adjust:exact;
+  }
+  body.print-business-card .business-card-panel{
+    margin:0!important;
+    padding:0!important;
+    break-inside:avoid;
+  }
+  body.print-business-card .business-card-back{top:auto!important}
+  body.print-business-card footer,
+  body.print-business-card .site-footer{display:none!important}
+}
