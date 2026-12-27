@@ -723,3 +723,56 @@ The live migration history now contains 19 versions.
 - Latest health monitor row before that build was warning only because the public GitHub API probe returned HTTP 403. The website was HTTP 200, catalogue API 200 with 170 previews, Google Auth provider was reachable/enabled, and YouTube database access was healthy.
 - Cloudflare Production still lacks VITE_GOOGLE_OAUTH_ENABLED, although Preview has it. BUG-01 remains the immediate Phase 2 priority.
 
+
+
+## v2 Phase 2 — Google authentication, auth-modal polish and shared overlay lock
+
+### BUG-01 / REQ-01 Google sign-in code and Production configuration
+
+- src/config.js: googleOAuthEnabled now defaults to true when the public build flag is absent. This prevents a missing Cloudflare variable from silently hiding the provider button. An explicit false value can still disable it.
+- src/main.js: the common openAuth() renders the official Google G control at the top of both Sign in and Create account tabs, followed by an "OR CONTINUE WITH EMAIL" divider, then the email/password form. The obsolete "Sign in with email below" message is removed.
+- src/main.js: signup terms copy now links to /terms and /terms#privacy; termsPage() exposes the matching id="privacy" anchor. The links open in a separate tab, preserving any entered form values.
+- src/main.js: the Google action passes redirectTo: window.location.origin + '/auth/callback' to Supabase Auth, without a fixed /account next parameter.
+- src/main.js: successful callback processing now uses a separate completion flag, exchanges PKCE code or hash tokens, refreshes the profile role, and routes to an explicit safe internal destination when provided; with no explicit destination, admin/super_admin profiles go to /admin, other signed-in profiles to /account. A non-admin /admin destination is redirected to /account.
+- src/main.js: logged-out Notification Bell now opens the shared auth modal with the explanatory message "Sign in to view your notifications, receipts, and Account Inbox."
+- public/_redirects remains /* /index.html 200, covering /auth/callback and other SPA paths. No redirect-file change was needed.
+- Cloudflare Pages Production and Preview VITE_GOOGLE_OAUTH_ENABLED were explicitly set and read back as true.
+- The existing Supabase Google provider health check reports reachable/enabled. OAuth Client ID/Secret values were not exposed or copied.
+
+### BUG-14 / REQ-06 shared overlay lock
+
+- src/main.js: added a shared ModalLockManager with a reference-counted owner stack for auth/content dialogs, cart drawer, mobile menu and expanded player.
+- On first lock, it saves current scrollY and original body/html inline styles, fixes the body at the captured offset, locks page overflow and applies inert, aria-hidden and a pointer-interaction guard to background targets.
+- Nested overlays are tracked as an ordered stack. Only the top overlay remains interactive; releasing the top overlay returns interactivity to the previous overlay. Closing the last overlay restores original style/attributes and original scroll position.
+- Escape now closes only the topmost registered overlay rather than closing every open UI surface.
+- The manager preserves each overlay's closed aria-hidden state on unlock. The expanded player has dialog semantics and explicit open/closed state.
+- Route navigation closes the mobile navigation before rerendering the page, avoiding a stale mobile-menu scroll lock.
+- src/styles.css: added a background inert pointer guard and touch scrolling/overscroll containment for modal, drawer, mobile panel and expanded player. Existing WemaBeatz theme variables and base visual palette were preserved.
+
+### Phase 2 CI and Production deployment evidence
+
+- GitHub Actions run #144 passed all automated tests and the production build: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52047451068.
+- Production Pages deployment 0ff63c6f-a492-4c60-a95f-270a4ddc5852 completed with stage success, for commit 1b57f73f6bf94b715cea7d36dbb162389132de9e.
+- Cloudflare Production and Preview both read back VITE_GOOGLE_OAUTH_ENABLED=true.
+- Focused tests now cover Google button order, email divider, terms/privacy links, exact callback URL, role-based default route, signed-out notification explanation, ModalLockManager structure, scroll restore/inert logic, overlay owners and topmost Escape behavior.
+- A live site page fetch through the available viewer returned inaccessible, and no real interactive browser session was available in this environment. Accordingly the Google button render, touch/scroll bleed, real consent redirect, and screen-reader/keyboard behavior are not marked PASS.
+
+### Phase 2 remaining manual steps and acceptance statuses
+
+1. In Supabase Dashboard → Authentication → URL Configuration, add the application callback https://wemabeatz263.pages.dev/auth/callback to Redirect URLs. Keep Site URL https://wemabeatz263.pages.dev and allow intended preview/local development callback URLs separately.
+2. In Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client ID, the authorized JavaScript origin is https://wemabeatz263.pages.dev and the authorized redirect URI is https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback. These two redirect hops are different; do not enter the application callback as the Google provider redirect.
+3. Verify the Google provider's actual Client ID/Secret in Supabase Auth Providers without sharing the secret in chat.
+4. Execute actual Google login, logout, fresh signup, email verification, recovery and admin callback tests in mobile and desktop browsers.
+
+| Acceptance | Current v2 Phase 2 result |
+|---|---|
+| Google button source placement on both auth tabs | PASS — common auth renderer is shared; regression tests passed |
+| Production OAuth build flag | PASS — Cloudflare API readback true in Production and Preview |
+| Google consent + PKCE callback round-trip | MANUAL-DASHBOARD-STEP — Supabase Redirect URL allowlist/Google credentials and real browser consent not verified here |
+| Admin callback defaults to /admin, normal user to /account | PASS in source regression tests; actual role-based browser login remains manual |
+| Signup Terms and Privacy links | PASS — both URL targets and section anchor tested in source |
+| Signed-out Bell explanation | PASS — source regression test passed; physical click/browser test remains manual |
+| Modal lock integration | PASS in source regression tests for modal, drawer, mobile menu and expanded player owners |
+| Real scroll/keyboard/touch/background-inert behavior on iOS Safari and Android | MANUAL-DASHBOARD-STEP — no physical browser/device session available |
+| Escape closes only topmost overlay | PASS in source regression test; device interaction manual |
+
