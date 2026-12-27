@@ -239,6 +239,7 @@ function ensureTransportControls() {
 function ensureMiniClose() {
   const bar = document.querySelector('#player-bar');
   if (!bar) return;
+  const row = bar.querySelector('.player-inner') || bar;
   if (!bar.querySelector('.wema-mini-progress')) {
     const progress = document.createElement('div');
     progress.className = 'wema-mini-progress';
@@ -246,7 +247,7 @@ function ensureMiniClose() {
     progress.innerHTML = '<span class="wema-mini-progress-fill"></span>';
     bar.prepend(progress);
   }
-  if (!bar.querySelector('[data-wema-player-action="stop"]')) {
+  if (!row.querySelector('[data-wema-player-action="stop"]')) {
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'wema-mini-close';
@@ -254,7 +255,7 @@ function ensureMiniClose() {
     close.setAttribute('aria-label','Stop and close player');
     close.title = 'Stop playback';
     close.textContent = '×';
-    bar.append(close);
+    row.append(close);
   }
 }
 function setModeUI(mode) {
