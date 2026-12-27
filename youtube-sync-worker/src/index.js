@@ -166,6 +166,15 @@ async function platformHealthCheck(env) {
         headers: { accept: 'application/vnd.github+json', 'user-agent': 'WEMABEATZ-Health-Monitor' },
         signal: AbortSignal.timeout(10000)
       });
+      if (response.status === 403) {
+        return {
+          status: 'warning',
+          details: {
+            http_status: 403,
+            note: 'GitHub API rate limit or access restriction; latest CI status could not be confirmed by the public probe'
+          }
+        };
+      }
       if (!response.ok) throw new Error('GitHub Actions API returned HTTP ' + response.status);
       const data = await response.json();
       const latest = data.workflow_runs?.[0];
