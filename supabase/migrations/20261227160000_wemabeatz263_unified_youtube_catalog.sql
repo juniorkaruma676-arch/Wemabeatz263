@@ -185,11 +185,15 @@ inserted_beats as (
 ),
 all_imported_beats as (
   select b.id,b.youtube_video_id
+  from inserted_beats b
+  union all
+  select b.id,b.youtube_video_id
   from public.beats b
   join public.youtube_imports y on y.video_id=b.youtube_video_id
   where y.privacy_status='public'
     and b.youtube_video_id is not null
     and b.status='published'
+    and not exists (select 1 from inserted_beats n where n.id=b.id)
     and not exists (
       select 1 from public.suppressed_youtube_ids s
       where s.video_id=b.youtube_video_id and s.is_active=true
