@@ -323,3 +323,47 @@ test('admin credentials are never copied into the rebuilt project', async () => 
   assert.doesNotMatch(combined, /(?:const|let|var)\s+ADMIN_PASSWORD\s*=/i);
   assert.doesNotMatch(combined, /VITE_SUPABASE_SERVICE_ROLE_KEY/i);
 });
+
+
+test('consolidated v2 schema defines private collaborators, suppression and account inbox', async () => {
+  const schema = await readFile(join(root, 'supabase/migrations/001_wemabeatz263_full_schema.sql'), 'utf8');
+  const collaboratorStart = schema.indexOf('create or replace function public.get_public_beat_collaborator_credits');
+  const collaboratorEnd = schema.indexOf('$function$;', collaboratorStart);
+  assert.ok(collaboratorStart > 0 && collaboratorEnd > collaboratorStart);
+  const publicCredits = schema.slice(collaboratorStart, collaboratorEnd);
+  assert.match(schema, /create table if not exists public\.beat_collaborators/);
+  assert.match(schema, /revoke all on public\.beat_collaborators from public,anon,authenticated/);
+  assert.match(publicCredits, /returns table\(beat_id uuid,name text,role text,social_url text\)/);
+  assert.doesNotMatch(publicCredits, /royalty_split_pct/);
+  assert.match(schema, /create table if not exists public\.suppressed_youtube_ids/);
+  assert.match(schema, /create table if not exists public\.inbox_messages/);
+  assert.match(schema, /create policy inbox_messages_owner_or_admin_read/);
+  assert.match(schema, /create policy suppressed_youtube_ids_admin_all/);
+  assert.match(schema, /wema-documents/);
+});
+
+test('consolidated v2 schema defines atomic checkout and free-order security', async () => {
+  const schema = await readFile(join(root, 'supabase/migrations/001_wemabeatz263_full_schema.sql'), 'utf8');
+  for (const fn of [
+    'public.approve_order_atomic',
+    'public.auto_approve_free_order_atomic',
+    'public.confirm_order_payment_atomic',
+    'public.reject_order_atomic',
+    'public.send_broadcast_notice',
+    'public.submit_manual_payment_proof_v2',
+    'public.generate_doc_code'
+  ]) {
+    assert.ok(schema.includes('function ' + fn + '('), 'missing SQL function: ' + fn);
+  }
+  assert.match(schema, /order\.payment_confirmed/);
+  assert.match(schema, /order\.payment_rejected/);
+  assert.match(schema, /request\.jwt\.claim\.sub|auth\.uid\(\)/);
+  assert.match(schema, /legacy_profiles_protect_immutable_fields/);
+});
+
+test('public catalogue no longer selects the internal beat source column', async () => {
+  const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
+  assert.match(catalog, /youtube_video_id,status,is_featured/);
+  assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
+  assert.doesNotMatch(catalog, /source_type/);
+});
