@@ -368,7 +368,7 @@ function termsPage() {
     <h3>10. No redistribution or resale</h3><p>Customers may not resell, share, publish or distribute the beat file, stems or other production assets as standalone products or make them available to third parties for extraction. A new song made using a licensed beat may be distributed only within the exact licence terms.</p>
     <h3>11. Refunds, chargebacks and disputes</h3><p>Digital audio files and licences may be non-returnable once delivered, subject to mandatory consumer rights and the laws that apply. Contact support promptly if a payment is duplicated, an order is incorrect or delivery fails. WEMABEATZ may suspend download access while a genuine payment dispute, chargeback or suspected fraud is investigated.</p>
     <h3>12. Customer accounts and security</h3><p>Customers are responsible for keeping login credentials secure and providing accurate contact information. Customers must not attempt to access another account, bypass download controls, interfere with the site or submit malicious files or content.</p>
-    <h3>13. Privacy</h3><p>Account information, order details, payment references and support messages are used to operate the store, verify transactions, provide downloads, maintain licences and respond to support requests. Payment card and wallet PIN credentials are not collected by WEMABEATZ. Provider privacy policies also apply to external payment and identity services.</p>
+    <h3 id="privacy">13. Privacy</h3><p>Account information, order details, payment references and support messages are used to operate the store, verify transactions, provide downloads, maintain licences and respond to support requests. Payment card and wallet PIN credentials are not collected by WEMABEATZ. Provider privacy policies also apply to external payment and identity services.</p>
     <h3>14. Limitation and changes</h3><p>Service availability may be affected by third-party providers, hosting, network conditions or maintenance. WEMABEATZ will not remove a customer's already-issued licence terms by changing the public template; each paid licence retains its accepted version. Updated website terms apply to future interactions after publication.</p>
     <h3>15. Contact and governing law · LEGAL REVIEW REQUIRED</h3><p>For questions about a beat, licence or purchase, contact ${esc(CONFIG.contacts.email)} or WhatsApp support. Applicable law, jurisdiction and any special royalty or assignment terms should be stated in the signed beat-specific agreement. This is an unreviewed platform template; Zimbabwe governing law, jurisdiction, consumer rights, copyright assignments and royalty provisions require final review and written sign-off by a Zimbabwe-qualified legal professional before paid checkout is enabled.</p>
     <div class="notice legal-review-warning"><strong>Production legal hold:</strong> These terms are not a reviewed legal instrument and must not be treated as legal advice. Obtain written legal sign-off on Section 15, each licence template, consumer/refund wording, copyright ownership and royalty provisions before activating paid checkout. Do not enable paid checkout until this review is complete.</div>
@@ -643,29 +643,51 @@ function closeModal() {
 function googleIcon() {
   return '<svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.9l-6.7-5.1c-1.8 1.2-4 1.9-6.5 1.9-5 0-9.3-3.4-10.8-8H6.3v5.3C9.6 39.7 16.3 44 24 44Z"/><path fill="#FBBC05" d="M13.2 27.9a12.2 12.2 0 0 1 0-7.8v-5.3H6.3a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c2.9 0 5.5 1 7.6 3l5.8-5.8C33.9 6 29.4 4 24 4 16.3 4 9.6 8.3 6.3 14.8l6.9 5.3c1.5-4.6 5.8-8 10.8-8Z"/></svg>';
 }
-function openAuth(tab = 'login') {
+function openAuth(tab = 'login', notice = '') {
   tab = tab === 'signup' ? 'signup' : 'login';
-  if (!authReady) { toast('Account access is temporarily unavailable. Please try again later.', 'error', 6000); return; }
-  showModal('WEMABEATZ account', `<div class="feed-tabs auth-tabs" role="tablist" aria-label="Account access">
-    <button type="button" role="tab" id="auth-tab-login" aria-controls="auth-panel" aria-selected="${tab === 'login'}" class="chip ${tab === 'login' ? 'active' : ''}" data-action="auth-tab" data-tab="login">Sign in</button>
-    <button type="button" role="tab" id="auth-tab-signup" aria-controls="auth-panel" aria-selected="${tab === 'signup'}" class="chip ${tab === 'signup' ? 'active' : ''}" data-action="auth-tab" data-tab="signup">Create account</button>
-  </div>
-  <div id="auth-panel" role="tabpanel" aria-labelledby="auth-tab-${tab}">
-    <form id="auth-form"><div class="form-grid">
-      ${tab === 'signup' ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name"></div>' : ''}
-      <div class="form-field full"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" required maxlength="200" autocomplete="email"></div>
-      <div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="8" autocomplete="${tab === 'login' ? 'current-password' : 'new-password'}"></div>
-      ${tab === 'signup' ? '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div><div class="form-field full"><label class="checkbox-row"><input name="terms" type="checkbox" required> <span>I agree to the WEMABEATZ terms and privacy information.</span></label></div>' : ''}
-      <div class="form-field full"><button class="btn btn-primary btn-block" type="submit">${tab === 'login' ? 'Sign in' : 'Create account'}</button></div>
-    </div></form>
-  </div>
-  ${CONFIG.googleOAuthEnabled
-    ? `<div class="divider auth-divider"><span>OR CONTINUE WITH</span></div><button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">${googleIcon()}</span>Continue with Google</button>`
-    : `<p class="form-help auth-email-hint">Sign in with email below.</p>`}
-  ${tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : ''}
-  <p class="form-help" id="auth-status" role="status" aria-live="polite">${tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Use the email address and password registered to your WEMABEATZ account.'}</p>`);
-}
+  if (!authReady) {
+    toast('Account access is temporarily unavailable. Please try again later.', 'error', 6000);
+    return;
+  }
 
+  const noticeMarkup = notice
+    ? '<div class="notice auth-context-notice" role="status">' + esc(notice) + '</div>'
+    : '';
+
+  const googleMarkup = CONFIG.googleOAuthEnabled
+    ? '<button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">' + googleIcon() + '</span><span>Continue with Google</span></button>'
+    : '<p class="form-help auth-provider-note">Google sign-in is temporarily unavailable. You can still use your email and password.</p>';
+
+  const signupTerms = tab === 'signup'
+    ? '<div class="form-field full"><label class="checkbox-row"><input name="terms" type="checkbox" required> <span>I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and have read the <a href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy information</a>.</span></label></div>'
+    : '';
+
+  const body = [
+    '<div class="feed-tabs auth-tabs" role="tablist" aria-label="Account access">',
+    '<button type="button" role="tab" id="auth-tab-login" aria-controls="auth-panel" aria-selected="' + String(tab === 'login') + '" class="chip ' + (tab === 'login' ? 'active' : '') + '" data-action="auth-tab" data-tab="login">Sign in</button>',
+    '<button type="button" role="tab" id="auth-tab-signup" aria-controls="auth-panel" aria-selected="' + String(tab === 'signup') + '" class="chip ' + (tab === 'signup' ? 'active' : '') + '" data-action="auth-tab" data-tab="signup">Create account</button>',
+    '</div>',
+    noticeMarkup,
+    '<div class="auth-provider-first">',
+    googleMarkup,
+    '<div class="divider auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>',
+    '</div>',
+    '<div id="auth-panel" role="tabpanel" aria-labelledby="auth-tab-' + tab + '">',
+    '<form id="auth-form"><div class="form-grid">',
+    tab === 'signup' ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name"></div>' : '',
+    '<div class="form-field full"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" required maxlength="200" autocomplete="email"></div>',
+    '<div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="8" autocomplete="' + (tab === 'login' ? 'current-password' : 'new-password') + '"></div>',
+    tab === 'signup'
+      ? '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div>' + signupTerms
+      : '',
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">' + (tab === 'login' ? 'Sign in' : 'Create account') + '</button></div>',
+    '</div></form></div>',
+    tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : '',
+    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Use the email address and password registered to your WEMABEATZ account.') + '</p>'
+  ].join('');
+
+  showModal('WEMABEATZ account', body);
+}
 async function handleAuthSubmit(form) {
   if (!supabase || !authReady) throw new Error('Account services are not configured. Please contact WEMABEATZ support.');
   const fd = new FormData(form);
@@ -1571,11 +1593,13 @@ document.addEventListener('click', async event => {
     else if(action==='close-modal') closeModal();
     else if(action==='auth-tab') openAuth(button.dataset.tab);
     else if(action==='google-login') {
-      if (!CONFIG.googleOAuthEnabled) throw new Error('Sign in with your email address and password below.');
-      if (!supabase) throw new Error('Email sign-in is available below.');
-      const redirectTo = new URL('/auth/callback?next=%2Faccount', window.location.origin).toString();
-      const { error } = await supabase.auth.signInWithOAuth({ provider:'google', options:{ redirectTo } });
-      if (error) throw error;
+      if (!supabase || !authReady) throw new Error('Google sign-in is temporarily unavailable. Please try email sign-in or contact support.');
+      const redirectTo = window.location.origin + '/auth/callback';
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo }
+      });
+      if (error) throw new Error('Google sign-in could not start. Please try again or use email sign-in.');
     }
     else if(action==='forgot-password') forgotPassword();
     else if(action==='resend-otp') { const {error}=await supabase.auth.resend({type:'signup',email:button.dataset.email}); if(error) throw error; toast('Verification email requested again.','success'); }
@@ -1624,7 +1648,7 @@ document.addEventListener('click', async event => {
     else if(action==='admin-payment-proof') await openAdminProof(button.dataset.payment);
     else if(action==='download-file') { const session=await currentSession(); const response=await fetch(`/api/download?order_item=${encodeURIComponent(button.dataset.item)}&type=${encodeURIComponent(button.dataset.type)}`,{headers:{Authorization:`Bearer ${session?.access_token||''}`}}); const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error||'Download is unavailable.'); if(!data.signed_url) throw new Error('Secure download link was not returned.'); location.href=data.signed_url; }
     else if(action==='notifications') {
-      if(!state.user) {openAuth();return;}
+      if(!state.user) {openAuth('login','Sign in to view your notifications, receipts, and Account Inbox.');return;}
       if(state.notifications.length) showModal('Your notifications',state.notifications.map(n=>`<div class="order-card"><strong>${esc(n.title)}</strong><p class="small muted">${esc(n.body||'')} · ${date(n.created_at)}</p></div>`).join(''));
       else showModal('Your notifications','<div class="track-empty"><strong>You are all caught up.</strong>New order and account alerts will appear here.</div>');
     }
@@ -1703,7 +1727,7 @@ async function completeAuthCallback() {
     throw new Error('Google or email verification could not complete. Please start sign-in again.');
   }
   if (!supabase) throw new Error('Account services are unavailable. Please contact WEMABEATZ support.');
-  const destination = params.get('next') || '/account';
+  const destination = params.get('next') || null;
   const flow = params.get('flow') || '';
   const code = params.get('code');
 
@@ -1764,11 +1788,12 @@ async function init() {
       console.warn('[WEMABEATZ] Account profile could not be verified:', error.message || error);
     }
 
-    if (callbackDestination) {
-      const target = safeAuthDestination(callbackDestination, state.isAdmin);
+    if (callbackDestination !== null) {
+      const desiredDestination = callbackDestination || (state.isAdmin ? '/admin' : '/account');
+      const target = safeAuthDestination(desiredDestination, state.isAdmin);
       state.route = target;
       history.replaceState({}, '', target);
-      if (callbackDestination === '/admin' && target !== '/admin') {
+      if (desiredDestination === '/admin' && target !== '/admin') {
         toast('This account does not have administrator access.', 'warning');
       } else if (state.user) {
         toast('Your WEMABEATZ account is connected.', 'success');
