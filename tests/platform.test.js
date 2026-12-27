@@ -139,6 +139,13 @@ test('download endpoint checks paid ownership and licence file permissions', asy
   assert.match(source, /expiresIn:120/);
 });
 
+test('health monitor treats GitHub public API rate limiting as a warning', async () => {
+  const worker = await readFile(join(root, 'youtube-sync-worker/src/index.js'), 'utf8');
+  assert.match(worker, /if \(response\.status === 403\)/);
+  assert.match(worker, /status: 'warning'[\s\S]*?http_status: 403/);
+  assert.match(worker, /GitHub API rate limit or access restriction/);
+});
+
 test('YouTube Worker imports every uploads-playlist page and supports the Supabase secret key', async () => {
   const worker = await readFile(join(root, 'youtube-sync-worker/src/index.js'), 'utf8');
   const wrangler = await readFile(join(root, 'youtube-sync-worker/wrangler.toml'), 'utf8');
