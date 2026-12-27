@@ -198,81 +198,52 @@ function restoreSongAudio() {
 function ensureModeControls() {
   const root = document.querySelector('#expanded-player');
   if (!root) return;
-  const target = root.querySelector('.expanded-inner') || root.firstElementChild || root;
-  if (!target.querySelector('.wema-player-mode')) {
-    const controls = document.createElement('div');
+  const inner = root.querySelector('.expanded-inner') || root;
+  let controls = inner.querySelector('.wema-player-mode');
+  if (!controls) {
+    controls = document.createElement('div');
     controls.className = 'wema-player-mode';
     controls.setAttribute('role','group');
     controls.setAttribute('aria-label','Playback mode');
-    controls.innerHTML = '<div class="wema-player-mode-switch"><button type="button" class="wema-player-mode-button" data-wema-player-mode="song" aria-pressed="true">🎵 Song</button><button type="button" class="wema-player-mode-button" data-wema-player-mode="video" aria-pressed="false">🎬 Video</button></div><div class="wema-player-transport"><button type="button" data-wema-player-action="previous" aria-label="Previous track" title="Previous">‹</button><button type="button" data-wema-player-action="toggle" data-wema-play-toggle aria-label="Play playback" title="Play or pause">▶</button><button type="button" data-wema-player-action="next" aria-label="Next track" title="Next">›</button><label class="wema-player-seek"><span data-wema-current-time>0:00</span><input data-wema-seek type="range" min="0" max="1000" step="1" value="0" aria-label="Seek playback"><span data-wema-total-time>--:--</span></label><label class="wema-player-volume"><span aria-hidden="true">Vol</span><input data-wema-volume type="range" min="0" max="100" value="80" aria-label="Volume"></label></div>';
-    const art = root.querySelector('#expanded-art');
-    target.insertBefore(controls, art || target.firstChild);
+    controls.innerHTML = '<div class="wema-player-mode-switch"><button type="button" class="wema-player-mode-button" data-wema-player-mode="song" aria-pressed="true">🎵 Song</button><button type="button" class="wema-player-mode-button" data-wema-player-mode="video" aria-pressed="false">🎬 Video</button></div>';
+    const header = inner.querySelector('.expanded-top');
+    if (header) header.insertAdjacentElement('afterend',controls);
+    else inner.prepend(controls);
   }
-  root.querySelectorAll('button[data-action]').forEach(button=>{
-    const action=String(button.dataset.action||'');
-    if(/^(?:player-)?(?:play|pause|toggle)(?:-player)?$/i.test(action)){
-      button.dataset.wemaPlayerAction='toggle';
-      button.dataset.wemaPlayToggle='true';
-    }
-  });
-  const songButton=root.querySelector('[data-wema-player-mode="song"]');
-  if(songButton){
-    const available=hasSongSource();
-    songButton.disabled=!available;
+  const songButton = controls.querySelector('[data-wema-player-mode="song"]');
+  if (songButton) {
+    const available = hasSongSource();
+    songButton.disabled = !available;
     songButton.setAttribute('aria-disabled',String(!available));
-    songButton.title=available?'Play the direct MP3 preview':'No direct song preview has been uploaded for this beat';
+    songButton.title = available ? 'Play the direct audio preview' : 'No direct song preview has been uploaded for this beat';
   }
+  inner.querySelector('.expanded-slider')?.setAttribute('hidden','');
+  inner.querySelector('.expanded-controls')?.setAttribute('hidden','');
+}
 
-  if (!root.querySelector('.wema-player-exit')) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'wema-player-exit';
-    button.dataset.wemaPlayerAction = 'close-expanded';
-    button.setAttribute('aria-label','Close player');
-    button.title = 'Close player';
-    button.textContent = '×';
-    target.append(button);
-  }
+function ensureTransportControls() {
+  const root = document.querySelector('#expanded-player');
+  if (!root) return;
+  const inner = root.querySelector('.expanded-inner') || root;
+  if (inner.querySelector('.wema-player-transport')) return;
+  const controls = document.createElement('div');
+  controls.className = 'wema-player-transport';
+  controls.innerHTML = '<button type="button" data-action="previous-track" id="expanded-unified-prev" aria-label="Previous track" title="Previous">‹</button><button type="button" data-action="toggle-player" id="expanded-unified-play" aria-label="Play playback" title="Play or pause">▶</button><button type="button" data-action="next-track" id="expanded-unified-next" aria-label="Next track" title="Next">›</button><label class="wema-player-seek"><span data-wema-current-time>0:00</span><input data-wema-seek type="range" min="0" max="1000" step="1" value="0" aria-label="Seek playback"><span data-wema-total-time>--:--</span></label><label class="wema-player-volume"><span aria-hidden="true">Vol</span><input data-wema-volume type="range" min="0" max="100" value="80" aria-label="Volume"></label>';
+  const subtitle = inner.querySelector('#expanded-subtitle');
+  if (subtitle) subtitle.insertAdjacentElement('afterend',controls);
+  else inner.append(controls);
 }
 
 function ensureMiniClose() {
   const bar = document.querySelector('#player-bar');
   if (!bar) return;
-
-  const buttons = [...bar.querySelectorAll('button')];
-  const playButton = buttons.find(button => /play|pause|toggle/i.test(
-    [button.dataset.action,button.getAttribute('aria-label'),button.title].filter(Boolean).join(' ')
-  ));
-  if (playButton) playButton.setAttribute('data-wema-player-action','toggle');
-  if (!bar.querySelector('[data-wema-player-action="toggle"]')) {
-    const play = document.createElement('button');
-    play.type='button';
-    play.className='wema-mini-play';
-    play.dataset.wemaPlayerAction='toggle';
-    play.dataset.wemaPlayToggle='true';
-    play.setAttribute('aria-label','Play playback');
-    play.textContent='▶';
-    bar.append(play);
-  }
-
-  const nextButton = buttons.find(button => /next/i.test(
-    [button.dataset.action,button.getAttribute('aria-label'),button.title].filter(Boolean).join(' ')
-  ));
-  if (nextButton) nextButton.dataset.wemaTransport='next';
-
-  const previousButton = buttons.find(button => /previous|prev/i.test(
-    [button.dataset.action,button.getAttribute('aria-label'),button.title].filter(Boolean).join(' ')
-  ));
-  if (previousButton) previousButton.dataset.wemaTransport='previous';
-
   if (!bar.querySelector('.wema-mini-progress')) {
-    const progress=document.createElement('div');
-    progress.className='wema-mini-progress';
+    const progress = document.createElement('div');
+    progress.className = 'wema-mini-progress';
     progress.setAttribute('aria-hidden','true');
-    progress.innerHTML='<span class="wema-mini-progress-fill"></span>';
+    progress.innerHTML = '<span class="wema-mini-progress-fill"></span>';
     bar.prepend(progress);
   }
-
   if (!bar.querySelector('[data-wema-player-action="stop"]')) {
     const close = document.createElement('button');
     close.type = 'button';
@@ -284,7 +255,6 @@ function ensureMiniClose() {
     bar.append(close);
   }
 }
-
 function setModeUI(mode) {
   PLAYER_STATE.mode = mode;
   const root = document.querySelector('#expanded-player');
@@ -296,12 +266,14 @@ function setModeUI(mode) {
       button.classList.toggle('active',selected);
       button.setAttribute('aria-pressed',String(selected));
     });
-    const art = root.querySelector('#expanded-art');
-    const audio = root.querySelector('audio');
+    const art = root.querySelector('.expanded-art');
     const slot = root.querySelector('#youtube-preview-slot');
+    const songTransport = root.querySelector('.expanded-slider');
+    const legacyControls = root.querySelector('.expanded-controls');
     if (art) art.hidden = mode === 'video';
     if (slot) slot.hidden = mode === 'song';
-    if (audio) audio.hidden = mode === 'video';
+    if (songTransport) songTransport.hidden = true;
+    if (legacyControls) legacyControls.hidden = true;
   }
   document.documentElement.dataset.wemaPlayerMode = mode;
 }
@@ -502,6 +474,7 @@ function bindAudioExclusion() {
 
 function syncPlayerDom() {
   ensureModeControls();
+  ensureTransportControls();
   ensureMiniClose();
   bindAudioExclusion();
   const root=document.querySelector('#expanded-player');
