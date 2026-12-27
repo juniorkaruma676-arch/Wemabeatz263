@@ -807,3 +807,191 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
 @media(prefers-reduced-motion:reduce){
   .modal-layer,.drawer-layer,.mobile-nav,.mobile-nav-panel{transition:none!important}
 }
+
+
+/* Unified WEMABEATZ player: one active source, matching the approved dark-and-gold theme. */
+#expanded-player .wema-player-mode{
+  position:relative;
+  z-index:3;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  margin:0 0 16px;
+}
+.wema-player-mode-switch{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:4px;
+  border:1px solid var(--line-strong);
+  border-radius:999px;
+  background:var(--panel-2);
+}
+.wema-player-mode-button{
+  min-height:40px;
+  min-width:100px;
+  padding:8px 15px;
+  border:0;
+  border-radius:999px;
+  background:transparent;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:800;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.wema-player-mode-button.active,
+.wema-player-mode-button[aria-pressed="true"]{
+  background:var(--gold);
+  color:#17130b;
+  box-shadow:0 2px 8px rgba(0,0,0,.2);
+}
+.wema-player-transport{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  width:min(100%,680px);
+}
+.wema-player-transport>button{
+  flex:0 0 40px;
+  width:40px;
+  height:40px;
+  min-height:40px;
+  display:grid;
+  place-items:center;
+  border:1px solid var(--line-strong);
+  border-radius:50%;
+  background:var(--panel-2);
+  color:var(--text);
+  font-size:22px;
+  font-weight:800;
+  touch-action:manipulation;
+}
+.wema-player-transport>button[data-wema-play-toggle]{
+  background:var(--gold);
+  color:#17130b;
+}
+.wema-player-seek{
+  display:grid;
+  grid-template-columns:auto minmax(60px,1fr) auto;
+  align-items:center;
+  gap:7px;
+  min-width:100px;
+  flex:1 1 auto;
+  color:var(--muted);
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+}
+.wema-player-seek input,
+.wema-player-volume input{
+  width:100%;
+  min-width:0;
+  accent-color:var(--gold);
+}
+.wema-player-volume{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex:0 0 90px;
+  color:var(--muted);
+  font-size:10px;
+}
+#youtube-preview-slot{
+  width:100%;
+  aspect-ratio:16/9;
+  min-height:0;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:#050505;
+}
+#youtube-preview-slot[hidden],
+#expanded-art[hidden],
+#expanded-player audio[hidden]{display:none!important}
+#wema-youtube-player,
+#wema-youtube-player iframe,
+#youtube-preview-slot iframe{
+  display:block;
+  width:100%!important;
+  height:100%!important;
+  aspect-ratio:16/9;
+  border:0;
+}
+.wema-player-exit{
+  position:absolute;
+  top:9px;
+  right:9px;
+  z-index:4;
+  width:42px;
+  height:42px;
+  min-width:42px;
+  min-height:42px;
+  display:grid;
+  place-items:center;
+  border:1px solid var(--line-strong);
+  border-radius:50%;
+  background:var(--panel-2);
+  color:var(--text);
+  font-size:26px;
+  line-height:1;
+  touch-action:manipulation;
+}
+#player-bar{
+  flex-wrap:nowrap!important;
+  align-items:center!important;
+  gap:8px!important;
+  min-width:0;
+  overflow:hidden;
+}
+#player-bar>*{
+  min-width:0;
+  flex-shrink:0;
+}
+#player-bar [class*="title"],
+#player-bar [class*="track-name"],
+#player-bar [class*="info"]{
+  flex:1 1 110px;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+#player-bar button{
+  min-width:40px;
+  min-height:40px;
+  flex:0 0 40px;
+  touch-action:manipulation;
+}
+#player-bar .wema-mini-close,
+#player-bar .wema-mini-play{
+  display:grid;
+  place-items:center;
+  width:40px;
+  height:40px;
+  border:1px solid var(--line-strong);
+  border-radius:50%;
+  background:var(--panel-2);
+  color:var(--text);
+  font-size:22px;
+  line-height:1;
+}
+#player-bar .wema-mini-close{color:var(--gold-2);font-size:26px}
+#player-bar .player-expand{display:inline-flex!important;align-items:center;justify-content:center}
+@media(max-width:620px){
+  #expanded-player .wema-player-mode{align-items:stretch}
+  .wema-player-mode-switch{width:100%;justify-content:center}
+  .wema-player-mode-button{flex:1 1 50%;min-width:0}
+  .wema-player-transport{gap:5px}
+  .wema-player-transport>button{flex-basis:36px;width:36px;height:36px;min-height:36px}
+  .wema-player-volume{flex-basis:60px}
+  #player-bar{gap:5px!important}
+  #player-bar button{min-width:36px;min-height:36px;flex-basis:36px}
+  #player-bar .wema-mini-close,#player-bar .wema-mini-play{width:36px;height:36px}
+}
+@media(prefers-reduced-motion:reduce){
+  .wema-player-mode-button,.wema-player-transport>button{transition:none!important}
+}
