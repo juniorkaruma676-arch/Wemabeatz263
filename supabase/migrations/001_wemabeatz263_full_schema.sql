@@ -720,7 +720,7 @@ begin
     set status=v_new_status, review_note=left(coalesce(p_note,''),1000), reviewed_by=auth.uid(), reviewed_at=now(), updated_at=now()
     where id=p_payment_id;
   if p_approve then
-    update public.orders set status='paid', payment_method=v_payment.provider,
+    update public.orders set status='paid', payment_method=coalesce(v_payment.payment_method,v_payment.provider),
       payment_reference=coalesce(v_payment.customer_reference,v_payment.merchant_reference), paid_at=now(), updated_at=now()
       where id=v_order.id;
   else
@@ -3131,7 +3131,7 @@ begin
   if p_approve then
     update public.orders
     set status='paid',
-        payment_method=v_payment.provider,
+        payment_method=coalesce(v_payment.payment_method,v_payment.provider),
         payment_reference=coalesce(v_payment.customer_reference,v_payment.merchant_reference),
         paid_at=now(),
         updated_at=now()
@@ -3226,7 +3226,7 @@ begin
     -- those generated documents within this same transaction.
     update public.orders
     set status='paid',
-        payment_method=v_payment.provider,
+        payment_method=coalesce(v_payment.payment_method,v_payment.provider),
         payment_reference=coalesce(v_payment.customer_reference,v_payment.merchant_reference),
         paid_at=coalesce(paid_at,now()),
         updated_at=now()
