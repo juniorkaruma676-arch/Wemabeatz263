@@ -770,3 +770,40 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
   body.print-business-card footer,
   body.print-business-card .site-footer{display:none!important}
 }
+
+
+/* ModalLockManager: keep overlay content scrollable while the page behind it is frozen. */
+.overlay-background-inert{
+  pointer-events:none!important;
+  user-select:none!important;
+  -webkit-user-select:none!important;
+}
+#active-modal .modal,
+#cart-drawer .drawer,
+#mobile-nav .mobile-nav-panel,
+#expanded-player{
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+}
+#active-modal .modal{
+  max-height:min(88vh,850px);
+  max-height:min(88dvh,850px);
+  overflow-y:auto;
+}
+#cart-drawer .drawer,
+#mobile-nav .mobile-nav-panel{
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+@supports(padding:max(0px)){
+  #active-modal .modal,
+  #cart-drawer .drawer,
+  #mobile-nav .mobile-nav-panel,
+  #expanded-player{
+    padding-bottom:max(18px,env(safe-area-inset-bottom));
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .modal-layer,.drawer-layer,.mobile-nav,.mobile-nav-panel{transition:none!important}
+}
