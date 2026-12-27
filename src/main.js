@@ -1205,14 +1205,48 @@ async function handleCheckout(form) {
   openManualPayment(order,method);
 }
 function openManualPayment(order, method) {
-  const instructions = method === 'ecocash_manual'
-    ? `<p>Send <strong class="gold">${money(order.total_cents)}</strong> to the WEMABEATZ EcoCash number <strong>0784762920</strong>. On your phone, dial the EcoCash USSD menu and follow the send-money prompts. Enter the order code ${esc(order.order_code)} as your reference where available.</p><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD</a><p class="small muted">This opens the USSD menu; it does not create a push request or pre-fill the amount. Never share your wallet PIN.</p>`
-    : method === 'paypal_manual'
-      ? `<p>Pay <strong class="gold">${money(order.total_cents)}</strong> through the official WEMABEATZ PayPal profile. Include order code ${esc(order.order_code)} in the payment note where possible.</p><a class="btn btn-primary" href="${links.paypal}" target="_blank" rel="noopener noreferrer">Open PayPal</a>`
-      : `<p>Contact WEMABEATZ on WhatsApp to receive the correct Western Union recipient details before sending. Quote order <strong>${esc(order.order_code)}</strong> and amount <strong class="gold">${money(order.total_cents)}</strong>.</p><a class="btn btn-primary" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Request Western Union details</a>`;
-  showModal('Complete manual payment', `<div class="notice"><strong>Order ${esc(order.order_code)}</strong><br>Amount due: <strong class="gold">${money(order.total_cents)}</strong><br>Status: Awaiting payment verification</div>${instructions}<form id="manual-proof-form" style="margin-top:18px"><input type="hidden" name="order_id" value="${esc(order.order_id)}"><input type="hidden" name="provider" value="${esc(method)}"><div class="form-field"><label>Payment reference / sender name *</label><input name="customer_reference" required minlength="3" maxlength="120" autocomplete="off" placeholder="Transaction ID or sender name"></div><div class="form-field"><label>Proof of payment (image or PDF) *</label><input name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required><small class="muted">Maximum 12 MB. Your proof is stored privately for administrator review.</small></div><button class="btn btn-primary btn-block" type="submit">Submit proof for review</button></form><p class="form-help">Your order is not paid until the payment is confirmed independently or approved by the administrator. Downloads and tickets remain locked meanwhile.</p>`);
-}
+  const config = state.manualPaymentSettings?.[method];
+  if (!config || config.enabled !== true) throw new Error('This payment method is not currently available.');
+  let instructions = '';
 
+  if (method === 'ecocash') {
+    instructions = '<p>' + esc(config.instructions || 'Send the exact order amount using EcoCash and submit your transaction reference.') +
+      '</p><p>Send <strong class="gold">' + money(order.total_cents) + '</strong> to <strong>' +
+      esc(config.display_name || 'WEMABEATZ') + ' · ' + esc(config.recipient) +
+      '</strong>.</p><a class="btn btn-primary" href="' + links.ecocashDial +
+      '">Open EcoCash USSD</a><p class="small muted">The USSD menu does not create a push request or pre-fill the amount. Never share your wallet PIN.</p>';
+  } else if (method === 'paypal') {
+    const receiver = config.email ? '<strong>' + esc(config.email) + '</strong>' : '';
+    const paymentLink = config.url
+      ? '<a class="btn btn-primary" href="' + esc(config.url) + '" target="_blank" rel="noopener noreferrer">Open PayPal payment page</a>'
+      : '';
+    instructions = '<p>' + esc(config.instructions || 'Pay the exact amount and include your order code in the payment note.') +
+      '</p><p>Amount: <strong class="gold">' + money(order.total_cents) + '</strong> ' + receiver + '</p>' + paymentLink;
+  } else if (method === 'western_union') {
+    instructions = '<p>' + esc(config.instructions || 'Send only after confirming the receiver details with WEMABEATZ.') +
+      '</p><p>Receiver: <strong>' + esc(config.receiver_name) + '</strong><br>Location: <strong>' +
+      esc([config.city,config.country].filter(Boolean).join(', ')) + '</strong><br>Amount: <strong class="gold">' +
+      money(order.total_cents) + '</strong></p>';
+  } else {
+    throw new Error('Choose one of the supported payment methods.');
+  }
+
+  const body = '<div class="notice"><strong>Order ' + esc(order.order_code) +
+    '</strong><br>Amount due: <strong class="gold">' + money(order.total_cents) +
+    '</strong><br>Status: Pending Approval after you submit payment details</div>' +
+    instructions +
+    '<form id="manual-proof-form" style="margin-top:18px">' +
+    '<input type="hidden" name="order_id" value="' + esc(order.order_id) + '">' +
+    '<input type="hidden" name="payment_method" value="' + esc(method) + '">' +
+    '<div class="form-field"><label for="payment-reference">Payment reference / transaction ID *</label>' +
+    '<input id="payment-reference" name="customer_reference" required minlength="3" maxlength="160" autocomplete="off" placeholder="Transaction reference or MTCN"></div>' +
+    '<div class="form-field"><label for="payment-proof">Proof of payment (optional image or PDF)</label>' +
+    '<input id="payment-proof" name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">' +
+    '<small class="muted">Optional. Maximum 20 MB. Files are stored privately for administrator review.</small></div>' +
+    '<button class="btn btn-primary btn-block" type="submit">Submit payment details</button></form>' +
+    '<p class="form-help">Your order remains Pending Approval until an administrator verifies the payment. Downloads and licence documents stay locked until approval.</p>';
+  showModal('Complete manual payment',body);
+}
 async function submitManualProof(form) {
   if (!supabase || !state.user) throw new Error('Sign in to submit payment proof.');
   const fd = new FormData(form);
