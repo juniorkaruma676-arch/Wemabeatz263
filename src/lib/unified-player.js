@@ -175,6 +175,13 @@ function ensureModeControls() {
     const art = root.querySelector('#expanded-art');
     target.insertBefore(controls, art || target.firstChild);
   }
+  root.querySelectorAll('button[data-action]').forEach(button=>{
+    const action=String(button.dataset.action||'');
+    if(/^(?:player-)?(?:play|pause|toggle)(?:-player)?$/i.test(action)){
+      button.dataset.wemaPlayerAction='toggle';
+      button.dataset.wemaPlayToggle='true';
+    }
+  });
   const songButton=root.querySelector('[data-wema-player-mode="song"]');
   if(songButton){
     const available=hasSongSource();
