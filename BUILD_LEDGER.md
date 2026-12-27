@@ -13,7 +13,7 @@ Default branch: `main`
 
 ### Repository inventory
 
-Audited the GitHub recursive tree: 55 tracked files.
+Audited the GitHub recursive tree: 61 tracked files (after adding the build ledger and five additive database migrations).
 
 - Root/configuration: `.env.example`, `.github/workflows/ci.yml`, `.gitignore`, `DEPLOYMENT-START-HERE.md`, `FILE-BY-FILE.md`, `README.md`, `WEMABEATZ-NEW-PLATFORM.zip`, `index.html`, `package.json`, `vite.config.js`, `wrangler.toml`.
 - Documentation: `docs/FILE-BY-FILE.md`, `docs/IMPLEMENTATION-STATUS.md`.
@@ -72,7 +72,7 @@ All tracked text/source/configuration files were fetched and statically searched
 | R6 Immutable identity and change requests | [ ] | Add DB trigger, request table, owner insert/read and admin-only review, atomic approve/reject, notifications and audit. |
 | R7 Remove Paynow and manual approval lifecycle | [ ] | Remove Paynow code/routes/config/UI/tests/docs, migrate payment checks safely, implement manual/free workflow, accepted terms snapshots, receipts and approval-triggered delivery. |
 | R8 Real analytics and event telemetry | [ ] | Add rate-limited beat events, admin-only analytics views, KPIs/charts/CSV and verify all values against DB records. |
-| R9 Database/RLS/storage architecture | [ ] | Additive, ordered, idempotent schema upgrade; roles; requests; tier/agreement/receipt/event/settings tables; functions; RLS; storage policies/buckets; preserve existing schema. |
+| R9 Database/RLS/storage architecture | [~] | Additive, ordered, idempotent schema upgrade; roles; requests; tier/agreement/receipt/event/settings tables; functions; RLS; storage policies/buckets; preserve existing schema. |
 | R10 Security/privacy/performance/mobile | [ ] | Add CSP, test 360/768/1440 widths, XSS/IDOR/CORS/RLS attacks, signed URLs, accessibility and error handling. |
 | R11 Deployment and operations docs | [ ] | Update README, ledger, deployment checklist, environment contract, OAuth/YouTube/SMTP instructions and promotion SQL. |
 | R12 Acceptance matrix | [ ] | Run all 20 acceptance tests with explicit PASS/FAIL/MANUAL-CONFIG-REQUIRED evidence after implementation. |
@@ -124,3 +124,75 @@ No production migration is considered complete until the migration file has been
 ## Release gate
 
 Do not mark R1–R12 complete and do not sign off until every acceptance test above has a final verified PASS or a precise MANUAL-CONFIG-REQUIRED explanation, all live issues are resolved, and the final whole-repository reference/route/column/storage/security audit is complete.
+
+
+## Phase 1 — additive database foundation applied and verified
+
+### Applied migration history
+
+The production Supabase migration history now includes the following additive database work. The full-schema source file is supabase/migrations/20261227010000_wemabeatz263_full_schema.sql; follow-up migrations capture corrective fixes discovered by rollback-only runtime tests.
+
+| Migration source file | Database migration version | GitHub commit | Result |
+|---|---|---|---|
+| 20261227010000_wemabeatz263_full_schema.sql | 20261226235859 | 4ca23e2b77d35cfef3a3fbfd7cc294389aac5efc | Applied |
+| 20261227020000_wemabeatz263_approval_digest_qualification.sql | 20261227000041 | 46f201bfc38535f50a6ebc2a64236eeabcb768ab | Applied |
+| 20261227030000_wemabeatz263_policy_refinement.sql | 20261227000135 | c4ecb4ded432a281b2d21b1aaa842473ab3dc3a2 | Applied |
+| 20261227040000_wemabeatz263_profile_request_guard.sql | 20261227000331 | 92dc59fb9353d85ddcd49e571331f7d78d0c7f0c | Applied |
+| 20261227050000_wemabeatz263_profile_contacts_and_terms_alignment.sql | 20261227000424 | 5e2229049699794d85b5101f08688c09f6d264ee | Applied |
+
+### Database capabilities implemented
+
+- Added profiles.role values user, admin and super_admin; backfilled existing rows from the deployed user_roles admin record without promoting or demoting unrelated accounts. Verified one admin and one normal user remain.
+- Added profile email, username, artist name, member code, avatar URL, verification and suspension fields, and preferences. New-user trigger preserves existing admin role; external Google avatar URLs now populate avatar_url, not the Storage path column.
+- Added public.is_admin() and changed private.has_role('admin') compatibility checks to use the profile role source.
+- Added protect_immutable_profile_fields() trigger. The normal-user rollback test verified an attempted full-name change raises SQLSTATE 42501; the admin path was allowed inside a rolled-back test.
+- Added profile change requests, database-generated prior-value snapshots, a fixed field allowlist, request validation, admin approval/rejection RPC, notification and audit writes. A simulated owner request with a forged old_values payload returned the actual prior value captured by the trigger. Approval applied to a temporary test row, emitted an audit record, and was rolled back.
+- Added active license_tiers for Free Non-Profit, Basic MP3, WAV, Unlimited and Exclusive. Basic/WAV/Exclusive terms and permissions were subsequently aligned to the existing production license_templates; no invented new paid price was introduced for quote-only tiers.
+- Added license_agreements, receipts, beat_events, site_settings and internal document sequences.
+- Added 10-second visitor/event debounce to record_beat_event(), restricted it to published beats and approved event types, and kept the event table admin-readable only.
+- Added approve_order_atomic(): it uses the existing paid-order licence-document trigger, issues a receipt and agreement, records notification and audit data, and applies exclusive status to a current beat only after approval. Retry behavior is idempotent.
+- Reconciled the live order_items table, which had empty legacy foreign keys and did not contain columns used by the deployed create_order() function. Because the table had zero rows at migration time, its order and beat foreign keys were safely moved to current orders and beats; missing line-item fields were added. A price-sync trigger converts 2,999 cents to USD 29.99.
+- Added beat-artwork (public artwork only), beat-stems (private, 100 MiB metadata limit), and documents (private) buckets. Existing masters and payment proofs remain private. The stems bucket has admin write only and no direct customer-read policy; Phase 5/6 must implement authenticated entitlement checks followed by short-lived signed URLs and resumable TUS uploads.
+- Added public site settings for business email, brand, website, channel and social handles, plus the already configured business, WhatsApp and EcoCash contact numbers.
+- Refined policies on new sensitive tables to avoid duplicate permissive policies. Added admin-only reads on platform health records and explicit API denial on sequence counters.
+
+### Phase 1 verification evidence
+
+| Test | Result |
+|---|---|
+| Migration SQL committed and fetched back in full | PASS |
+| Supabase migration execution | PASS — five migrations recorded |
+| Required new tables and storage buckets exist | PASS |
+| Existing admin role preserved and public.is_admin() true for admin | PASS |
+| Normal user sees own profile only; cannot read other profile, receipt or licence rows | PASS |
+| Admin can see all two profile rows and private health records | PASS |
+| Anonymous role reads active licence tiers/public settings but sees zero private storage objects | PASS |
+| Immutable full_name change blocked for normal user by DB trigger | PASS |
+| Normal user profile-change request is accepted; server overwrites client-supplied old values | PASS |
+| Admin profile-change approval applies allowed fields, notification/audit path executes | PASS in rollback-only transaction |
+| Order line currency synchronisation (2,999 cents → 29.99 USD) | PASS in rollback-only transaction |
+| Atomic approval creates one receipt and one agreement | PASS in rollback-only transaction |
+| Repeated order approval creates no duplicate receipt, agreement, notification or audit row | PASS in rollback-only transaction |
+| GitHub Actions latest visible run | PASS — run #79, commit 5e2229049699794d85b5101f08688c09f6d264ee |
+
+No test order, test beat, test profile change or receipt was retained in production: every test transaction ended with ROLLBACK.
+
+### Remaining Phase 1 / R9 work
+
+- The current schema and admin checks are implemented, but a whole-database policy matrix across every legacy table and every function is not yet complete. Existing Supabase advisor warnings remain for older tables/policies and SECURITY DEFINER RPCs; review the function guards individually instead of removing security-definer privileges blindly.
+- Email change requests are accepted and captured, but approve_profile_change_atomic() intentionally refuses direct profile-only email updates. Phase 2 must complete the verified Supabase Auth administrative email-change flow so login identity and profile email cannot diverge.
+- beat_events is schema-ready; the public player and authenticated client have not yet been wired to call the debounced RPC.
+- Stems/documents buckets exist, but the TUS upload workflow, server-side signed URL generator and buyer entitlement endpoint are not yet implemented.
+- Existing SUPABASE_SERVICE_ROLE_KEY vs SUPABASE_SECRET_KEY and YOUTUBE_SYNC_URL vs YOUTUBE_SYNC_SECRET configuration mismatches still affect admin Pages Function routes. Do not expose a privileged key in browser code.
+- The storefront API is still returning HTTP 502. The catalogue function explicitly uses the public anon key for its two REST reads; the shared service-key mismatch does not by itself prove the catalogue failure cause. The function currently masks its underlying REST exception. Phase 3 must add safe server diagnostics and correct the failing request before storefront acceptance.
+- Email delivery has not been tested against an actual SMTP sender; the legal templates need owner/legal review before treating them as production-ready agreements.
+
+### Operational status after Phase 1
+
+- Supabase project: ACTIVE_HEALTHY.
+- Ten-minute health records: 7 rows observed; latest record at 2026-12-27T00:00:10.964Z, status critical.
+- Latest health record checks: website HTTP 200; Google Auth provider reachable and enabled; YouTube database access healthy; GitHub CI healthy; catalogue API critical with HTTP 502.
+- YouTube Worker sync: 170 public imports; latest sync at 2026-12-27T00:00:14.117Z.
+- Manual/current beats: 0; published manual beats: 0.
+- Latest GitHub Actions run visible: #79 succeeded at commit 5e2229049699794d85b5101f08688c09f6d264ee.
+
