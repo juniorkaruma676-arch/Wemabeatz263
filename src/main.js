@@ -603,11 +603,20 @@ function termsPage() {
 }
 
 function royaltiesPage() {
-  return `${pageHeading('Rights, royalties and ownership', 'Know your licence.', 'Every paid beat order receives a versioned licence record. The exact rights depend on the licence selected and the written agreement accepted at checkout.')}
-    <section class="section"><div class="container service-grid royalties-grid"><article class="service-card"><div class="service-icon">${icon('file',20)}</div><h3>Basic · $29.99</h3><p>MP3 non-exclusive lease. Commercial use only within the written scope. Producer credit is required.</p><div class="service-foot"><span class="quote">Non-exclusive</span><a class="text-link" href="/store" data-link>Browse beats ${icon('arrow',13)}</a></div></article><article class="service-card"><div class="service-icon">${icon('shield',20)}</div><h3>Premium · $49.99</h3><p>WAV + MP3 where supplied, expanded use conditions and producer credit. Stems only where listed.</p><div class="service-foot"><span class="quote">Non-exclusive</span><a class="text-link" href="/store" data-link>Browse beats ${icon('arrow',13)}</a></div></article><article class="service-card"><div class="service-icon">${icon('star',20)}</div><h3>Exclusive Rights</h3><p>Quoted individually after checking availability. The exclusive agreement records assignment/licence details and previous licences.</p><div class="service-foot"><span class="quote">Quote required</span><a class="text-link" href="/contact" data-link>Discuss rights ${icon('arrow',13)}</a></div></article></div></section>
-    <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement.</div></section>`;
+  const templates=state.catalog?.license_templates || [];
+  const basic=templates.find(item=>item.code==='basic');
+  const premium=templates.find(item=>item.code==='premium');
+  const templateCard=(item,fallbackName,fallbackPrice,fallbackDesc,iconName)=> {
+    const name=item?.name || fallbackName;
+    const price=item?.price_cents ?? fallbackPrice;
+    const description=item?.description || fallbackDesc;
+    const terms=item?.terms || 'The exact rights and restrictions are recorded in the signed licence agreement.';
+    return \`<article class="service-card"><div class="service-icon">\${icon(iconName,20)}</div><h3>\${esc(name)} · \${money(price)}</h3><p>\${esc(description)}</p><details class="license-terms"><summary>Read the full licence terms</summary><p>\${esc(terms)}</p><p class="small muted"><strong>Numeric stream, video and distribution caps:</strong> Not specified in the current licence template. Any additional limit must be written into the signed beat-specific agreement.</p></details><div class="service-foot"><span class="quote">Non-exclusive</span><a class="text-link" href="/store" data-link>Browse beats \${icon('arrow',13)}</a></div></article>\`;
+  };
+  return \`\${pageHeading('Rights, royalties and ownership', 'Know your licence.', 'Every paid beat order receives a versioned licence record. Review the database-backed rights and restrictions before accepting an order.')}
+    <section class="section"><div class="container service-grid royalties-grid">\${templateCard(basic,'Basic Licence',2999,'MP3 non-exclusive lease','file')}\${templateCard(premium,'Premium Licence',4999,'WAV + MP3 where supplied','shield')}<article class="service-card"><div class="service-icon">\${icon('star',20)}</div><h3>Exclusive Rights</h3><p>Quote required. Not available through automatic checkout. Availability, ownership assignment, prior licences, publishing, master rights, producer credit and royalty splits must be confirmed in a separate signed agreement.</p><div class="service-foot"><span class="quote">Quote required</span><a class="text-link" href="/contact" data-link>Discuss rights \${icon('arrow',13)}</a></div></article></div></section>
+    <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement. Numeric stream and video caps are not specified by the current templates.</div></section>\`;
 }
-
 function beatShareMarkup(beat) {
   const url = CONFIG.siteUrl.replace(/\/$/,'') + '/beat/' + encodeURIComponent(beat.slug);
   const title = String(beat.title || 'WEMABEATZ beat');
@@ -635,7 +644,7 @@ function beatPage(slugOrId) {
     return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
   }
   if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
-  const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('');
+  const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><details class="license-terms"><summary>Full rights and restrictions</summary><p>${esc(l.terms || 'The specific order licence terms will be recorded in the signed agreement.')}</p><p class="small muted"><strong>Numeric usage caps:</strong> Not specified in this current licence template. Additional limits must appear in a signed beat-specific agreement.</p></details><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button type="button" class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('') + `<article class="service-card exclusive-request-card"><h3>Exclusive Rights</h3><p>Quote required. Availability, previous non-exclusive licences, ownership, publishing, producer credit and royalty splits must be confirmed in a separate signed written agreement. A quote request or pending payment does not transfer rights.</p><div class="service-foot"><span class="quote">Separate agreement</span><a class="btn btn-sm btn-ghost" href="/contact?subject=exclusive%20rights" data-link>Request a quote</a></div></article>`;
   return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}</div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
@@ -1172,7 +1181,7 @@ function addToCart(track, licenseId = null) {
   const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
   if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
   if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
-  state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, price_cents: license.price_cents });
+  state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, license_terms: license.terms || '', terms_version: license.terms_version || '', price_cents: license.price_cents });
   saveCart();
   openDrawer();
   toast(`${track.title} added to your cart.`, 'success');
@@ -1221,6 +1230,11 @@ async function openCheckout() {
     esc(item.title) + '</strong><span>' + esc(item.license_name) + '</span></div><strong>' +
     money(item.price_cents) + '</strong></div>'
   ).join('');
+  const termsMarkup = state.cart.map(item =>
+    '<details class="checkout-license-terms"><summary>' + esc(item.title) + ' — ' + esc(item.license_name) + ' rights and restrictions</summary><p>' +
+    esc(item.license_terms || 'The specific order licence terms will be stored in the signed agreement.') +
+    '</p><p class="small muted"><strong>Numeric stream, video and distribution caps:</strong> Not specified in the current database template. Check the signed beat-specific agreement for any additional limits.</p></details>'
+  ).join('');
   const packCode = storageGet('wb-cart-pack');
   const total = packCode
     ? (BULK_PACKS.find(pack => pack.id === packCode)?.price || state.cart.reduce((sum,item)=>sum+Number(item.price_cents||0),0))
@@ -1229,7 +1243,7 @@ async function openCheckout() {
     '<option value="' + method.code + '">' + method.label + '</option>'
   ).join('');
   const body = '<div>' + items + '<div class="cart-total-row"><strong>Order total</strong><strong class="gold">' +
-    money(total) + '</strong></div></div>' +
+    money(total) + '</strong></div><h3>Review your licence terms</h3>' + termsMarkup + '</div>' +
     '<form id="checkout-form"><div class="form-grid">' +
     '<div class="form-field full"><label for="checkout-buyer-name">Full legal name *</label><input id="checkout-buyer-name" name="buyer_name" required minlength="2" maxlength="120" autocomplete="name" value="' +
     esc(state.profile?.full_name || state.user.user_metadata?.full_name || '') + '"></div>' +
