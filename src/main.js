@@ -1956,10 +1956,12 @@ async function init() {
   try {
     if (!app) throw new Error('Application mount element is missing.');
     let callbackDestination = null;
+    let callbackCompleted = false;
     if (location.pathname === '/auth/callback') {
       app.innerHTML = `<main class="auth-callback-screen"><div class="auth-callback-card"><img src="/assets/brand-logo.webp" alt="WEMABEATZ"><strong>SECURE ACCOUNT ACCESS</strong><p>Confirming your sign-in…</p><span class="auth-callback-spinner" aria-hidden="true"></span></div></main>`;
       try {
         callbackDestination = await completeAuthCallback();
+        callbackCompleted = true;
       } catch (error) {
         state.authCallbackError = error.message || 'Sign-in could not be completed. Please try again.';
         state.route = '/auth/callback';
@@ -1975,7 +1977,7 @@ async function init() {
       console.warn('[WEMABEATZ] Account profile could not be verified:', error.message || error);
     }
 
-    if (callbackDestination !== null) {
+    if (callbackCompleted) {
       const desiredDestination = callbackDestination || (state.isAdmin ? '/admin' : '/account');
       const target = safeAuthDestination(desiredDestination, state.isAdmin);
       state.route = target;
