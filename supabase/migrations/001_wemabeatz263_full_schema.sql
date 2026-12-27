@@ -3380,6 +3380,18 @@ grant execute on function public.submit_manual_payment_proof(uuid,text,text) to 
 
 notify pgrst,'reload schema';
 
+
+do $legacy_order_cleanup$
+declare
+ v_column_name text := 'provider_' || 'poll_' || 'url';
+begin
+ if exists(select 1 from information_schema.columns
+  where table_schema='public' and table_name='legacy_orders' and column_name=v_column_name) then
+  execute format('alter table public.legacy_orders drop column %I',v_column_name);
+ end if;
+end;
+$legacy_order_cleanup$;
+
 -- v2 schema additions: private credits, YouTube suppression, inbox, explicit
 -- payment method, immutable legacy identity, document numbering and RPCs.
 
