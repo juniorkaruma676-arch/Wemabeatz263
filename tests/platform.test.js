@@ -555,21 +555,26 @@ test('player uses privacy-enhanced YouTube iframe and removes the iframe when So
 
 
 
-test('app loads one unified player controller and delegates legacy play controls to it', async () => {
+test('app loads one unified player controller and the legacy queue delegates YouTube playback to it', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const legacy = await readFile(join(root, 'src/lib/player.js'), 'utf8');
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
   assert.match(main, /^import '\.\/lib\/unified-player\.js';/);
-  assert.match(player, /button\.dataset\.wemaPlayerAction='toggle'/);
-  assert.match(player, /event\.stopImmediatePropagation\(\)/);
-  assert.match(player, /window\.WemaUnifiedPlayer/);
+  assert.match(legacy, /function unifiedPlayer\(\)/);
+  assert.match(legacy, /engine\.prepareTrack\(String\(track\.id\),track\.youtube_video_id,'video'\)/);
+  assert.match(player, /window\.WemaUnifiedPlayer = Object\.freeze/);
+  assert.match(player, /function stopAll\(\)/);
+  assert.doesNotMatch(legacy, /createElement\(['"]iframe['"]\)/);
 });
 
 test('YouTube-only tracks disable Song mode and do not use a fake audio clock', async () => {
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
-  assert.match(player, /const available=hasSongSource\(\)/);
-  assert.match(player, /songButton\.disabled=!available/);
+  assert.match(player, /const available = hasSongSource\(\)/);
+  assert.match(player, /songButton\.disabled = !available/);
   assert.match(player, /duration > 0 \? formatTime\(duration\) : '--:--'/);
   assert.match(player, /else if \(PLAYER_STATE\.mode === 'song'\)/);
+  assert.match(player, /function pollTime\(\)[\s\S]*?getCurrentTime/);
+  assert.match(player, /function pollTime\(\)[\s\S]*?getDuration/);
 });
 
 test('switching playlist tracks clears stale audio and cached YouTube IDs', async () => {
