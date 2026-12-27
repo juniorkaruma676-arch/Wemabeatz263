@@ -494,3 +494,54 @@ test('canonical catalogue retains YouTube IDs and public active licence pricing 
   assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
   assert.doesNotMatch(catalog, /source_type/);
 });
+
+
+test('unified player enforces one active Song or Video source', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(player, /PLAYER_STATE = \{/);
+  assert.match(player, /async function mountYouTubeVideo/);
+  assert.match(player, /function destroyYouTube\(\)/);
+  assert.match(player, /function pauseAndSuspendAudio\(\)/);
+  assert.match(player, /function restoreSongAudio\(\)/);
+  assert.match(player, /host: 'https:\/\/www\.youtube-nocookie\.com'/);
+  assert.match(player, /enablejsapi: 1/);
+  assert.match(player, /setModeUI\('video'\)/);
+  assert.match(player, /setModeUI\('song'\)/);
+  assert.doesNotMatch(player, /new Audio\(/);
+});
+
+test('unified player uses the active source clock and routes seek and volume to that source', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(player, /getCurrentTime\?\.\(\)/);
+  assert.match(player, /getDuration\?\.\(\)/);
+  assert.match(player, /audio\?\.currentTime/);
+  assert.match(player, /PLAYER_STATE\.youtube\?\.seekTo/);
+  assert.match(player, /getMainAudio\(\)\.currentTime/);
+  assert.match(player, /setVolume\?\./);
+  assert.match(player, /data-wema-current-time/);
+  assert.match(player, /data-wema-total-time/);
+});
+
+test('mini-player exit destroys both sources and releases the expanded player overlay lock', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(player, /data-wema-player-action = 'stop'/);
+  assert.match(player, /function stopAll\(\)/);
+  assert.match(player, /destroyYouTube\(\)/);
+  assert.match(player, /audio\.removeAttribute\('src'\)/);
+  assert.match(player, /bar\.hidden = true/);
+  assert.match(player, /wema-mini-progress-fill/);
+  assert.match(main, /window\.addEventListener\('wema:player-stop'/);
+  assert.match(main, /closeExpandedPlayer\(\)/);
+  assert.match(styles, /#player-bar \.wema-mini-progress/);
+});
+
+test('player uses privacy-enhanced YouTube iframe and removes the iframe when Song mode activates', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(player, /youtube-nocookie\.com/);
+  assert.match(player, /slot\.replaceChildren\(host\)/);
+  assert.match(player, /function destroyYouTube\(\)[\s\S]*?iframe\.remove\(\)/);
+  assert.match(player, /async function switchMode\(mode\)[\s\S]*?destroyYouTube\(\)[\s\S]*?restoreSongAudio\(\)/);
+});
+
