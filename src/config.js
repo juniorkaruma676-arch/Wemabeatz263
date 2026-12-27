@@ -33,7 +33,7 @@ export const BULK_PACKS = Object.freeze([
   { id: 'custom', name: 'Custom Pack', beats: 50, price: 59999, label: 'For large projects', license: 'Premium', features: ['MP3 + WAV where supplied', 'Premium non-exclusive licence', 'Commercial use within terms', 'Producer credit required', 'Optional stems where supplied', 'Priority support', 'Tailored selection'] }
 ]);
 
-export const BEAT_GENRES = Object.freeze(['Traphall','ZimDancehall','Afro','Afrobeats','Amapiano','Trap','Dancehall','Hip Hop','R&B','Gospel','Other']);
+export const BEAT_GENRES = Object.freeze(['Traphall','ZimDancehall','Afrobeats','Afro-Dancehall','Amapiano','Trap','Dancehall','Hip Hop','R&B','Gospel','Other']);
 
 export const LICENSE_DEFAULTS = Object.freeze([
   { code: 'basic', name: 'Basic Licence', price: 2999, short: 'MP3 lease', detail: 'Non-exclusive digital lease, commercial use within the written agreement, producer credit required.' },
