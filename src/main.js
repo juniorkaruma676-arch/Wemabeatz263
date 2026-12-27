@@ -813,7 +813,7 @@ function updatePlayerUI(track) {
   const canSkip = Boolean(track && queueLength() > 1);
   ['#player-play','#expanded-play','#expanded-unified-play'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
   $$('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
-  ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!track || track.source!=='audio'; });
+  ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
   if (!track) {
     bar.classList.remove('visible');
     document.body.classList.remove('has-player');
