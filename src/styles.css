@@ -1151,3 +1151,37 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
 }
 
 html.wema-loader-seen #app-loader{display:none!important}
+
+
+.license-terms,
+.checkout-license-terms{
+  margin:12px 0;
+  padding:12px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--panel-2);
+}
+.license-terms summary,
+.checkout-license-terms summary{
+  color:var(--gold-2);
+  font-size:12px;
+  font-weight:800;
+  cursor:pointer;
+  min-height:30px;
+  display:flex;
+  align-items:center;
+}
+.license-terms p,
+.checkout-license-terms p{
+  margin:10px 0 0;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.65;
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+}
+.exclusive-request-card{border-style:dashed}
+@media(max-width:760px){
+  .beat-share-links a{min-height:44px}
+  .license-terms,.checkout-license-terms{padding:10px}
+}
