@@ -438,3 +438,59 @@ test('public catalogue no longer selects the internal beat source column', async
   assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
   assert.doesNotMatch(catalog, /source_type/);
 });
+
+
+test('canonical YouTube beats render as store products with one licence CTA and a real starting price', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const start = main.indexOf('function trackCard(track) {');
+  const end = main.indexOf('\nfunction ', start + 20);
+  assert.ok(start >= 0 && end > start);
+  const card = main.slice(start, end);
+  assert.match(card, /const priceLabel = price == null \? 'Quote' : 'From ' \+ money\(price\)/);
+  assert.match(card, /data-link>View licences<\/a>/);
+  assert.doesNotMatch(card, /<span class="track-price">View licences<\/span>/);
+  assert.match(card, /track\.featured_artist/);
+  assert.match(card, /youtube_video_id/);
+});
+
+test('beat detail resolves canonical products by slug, UUID and YouTube video ID', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const beatApi = await readFile(join(root, 'functions/beat/[slug].js'), 'utf8');
+  assert.match(main, /String\(b\.slug\) === lookup \|\| String\(b\.id\) === lookup \|\| String\(b\.youtube_video_id \|\| ''\) === lookup/);
+  assert.match(beatApi, /beats\?slug=eq\./);
+  assert.match(beatApi, /beats\?id=eq\./);
+  assert.match(beatApi, /beats\?youtube_video_id=eq\./);
+  assert.match(beatApi, /status=eq\.published/);
+});
+
+test('bulk selection includes every published beat with an active matching licence', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const start = main.indexOf('function chooseBulk(');
+  const end = main.indexOf('\nfunction ', start + 20);
+  assert.ok(start >= 0 && end > start);
+  const choose = main.slice(start, end);
+  assert.match(choose, /b\.status==='published'/);
+  assert.match(choose, /b\.licenses\|\|/);
+  assert.match(choose, /pack\.license\.toLowerCase\(\)/);
+  assert.match(main, /All published WEMABEATZ productions with an active matching licence are eligible/);
+});
+
+test('YouTube artwork is framed at 16:9 and duplicate Afro filter alias is removed', async () => {
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  const config = await readFile(join(root, 'src/config.js'), 'utf8');
+  assert.match(styles, /\.track-art\{aspect-ratio:16\/9;/);
+  assert.match(styles, /\.track-art img\{width:100%;height:100%;object-fit:cover;object-position:center/);
+  assert.match(styles, /-webkit-line-clamp:2/);
+  assert.match(config, /Afrobeats/);
+  assert.match(config, /Afro-Dancehall/);
+  assert.doesNotMatch(config, /'Afro',/);
+});
+
+test('canonical catalogue retains YouTube IDs and public active licence pricing without source leakage', async () => {
+  const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
+  assert.match(catalog, /youtube_video_id/);
+  assert.match(catalog, /beat_licenses/);
+  assert.match(catalog, /min_price_cents/);
+  assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
+  assert.doesNotMatch(catalog, /source_type/);
+});
