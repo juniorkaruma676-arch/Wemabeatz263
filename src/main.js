@@ -113,6 +113,7 @@ const ModalLockManager = (() => {
     previousElements.clear();
     if (savedBodyStyles) restoreStyles(document.body, savedBodyStyles);
     if (savedHtmlStyles) restoreStyles(document.documentElement, savedHtmlStyles);
+    document.body.classList.remove('modal-open');
     savedBodyStyles = null;
     savedHtmlStyles = null;
 
