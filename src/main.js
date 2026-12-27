@@ -22,7 +22,6 @@ const ModalLockManager = (() => {
   let savedBodyStyles = null;
   let savedHtmlStyles = null;
   let savedScrollY = 0;
-  let bodyHadModalOpen = false;
 
   const overlaySelectors = {
     modal: '#modal-root',
@@ -96,7 +95,6 @@ const ModalLockManager = (() => {
     savedScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0);
     savedBodyStyles = snapshotStyles(document.body);
     savedHtmlStyles = snapshotStyles(document.documentElement);
-    bodyHadModalOpen = document.body.classList.contains('modal-open');
 
     document.documentElement.style.setProperty('overflow','hidden');
     document.documentElement.style.setProperty('overscroll-behavior','none');
@@ -115,10 +113,8 @@ const ModalLockManager = (() => {
     previousElements.clear();
     if (savedBodyStyles) restoreStyles(document.body, savedBodyStyles);
     if (savedHtmlStyles) restoreStyles(document.documentElement, savedHtmlStyles);
-    if (!bodyHadModalOpen) document.body.classList.remove('modal-open');
     savedBodyStyles = null;
     savedHtmlStyles = null;
-    bodyHadModalOpen = false;
 
     const previousScroll = savedScrollY;
     savedScrollY = 0;
@@ -132,14 +128,17 @@ const ModalLockManager = (() => {
   return {
     lock(owner) {
       if (!overlaySelectors[owner]) throw new Error('Unknown overlay lock owner: ' + owner);
-      if (!owners.includes(owner)) {
-        if (owners.length === 0) beginLock();
-        owners.push(owner);
-      } else {
-        owners.splice(owners.indexOf(owner), 1);
-        owners.push(owner);
+      const alreadyLocked = owners.includes(owner);
+      if (!alreadyLocked && owners.length === 0) beginLock();
+      if (alreadyLocked) owners.splice(owners.indexOf(owner), 1);
+      owners.push(owner);
+      try {
+        applyBackgroundState();
+      } catch (error) {
+        owners.splice(owners.lastIndexOf(owner), 1);
+        if (owners.length === 0) endLock();
+        throw error;
       }
-      applyBackgroundState();
     },
     unlock(owner) {
       const index = owners.lastIndexOf(owner);
@@ -157,7 +156,15 @@ const ModalLockManager = (() => {
       }
       owners.splice(index, 1);
       if (owners.length === 0) endLock();
-      else applyBackgroundState();
+      else {
+        try {
+          applyBackgroundState();
+        } catch (error) {
+          owners.length = 0;
+          endLock();
+          throw error;
+        }
+      }
     },
     top() {
       return owners[owners.length - 1] || null;
