@@ -808,3 +808,49 @@ The live migration history now contains 19 versions.
 ### Known Phase 4 limitation
 
 - The legacy playback engine is preserved as the Song source and is observed/controlled by the unified controller. Validate queue changes, autoplay policies, and embedded-video restrictions in real Chrome Android and Safari iOS before marking player acceptance fully complete.
+
+
+## v2 Phase 4 — unified Song / Video player (implementation in progress)
+
+### Source modules changed
+
+- Added src/lib/unified-player.js and imported it from the top of src/main.js. The existing Song playback module remains the sole HTMLAudio playback source; no second Audio instance is constructed.
+- Added a unified Song / Video selector to the expanded player, using the existing player DOM. The controller drives the active source and keeps the two playback engines mutually exclusive.
+- Video mode dynamically loads the YouTube IFrame API and creates the player with host youtube-nocookie.com, enablejsapi=1, playsinline=1 and the page origin.
+- Video-mode activation pauses the current audio, removes its media sources and detaches the audio DOM node. The same audio node/source metadata is retained for Song-mode restoration.
+- Song-mode activation destroys/unmounts the YouTube iframe before restoring the saved audio element. YouTube-only tracks disable Song mode and display the actual IFrame API timer rather than presenting a false 0:00 audio duration.
+- The controller reads time/duration from the actual active source, routes seek and volume to that source, and synchronizes play/pause state with YouTube or HTMLAudio.
+- Previous/Next delegates to the existing queue controls and clears the previous source first. Selecting a new card track clears stale audio/video state before the legacy engine loads the next source.
+- The mini-player receives an X button, a slim gold progress line, and a nowrap flex layout. Clicking the X stops and clears both sources, hides the bar and signals the main app to close the expanded layer and release its modal lock.
+- Clicking the expanded player close control minimizes back to the mini-player and releases the expanded overlay scroll lock without discarding the current track.
+- src/styles.css appended mode, seek, volume, YouTube 16:9, mini close, progress and responsive styles using existing theme variables.
+
+### Phase 4 regression coverage added
+
+- Single-source mutual exclusion: detach audio when Video active, destroy iframe when Song active, no new Audio object created.
+- YouTube privacy host and IFrame API enablejsapi options.
+- Song and Video clocks, seeking, volume routing, active duration.
+- Disable Song mode for YouTube-only beats.
+- Audio node detach and restore, stale-source cleanup on track change.
+- Mini-player stop button, source teardown, bar hidden state, gold progress indicator and modal-lock release.
+- Legacy play controls routed to the unified controller to avoid duplicate play/pause toggles.
+
+### Verification status
+
+| Check | Result |
+|---|---|
+| Implementation source committed | PASS — files and functions are present in GitHub |
+| Automated regression tests added | PASS — tests are present in tests/platform.test.js |
+| CI test/build run for the latest unified-player commit | PENDING READBACK — tool returned no structured workflow result in the last check; do not infer pass/fail |
+| Cloudflare Production deployment for the exact latest player commit | PENDING READBACK |
+| Real YouTube IFrame playback, seek, volume and mute on mobile/desktop | MANUAL-DEVICE-TEST |
+| Real MP3 play/pause, scrub/time, queue next/previous | MANUAL-DEVICE-TEST |
+| 360px mini-player one-row layout and stop X | CSS/source tests added; MANUAL-DEVICE-TEST |
+| YouTube-only track has no false Song mode | SOURCE IMPLEMENTED; browser verification remains manual |
+
+### Known player acceptance conditions still to verify
+
+- The legacy queue/player may reconstruct its markup during track changes. Confirm MutationObserver remount behaviour and the preserved active track/Video ID in Chrome Android and Safari iOS.
+- Browser autoplay rules can require a direct user gesture for YouTube play; the Video selector is user-initiated but API initialization after the initial render must be tested.
+- If the legacy engine attaches a new audio node after Video mode is active, the observer/play handler detaches it. Test rapid queue changes and slow network responses for a transient overlap.
+- Confirm the old engine's time/seek controls are not duplicated visually underneath the new transport controls; the new controller currently adds its own transport panel to the expanded player.
