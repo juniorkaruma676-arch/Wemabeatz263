@@ -5,7 +5,6 @@ let current = null;
 let queue = [];
 let queueIndex = 0;
 let onChange = () => {};
-let ytContainer = null;
 
 function ensureAudio() {
   if (audio) return audio;
@@ -20,13 +19,7 @@ function ensureAudio() {
   return audio;
 }
 
-function sendYouTubeCommand(command) {
-  if (!ytContainer?.contentWindow) return false;
-  try {
-    ytContainer.contentWindow.postMessage(JSON.stringify({ event: 'command', func: command, args: [] }), 'https://www.youtube-nocookie.com');
-    return true;
-  } catch { return false; }
-}
+function unifiedPlayer() { return window.WemaUnifiedPlayer || null; }
 
 function updateProgress() {
   const a = ensureAudio();
@@ -58,8 +51,10 @@ export async function playTrack(track) {
   const source = safePreviewUrl ? 'audio' : validYoutubeId ? 'youtube' : 'none';
 
   if (current?.id === track.id && current?.source === source) {
-    if (source === 'youtube' && ytContainer) {
-      sendYouTubeCommand('playVideo');
+    if (source === 'youtube') {
+      const engine=unifiedPlayer();
+      if (!engine) throw new Error('The video player is unavailable. Refresh and try again.');
+      await engine.playVideo(track.youtube_video_id,track.id);
       current = { ...current, playing: true, error: null };
       onChange(current);
       return;
@@ -72,30 +67,32 @@ export async function playTrack(track) {
     }
   }
 
-  if (ytContainer) { ytContainer.remove(); ytContainer = null; }
-  const ytSlot = document.getElementById('youtube-preview-slot');
-  if (ytSlot) { ytSlot.hidden = true; ytSlot.replaceChildren(); }
   current = { ...track, source, playing: false, error: null };
   a.pause(); a.removeAttribute('src'); a.load();
 
   if (source === 'audio') {
-    a.src = safePreviewUrl;
-    a.load();
-    try { await a.play(); current.playing = true; }
-    catch { current.error = 'Tap play again to start the preview.'; }
+    try {
+      await unifiedPlayer()?.prepareTrack(String(track.id),validYoutubeId?track.youtube_video_id:null,'song');
+      a.src = safePreviewUrl;
+      a.load();
+      await a.play();
+      current.playing = true;
+    } catch {
+      current.playing = false;
+      current.error = 'Tap play again to start the audio preview.';
+    }
   } else if (source === 'youtube') {
-    ytContainer = document.createElement('iframe');
-    ytContainer.title = `YouTube preview: ${track.title}`;
-    ytContainer.allow = 'autoplay; encrypted-media; picture-in-picture';
-    ytContainer.referrerPolicy = 'strict-origin-when-cross-origin';
-    ytContainer.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(track.youtube_video_id)}?autoplay=1&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
-    ytContainer.allowFullscreen = true;
-    ytContainer.style.cssText = 'display:block;width:100%;max-width:640px;aspect-ratio:16/9;min-height:190px;border:0;border-radius:18px;background:#000';
-    if (ytSlot) { ytSlot.hidden = false; ytSlot.replaceChildren(ytContainer); }
-    else { document.body.append(ytContainer); }
-    document.getElementById('expanded-player')?.classList.add('open');
-    current.playing = true;
+    try {
+      const engine=unifiedPlayer();
+      if(!engine) throw new Error('The video player is unavailable. Refresh and try again.');
+      await engine.prepareTrack(String(track.id),track.youtube_video_id,'video');
+      current.playing = true;
+    } catch(error) {
+      current.playing = false;
+      current.error = error instanceof Error ? error.message : 'The YouTube video could not start. Please retry.';
+    }
   } else {
+    await unifiedPlayer()?.prepareTrack(String(track.id),null,'none');
     current.error = 'No audio preview or YouTube video is available for this release.';
   }
 
@@ -110,8 +107,8 @@ export async function playTrack(track) {
 }
 
 export async function pauseTrack() {
-  if (current?.source === 'youtube' && ytContainer) {
-    sendYouTubeCommand('pauseVideo');
+  if (current?.source === 'youtube') {
+    unifiedPlayer()?.pauseVideo();
     current = { ...current, playing: false };
     onChange(current);
     return;
@@ -121,10 +118,15 @@ export async function pauseTrack() {
   if (current) onChange(current);
 }
 export function seek(percent) {
-  if (current?.source === 'audio' && Number.isFinite(ensureAudio().duration)) ensureAudio().currentTime = ensureAudio().duration * Math.max(0, Math.min(100, Number(percent))) / 100;
+  const value=Math.max(0,Math.min(100,Number(percent)||0));
+  if(current?.source==='youtube') unifiedPlayer()?.seek(value/100);
+  else if (current?.source === 'audio' && Number.isFinite(ensureAudio().duration)) ensureAudio().currentTime = ensureAudio().duration * value / 100;
 }
 export function next() { if (!queue.length) return; queueIndex = (queueIndex + 1) % queue.length; playTrack(queue[queueIndex]); }
 export function previous() { if (!queue.length) return; queueIndex = (queueIndex - 1 + queue.length) % queue.length; playTrack(queue[queueIndex]); }
 export function getCurrentTrack() { return current; }
 export function queueLength() { return queue.length; }
-export function playerTime() { return { current: audio?.currentTime || 0, duration: audio?.duration || 0 }; }
+export function playerTime() {
+  if(current?.source==='youtube') return unifiedPlayer()?.getTime() || {current:0,duration:0};
+  return { current: audio?.currentTime || 0, duration: audio?.duration || 0 };
+}
