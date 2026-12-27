@@ -143,6 +143,17 @@ const ModalLockManager = (() => {
     unlock(owner) {
       const index = owners.lastIndexOf(owner);
       if (index < 0) return;
+      const selector = overlaySelectors[owner];
+      if (selector) {
+        for (const element of $(selector)) {
+          const previous = previousElements.get(element);
+          if (previous) {
+            previous.inert = false;
+            previous.ariaHidden = element.getAttribute('aria-hidden');
+            previous.hadBlockedClass = false;
+          }
+        }
+      }
       owners.splice(index, 1);
       if (owners.length === 0) endLock();
       else applyBackgroundState();
@@ -675,7 +686,7 @@ function youtubeAdminPanel() {
 
 function playerMarkup() {
   return `<div id="player-bar" class="player-bar"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
-  <div id="expanded-player" class="player-expanded"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
+  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
 function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${[...navItems, ...(state.user && state.isAdmin ? [['Admin Studio','/admin']] : [])].map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
 function drawerMarkup() {
@@ -1698,6 +1709,7 @@ function openExpandedPlayer() {
   if (!player) return;
   if (!player.classList.contains('open')) {
     player.classList.add('open');
+    player.setAttribute('aria-hidden','false');
     ModalLockManager.lock('player');
   }
 }
@@ -1705,6 +1717,7 @@ function closeExpandedPlayer() {
   const player = $('#expanded-player');
   const wasOpen = Boolean(player?.classList.contains('open'));
   player?.classList.remove('open');
+  player?.setAttribute('aria-hidden','true');
   if (wasOpen) ModalLockManager.unlock('player');
 }
 function focusSearch() {
