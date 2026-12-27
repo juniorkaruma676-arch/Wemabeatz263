@@ -1728,6 +1728,7 @@ function submitSearch(form) {
 function navigate(path, options={}) {
   if(!path.startsWith('/')) path=`/${path}`;
   if(path===state.route) return;
+  if ($('#mobile-nav.open')) mobileMenu(false);
   clearToasts();
   history.pushState({},'',path);
   state.route=path;
