@@ -348,8 +348,8 @@ async function mountYouTubeVideo(videoId) {
 
 function clickExistingTransport(direction) {
   const candidates = direction === 'next'
-    ? ['[data-action="next-track"]','[data-action="player-next"]','[data-action="next"]','.player-next']
-    : ['[data-action="previous-track"]','[data-action="prev-track"]','[data-action="player-previous"]','[data-action="previous"]','.player-previous'];
+    ? ['[data-action="next-track"]','[data-action="player-next"]','[data-action="next"]','[data-action*="next"]','.player-next','button[aria-label*="next" i]','button[title*="next" i]']
+    : ['[data-action="previous-track"]','[data-action="prev-track"]','[data-action="player-previous"]','[data-action="previous"]','[data-action*="prev" i]','.player-previous','button[aria-label*="previous" i]','button[title*="previous" i]'];
   for (const selector of candidates) {
     const button = document.querySelector(selector);
     if (button && !button.hasAttribute('data-wema-player-action')) {
@@ -518,6 +518,9 @@ function syncPlayerDom() {
       window.setTimeout(()=>mountYouTubeVideo(videoId).catch(error=>{
         window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}}));
       }),80);
+    } else if(initialMode==='song') {
+      destroyYouTube();
+      restoreSongAudio();
     }
   }
 }
