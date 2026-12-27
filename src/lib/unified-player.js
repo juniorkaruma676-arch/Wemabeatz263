@@ -5,6 +5,7 @@ const PLAYER_STATE = {
   videoId: null,
   youtube: null,
   sourceAudio: null,
+  suspendedAudios: [],
   observer: null,
   mountedRoot: null,
   lastTimePoll: 0,
@@ -60,11 +61,10 @@ function currentVideoId() {
 }
 
 function hasSongSource() {
-  return allAudio().some(audio => Boolean(
+  return PLAYER_STATE.suspendedAudios.length>0 || allAudio().some(audio => Boolean(
     audio.currentSrc ||
     audio.getAttribute('src') ||
-    audio.querySelector('source')?.getAttribute('src') ||
-    audio.dataset.wemaOriginalSrc
+    audio.querySelector('source')?.getAttribute('src')
   ));
 }
 
@@ -129,34 +129,46 @@ function destroyYouTube() {
   }
 }
 
-function pauseAndSuspendAudio() {
-  allAudio().forEach(audio => {
-    try { audio.pause(); } catch {}
-    if (audio.getAttribute('src')) {
-      audio.dataset.wemaOriginalSrc = audio.getAttribute('src');
-      audio.removeAttribute('src');
-    }
-    audio.querySelectorAll('source').forEach(source => {
-      if (source.getAttribute('src')) {
-        source.dataset.wemaOriginalSrc = source.getAttribute('src');
-        source.removeAttribute('src');
-      }
+function suspendAudioNode(audio) {
+  if (!(audio instanceof HTMLAudioElement)) return;
+  if (!PLAYER_STATE.suspendedAudios.some(item=>item.audio===audio)) {
+    const sources=[...audio.querySelectorAll('source')].map(source=>({
+      element:source,
+      src:source.getAttribute('src'),
+      type:source.getAttribute('type')
+    }));
+    PLAYER_STATE.suspendedAudios.push({
+      audio,
+      parent:audio.parentNode,
+      nextSibling:audio.nextSibling,
+      src:audio.getAttribute('src'),
+      sources
     });
-    try { audio.load(); } catch {}
-  });
+  }
+  try { audio.pause(); } catch {}
+  audio.removeAttribute('src');
+  audio.querySelectorAll('source').forEach(source=>source.removeAttribute('src'));
+  try { audio.load(); } catch {}
+  audio.remove();
+}
+
+function pauseAndSuspendAudio() {
+  allAudio().forEach(suspendAudioNode);
 }
 
 function restoreSongAudio() {
-  allAudio().forEach(audio => {
-    if (!audio.getAttribute('src') && audio.dataset.wemaOriginalSrc) {
-      audio.setAttribute('src', audio.dataset.wemaOriginalSrc);
-      delete audio.dataset.wemaOriginalSrc;
+  const records=PLAYER_STATE.suspendedAudios.splice(0);
+  records.forEach(record=>{
+    const {audio,parent,nextSibling,src,sources}=record;
+    if(parent && !audio.isConnected){
+      if(nextSibling && nextSibling.parentNode===parent) parent.insertBefore(audio,nextSibling);
+      else parent.append(audio);
     }
-    audio.querySelectorAll('source').forEach(source => {
-      if (!source.getAttribute('src') && source.dataset.wemaOriginalSrc) {
-        source.setAttribute('src', source.dataset.wemaOriginalSrc);
-        delete source.dataset.wemaOriginalSrc;
-      }
+    if(src) audio.setAttribute('src',src);
+    sources.forEach(item=>{
+      if(item.src) item.element.setAttribute('src',item.src);
+      if(item.type) item.element.setAttribute('type',item.type);
+      if(!item.element.parentNode) audio.append(item.element);
     });
     try { audio.load(); } catch {}
   });
@@ -443,7 +455,11 @@ function bindAudioExclusion() {
     if (audio.dataset.wemaBound) return;
     audio.dataset.wemaBound='true';
     audio.addEventListener('play',() => {
-      if (PLAYER_STATE.switching || PLAYER_STATE.mode === 'video') return;
+      if (PLAYER_STATE.mode === 'video') {
+        suspendAudioNode(audio);
+        return;
+      }
+      if (PLAYER_STATE.switching) return;
       destroyYouTube();
       setModeUI('song');
       updateModePlaybackState();
