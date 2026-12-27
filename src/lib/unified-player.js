@@ -278,15 +278,31 @@ function setModeUI(mode) {
   document.documentElement.dataset.wemaPlayerMode = mode;
 }
 
-async function mountYouTubeVideo(videoId) {
-  if (!videoId) throw new Error('This video does not have a valid YouTube ID.');
+async function mountYouTubeVideo(videoId, autoplay = true) {
+  const id = extractVideoId(videoId);
+  if (!id) throw new Error('This video does not have a valid YouTube ID.');
   const slot = document.querySelector('#youtube-preview-slot');
   if (!slot) throw new Error('The video player area is unavailable.');
+
+  if (PLAYER_STATE.youtube && PLAYER_STATE.videoId === id) {
+    slot.hidden = false;
+    setModeUI('video');
+    if (autoplay) {
+      try { PLAYER_STATE.youtube.playVideo?.(); } catch (error) {
+        console.warn('[WEMABEATZ] YouTube resume request was rejected:', error);
+      }
+    }
+    updateModePlaybackState();
+    return PLAYER_STATE.youtube;
+  }
+
   destroyYouTube();
   pauseAndSuspendAudio();
-  PLAYER_STATE.videoId = videoId;
-  setModeUI('video');
+  PLAYER_STATE.videoId = id;
+  slot.dataset.youtubeVideoId = id;
   slot.hidden = false;
+  setModeUI('video');
+
   const host = document.createElement('div');
   host.id = 'wema-youtube-player';
   host.className = 'wema-youtube-player-host';
@@ -294,17 +310,24 @@ async function mountYouTubeVideo(videoId) {
   const YT = await ensureYouTubeApi();
   PLAYER_STATE.youtube = new YT.Player(host, {
     host: 'https://www.youtube-nocookie.com',
-    videoId,
+    videoId: id,
     playerVars: {
+      autoplay: autoplay ? 1 : 0,
       enablejsapi: 1,
       origin: window.location.origin,
       playsinline: 1,
       rel: 0,
-      modestbranding: 1
+      modestbranding: 1,
+      controls: 1
     },
     events: {
       onReady: event => {
         try { event.target.setVolume(80); } catch {}
+        if (autoplay) {
+          try { event.target.playVideo(); } catch (error) {
+            console.warn('[WEMABEATZ] YouTube autoplay was rejected:', error);
+          }
+        }
         updateModePlaybackState();
       },
       onStateChange: () => updateModePlaybackState(),
@@ -316,7 +339,60 @@ async function mountYouTubeVideo(videoId) {
       }
     }
   });
+  return PLAYER_STATE.youtube;
 }
+
+async function activateSong() {
+  destroyYouTube();
+  restoreSongAudio();
+  setModeUI('song');
+  updateModePlaybackState();
+}
+
+async function prepareTrack(trackKey, videoId, source) {
+  const key = String(trackKey || '');
+  const id = extractVideoId(videoId);
+  if (key && PLAYER_STATE.activeTrackKey && key !== PLAYER_STATE.activeTrackKey) {
+    clearConnectedAudioForTrackChange();
+    destroyYouTube();
+  }
+  if (key) PLAYER_STATE.activeTrackKey = key;
+  PLAYER_STATE.videoId = id;
+  const slot = document.querySelector('#youtube-preview-slot');
+  if (slot) {
+    if (id) slot.dataset.youtubeVideoId = id;
+    else delete slot.dataset.youtubeVideoId;
+  }
+  if (source === 'video') return mountYouTubeVideo(id, true);
+  if (source === 'song') {
+    await activateSong();
+    return true;
+  }
+  destroyYouTube();
+  restoreSongAudio();
+  setModeUI('song');
+  return true;
+}
+
+async function switchMode(mode) {
+  if (mode !== 'song' && mode !== 'video') return;
+  PLAYER_STATE.switching = true;
+  try {
+    if (mode === 'video') {
+      const id = currentVideoId();
+      if (!id) throw new Error('A YouTube video is not available for this track.');
+      await mountYouTubeVideo(id, true);
+    } else {
+      await activateSong();
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'The playback mode could not be changed.';
+    window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message}}));
+  } finally {
+    PLAYER_STATE.switching = false;
+  }
+}
+
 
 function clickExistingTransport(direction) {
   const candidates = direction === 'next'
@@ -482,7 +558,7 @@ function syncPlayerDom() {
     root.dataset.wemaModeInitialised='true';
     const audio=root.querySelector('audio') || getMainAudio();
     const originalIframe=root.querySelector('#youtube-preview-slot iframe, iframe[src*="youtu"]');
-    const videoId=extractVideoId(originalIframe?.src);
+    const videoId=extractVideoId(originalIframe?.src || root.dataset.youtubeVideoId || root.querySelector('#youtube-preview-slot')?.dataset.youtubeVideoId || PLAYER_STATE.videoId);
     const hasAudio=Boolean(audio && (audio.currentSrc || audio.getAttribute('src')));
     const initialMode=videoId && !hasAudio ? 'video' : 'song';
     if(videoId) PLAYER_STATE.videoId=videoId;
@@ -516,45 +592,20 @@ function initUnifiedPlayer() {
   },true);
 
   document.addEventListener('click',event=>{
-    const action=event.target.closest('[data-wema-player-action]');
+    const action=event.target.closest('[data-wema-player-action="stop"]');
     if(!action) return;
-    const type=action.dataset.wemaPlayerAction;
-    if(type==='toggle'){
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}})));
-    } else if(type==='stop'){
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      stopAll();
-    } else if(type==='previous' || type==='next'){
-      clickExistingTransport(type);
-    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    stopAll();
   },true);
   PLAYER_STATE.observer=new MutationObserver(() => syncPlayerDom());
   PLAYER_STATE.observer.observe(document.documentElement,{childList:true,subtree:true});
   document.addEventListener('click',event=>{
     const mode=event.target.closest('[data-wema-player-mode]');
     if(mode){ event.preventDefault(); switchMode(mode.dataset.wemaPlayerMode); return; }
-    const action=event.target.closest('[data-wema-player-action]');
-    if(action){
-      event.preventDefault();
-      if(action.dataset.wemaPlayerAction==='stop') stopAll();
-      else if(action.dataset.wemaPlayerAction==='close-expanded'){
-        const existing=document.querySelector('[data-action="close-player"]');
-        if(existing) existing.click();
-        else window.dispatchEvent(new CustomEvent('wema:player-expanded-close'));
-      } else if(action.dataset.wemaPlayerAction==='toggle') {
-        playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}})));
-      } else if(action.dataset.wemaPlayerAction==='next') {
-        clickExistingTransport('next');
-      } else if(action.dataset.wemaPlayerAction==='previous') {
-        clickExistingTransport('previous');
-      }
-      return;
-    }
-    const toggle=event.target.closest('[data-wema-play-toggle]');
-    if(toggle){ event.preventDefault(); playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}}))); }
+    const action=event.target.closest('[data-wema-player-action="stop"]');
+    if(action) return;
+
   });
   document.addEventListener('input',event=>{
     if(event.target.matches('[data-wema-volume]')){
@@ -591,17 +642,6 @@ function initUnifiedPlayer() {
         delete bar.dataset.wemaDismissed;
         bar.setAttribute('aria-hidden','false');
       }
-      setTimeout(()=>{
-        const id=currentVideoId();
-        const audio=getMainAudio();
-        if(id && !hasSongSource()){
-          switchMode('video');
-        }else if(audio){
-          destroyYouTube();
-          restoreSongAudio();
-          setModeUI('song');
-        }
-      },100);
     }
   });
 }
@@ -616,5 +656,17 @@ window.WemaUnifiedPlayer = Object.freeze({
   stop: stopAll,
   switchMode,
   playPause,
-  getState: () => ({ mode: PLAYER_STATE.mode, videoId: PLAYER_STATE.videoId })
+  playVideo: (videoId,trackKey=null) => prepareTrack(trackKey || PLAYER_STATE.activeTrackKey,videoId,'video'),
+  pauseVideo: () => { PLAYER_STATE.youtube?.pauseVideo?.(); updateModePlaybackState(); },
+  activateSong,
+  prepareTrack,
+  seek: fraction => {
+    const duration=Number(PLAYER_STATE.youtube?.getDuration?.()||0);
+    if(duration>0) PLAYER_STATE.youtube?.seekTo?.(duration*Math.max(0,Math.min(1,Number(fraction)||0)),true);
+  },
+  getTime: () => ({
+    current:Number(PLAYER_STATE.youtube?.getCurrentTime?.()||0),
+    duration:Number(PLAYER_STATE.youtube?.getDuration?.()||0)
+  }),
+  getState: () => ({ mode: PLAYER_STATE.mode, videoId: PLAYER_STATE.videoId, activeTrackKey: PLAYER_STATE.activeTrackKey })
 });
