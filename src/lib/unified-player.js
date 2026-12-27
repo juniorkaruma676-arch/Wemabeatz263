@@ -272,10 +272,17 @@ function setModeUI(mode) {
     const slot = root.querySelector('#youtube-preview-slot');
     const songTransport = root.querySelector('.expanded-slider');
     const legacyControls = root.querySelector('.expanded-controls');
+    const songButton = root.querySelector('[data-wema-player-mode="song"]');
     if (art) art.hidden = mode === 'video';
     if (slot) slot.hidden = mode === 'song';
     if (songTransport) songTransport.hidden = true;
     if (legacyControls) legacyControls.hidden = true;
+    if (songButton) {
+      const available = hasSongSource();
+      songButton.disabled = !available;
+      songButton.setAttribute('aria-disabled',String(!available));
+      songButton.title = available ? 'Play the direct audio preview' : 'No direct song preview has been uploaded for this beat';
+    }
   }
   document.documentElement.dataset.wemaPlayerMode = mode;
 }
