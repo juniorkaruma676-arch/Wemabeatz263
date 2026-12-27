@@ -39,7 +39,9 @@ const state = {
   pendingManualOrder: null,
   authCallbackError: null,
   pendingPasswordRecovery: false,
-  accountSuspended: false
+  accountSuspended: false,
+  youtubeDraft: null,
+  youtubeDraftError: null
 };
 
 function loadCart() {
@@ -427,12 +429,47 @@ function adminPage() {
 function adminPanel() {
   if (state.adminTab === 'overview') return `<div class="admin-kpis"><div class="kpi"><strong>${state.catalog.beats.length}</strong><span>Published/manual beats</span></div><div class="kpi"><strong>${state.catalog.youtube.length}</strong><span>YouTube imports</span></div><div class="kpi"><strong>Administrator</strong><span>Access status</span></div></div><div class="panel" style="padding:22px;margin-top:18px"><h3>Quick actions</h3><div class="hero-ctas"><button class="btn btn-primary" data-action="admin-tab" data-tab="beats">Upload a beat</button><button class="btn btn-ghost" data-action="sync-youtube">Sync YouTube now</button><button class="btn btn-ghost" data-action="admin-tab" data-tab="orders">Review orders</button></div><p class="small muted">YouTube imports can display as previews automatically. A video must be linked to a saleable beat and supplied with licensed master files before the buy option is enabled.</p></div>`;
   if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="form-field"><label>Cover artwork *</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="form-field"><label>Audio preview MP3 *</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></div><div class="form-field"><label>Master MP3 (required for sale · max 50 MB) *</label><input name="master_mp3" type="file" accept="audio/mpeg,audio/mp3" required></div><div class="form-field"><label>Master WAV (optional · enables Premium licence · max 50 MB)</label><input name="master_wav" type="file" accept="audio/wav,audio/x-wav"></div><div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">An MP3 master is required before publishing. Supplying a WAV master also enables the Premium licence. Masters are private and downloads are licence-checked.</p></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
-  if (state.adminTab === 'youtube') return `<div class="panel" style="padding:22px"><div class="section-head"><div><span class="eyebrow">Official channel feed</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div><p class="small muted">Public uploads from @${esc(CONFIG.youtubeHandle)} can appear here as preview entries. A video becomes a saleable beat only after an administrator adds the artwork, licence and authorised master files.</p>${state.catalog.youtube.length ? `<div class="music-grid">${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>` : '<div class="track-empty"><strong>No channel uploads are imported.</strong><p>The website currently has no synced YouTube video records.</p></div>'}</div>`;
+  if (state.adminTab === 'youtube') return youtubeAdminPanel();
   if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
   if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
   if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
   return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Secrets are set only in Cloudflare and Supabase dashboards.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Paynow: ${CONFIG.siteUrl}/api/webhooks/paynow<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
+}
+
+
+function youtubeAdminPanel() {
+  const draft = state.youtubeDraft;
+  const lookupStatus = state.youtubeDraftError
+    ? '<p class="form-help error-text" role="alert">' + esc(state.youtubeDraftError) + '</p>'
+    : '';
+  const preview = draft ? \`
+    <div class="youtube-draft-preview panel">
+      <div class="youtube-draft-media"><img src="\${esc(draft.thumbnail_url || '/assets/brand-logo.webp')}" alt="\${esc(draft.title || 'YouTube thumbnail')}" loading="lazy"><div><span class="eyebrow">Metadata preview</span><h3>\${esc(draft.title)}</h3><p class="small muted">\${esc(draft.video_id)} · \${esc(draft.metadata_source || 'YouTube')}</p><a class="text-link" href="\${esc(draft.video_url)}" target="_blank" rel="noopener noreferrer">Open original YouTube video</a></div></div>
+      <form id="youtube-save-draft-form" class="form-grid">
+        <div class="form-field full"><label for="youtube-clean-title">Store display title</label><input id="youtube-clean-title" name="clean_title" maxlength="120" required value="\${esc(draft.clean_title || draft.title)}"></div>
+        <div class="form-field"><label for="youtube-genre">Genre</label><input id="youtube-genre" name="genre" maxlength="40" value="\${esc(draft.genre || 'Traphall')}" required></div>
+        <div class="form-field"><label for="youtube-bpm">BPM</label><input id="youtube-bpm" name="bpm" type="number" min="40" max="240" value="\${draft.bpm ?? ''}"></div>
+        <div class="form-field"><label for="youtube-key">Musical key</label><input id="youtube-key" name="musical_key" maxlength="20" value="\${esc(draft.musical_key || '')}"></div>
+        <div class="form-field"><label for="youtube-artists">Artist tags (comma separated)</label><input id="youtube-artists" name="artist_tags" maxlength="250" value="\${esc((draft.artist_tags || []).join(', '))}"></div>
+        <div class="form-field full"><label for="youtube-moods">Mood tags (comma separated)</label><input id="youtube-moods" name="mood_tags" maxlength="250" placeholder="Dark, energetic, melodic"></div>
+        <div class="form-field full"><p class="small muted">Duration: \${esc(draft.duration_iso || 'Not supplied')} · Source: \${esc(draft.metadata_source || 'YouTube')}. BPM and key are suggestions; verify them before using them in a release.</p><button class="btn btn-primary btn-block" type="submit">Save as private draft</button><button class="btn btn-ghost btn-block" type="button" data-action="clear-youtube-draft">Clear preview</button></div>
+      </form>
+    </div>\` : '';
+  return \`<div class="panel youtube-admin-panel" style="padding:22px">
+    <div class="section-head"><div><span class="eyebrow">Official channel feed</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div>
+    <p class="small muted">Import metadata from @\${esc(CONFIG.youtubeHandle)}. Public videos are private administrator drafts until the producer adds authorised master audio, artwork and active licence records.</p>
+    <form id="youtube-lookup-form" class="youtube-lookup-form">
+      <div class="form-field"><label for="youtube-url">Paste a YouTube video URL or video ID</label><input id="youtube-url" name="url" type="url" maxlength="500" autocomplete="off" placeholder="https://youtu.be/…" required></div>
+      <button class="btn btn-primary" type="submit">Fetch video details</button>
+      \${lookupStatus}
+    </form>
+    \${preview}
+    <div class="youtube-draft-queue"><div class="section-head"><div><span class="eyebrow">Administrator queue</span><h3>Saved YouTube drafts</h3></div></div><div id="youtube-draft-queue" class="muted small">Loading drafts…</div></div>
+    <div class="section-head" style="margin-top:30px"><div><span class="eyebrow">Channel previews</span><h3>Latest imported videos</h3></div></div>
+    <p class="small muted">These remain promotional previews. The website does not sell a video-only entry or provide an unlicensed master file.</p>
+    \${state.catalog.youtube.length ? \`<div class="music-grid">\${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>\` : '<div class="track-empty"><strong>No channel uploads are imported.</strong><p>The website currently has no synced YouTube video records.</p></div>'}
+  </div>\`;
 }
 
 function playerMarkup() {
@@ -712,6 +749,18 @@ async function loadAccountData() {
 
 async function loadAdminTab() {
   if (!supabase || !state.isAdmin) return;
+  if (state.adminTab === 'youtube') {
+    const { data, error } = await supabase.from('youtube_store_queue')
+      .select('video_id,video_url,clean_title,title,thumbnail_url,bpm,musical_key,artist_tags,genre,status,metadata_source,created_at')
+      .order('created_at',{ascending:false}).limit(100);
+    const host = $('#youtube-draft-queue');
+    if (host) host.innerHTML = error
+      ? '<p class="notice" role="alert">The YouTube draft queue could not be loaded. Check the administrator database permissions.</p>'
+      : (data || []).map(item => {
+        const tags = Array.isArray(item.artist_tags) ? item.artist_tags.join(', ') : '';
+        return '<article class="youtube-queue-row"><img src="' + esc(item.thumbnail_url || '/assets/brand-logo.webp') + '" alt="" loading="lazy"><div class="youtube-queue-copy"><strong>' + esc(item.clean_title || item.title) + '</strong><p class="small muted">' + esc(item.video_id) + ' · ' + esc(item.genre || 'Traphall') + (item.bpm ? ' · ' + esc(item.bpm) + ' BPM' : '') + (item.musical_key ? ' · ' + esc(item.musical_key) : '') + '</p><p class="small muted">' + esc(tags) + ' · ' + esc(item.metadata_source || 'YouTube') + '</p><a class="text-link" href="' + esc(item.video_url) + '" target="_blank" rel="noopener noreferrer">Open source video</a></div><span class="status-pill">' + esc(item.status) + '</span></article>';
+      }).join('') || '<p class="muted">No YouTube drafts saved yet. Fetch a public video above to create the first draft.';
+  }
   if (state.adminTab === 'beats') {
     const { data, error } = await supabase.from('beats').select('id,title,slug,genre,status,is_featured,bpm,musical_key,description,beat_licenses(id,license_code,price_cents,is_active)').order('created_at',{ascending:false}).limit(150);
     state.adminBeats = data || [];
@@ -1182,6 +1231,68 @@ async function refreshPaymentReturn() {
   } catch(error) { target.innerHTML=`<h2>We could not check this order.</h2><p class="muted">${esc(error.message)}</p><a class="btn btn-primary" href="/account" data-link>Open My Account</a>`; }
 }
 
+async function lookupYoutubeVideo(form) {
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  const url = String(new FormData(form).get('url') || '').trim();
+  if (!url) throw new Error('Paste a public YouTube video link or video ID.');
+  const session = await currentSession();
+  if (!session?.access_token) throw new Error('Your administrator session has expired. Sign in again.');
+  const submit = form.querySelector('[type="submit"]');
+  if (submit) { submit.disabled = true; submit.textContent = 'Fetching metadata…'; }
+  state.youtubeDraftError = null;
+  try {
+    const result = await authenticatedApi('/api/admin/youtube-lookup', session, {
+      method: 'POST',
+      body: JSON.stringify({ url })
+    });
+    if (!result?.video?.video_id) throw new Error('YouTube did not return a valid video record.');
+    state.youtubeDraft = result.video;
+    renderPage();
+    toast('Video metadata fetched. Verify the fields and save it as a private draft.', 'success', 6500);
+  } finally {
+    if (submit?.isConnected) { submit.disabled = false; submit.textContent = 'Fetch video details'; }
+  }
+}
+
+async function saveYoutubeDraft(form) {
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  if (!state.youtubeDraft?.video_id) throw new Error('Fetch a YouTube video before saving a draft.');
+  const fd = new FormData(form);
+  const title = String(fd.get('clean_title') || '').trim();
+  const genre = String(fd.get('genre') || '').trim();
+  const bpmRaw = String(fd.get('bpm') || '').trim();
+  const bpm = bpmRaw ? Number(bpmRaw) : null;
+  if (title.length < 2 || title.length > 120) throw new Error('The store title must contain 2 to 120 characters.');
+  if (genre.length < 2 || genre.length > 40) throw new Error('Genre must contain 2 to 40 characters.');
+  if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) throw new Error('BPM must be a whole number between 40 and 240.');
+  const tags = value => String(value || '').split(',').map(x => x.trim()).filter(Boolean).slice(0,6);
+  const session = await currentSession();
+  const submit = form.querySelector('[type="submit"]');
+  if (submit) { submit.disabled = true; submit.textContent = 'Saving draft…'; }
+  try {
+    const result = await authenticatedApi('/api/admin/youtube-save-draft', session, {
+      method: 'POST',
+      body: JSON.stringify({
+        video: state.youtubeDraft,
+        clean_title: title,
+        genre,
+        bpm,
+        musical_key: String(fd.get('musical_key') || '').trim(),
+        artist_tags: tags(fd.get('artist_tags')),
+        mood_tags: tags(fd.get('mood_tags'))
+      })
+    });
+    state.youtubeDraft = null;
+    state.youtubeDraftError = null;
+    await loadAdminTab();
+    renderPage();
+    toast('YouTube metadata saved as a private draft. Add licensed master files before publishing.', 'success', 7000);
+    return result;
+  } finally {
+    if (submit?.isConnected) { submit.disabled = false; submit.textContent = 'Save as private draft'; }
+  }
+}
+
 async function syncYoutube() {
   const session=await currentSession();
   const result=await authenticatedApi('/api/admin/youtube-sync',session,{method:'POST',body:JSON.stringify({})});
@@ -1323,6 +1434,7 @@ document.addEventListener('click', async event => {
     else if(action==='feature-beat') { if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.'); const {error}=await supabase.rpc('admin_set_beat_featured',{p_beat_id:button.dataset.beat,p_featured:button.dataset.featured!=='true'}); if(error) throw error; await refreshCatalog(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
     else if(action==='sync-youtube') await syncYoutube();
+    else if(action==='clear-youtube-draft') {state.youtubeDraft=null;state.youtubeDraftError=null;renderPage();}
     else if(action==='download-ticket') await downloadTicket(button.dataset.order);
     else if(action==='download-member-card') await downloadMemberCard();
     else if(action==='download-license') await downloadAgreement(button.dataset.license);
@@ -1355,6 +1467,8 @@ document.addEventListener('submit', async event=>{
     if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
     if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
     if(form.id==='profile-change-request-form') {event.preventDefault();if(!form.reportValidity())return;const btn=form.querySelector('[type=submit]');try{await submitProfileChangeRequest(form);}finally{if(btn?.isConnected)btn.disabled=false;}}
+    if(form.id==='youtube-lookup-form') {event.preventDefault();if(!form.reportValidity())return;await lookupYoutubeVideo(form);}
+    if(form.id==='youtube-save-draft-form') {event.preventDefault();if(!form.reportValidity())return;await saveYoutubeDraft(form);}
   } catch(error) { toast(error.message||'Your request could not be completed.','error',6500); const status=form.querySelector('.form-help');if(status)status.textContent=error.message; }
 });
 
