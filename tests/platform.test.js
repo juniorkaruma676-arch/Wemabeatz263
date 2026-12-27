@@ -306,16 +306,40 @@ test('brand assets, licensing language, empty catalogue and themes use consisten
   assert.ok(!artistPack.features.some(feature => /WAV/.test(feature)));
 });
 
-test('disabled Google OAuth is hidden behind its flag with customer-facing email guidance', async () => {
+test('Google sign-in is above email on both auth tabs with linked terms and privacy', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const config = await readFile(join(root, 'src/config.js'), 'utf8');
-  assert.match(main, /CONFIG\.googleOAuthEnabled[\s\S]*?Sign in with email below/);
-  assert.doesNotMatch(main, /Google sign-in is not enabled for this Supabase project yet/);
-  assert.doesNotMatch(main, /when the database is configured/);
-  assert.doesNotMatch(main, /merchant API is approved and configured/);
-  assert.match(config, /googleOAuthEnabled: String\(env\.VITE_GOOGLE_OAUTH_ENABLED \|\| 'false'\)/);
+  const start = main.indexOf('function openAuth(tab =');
+  const end = main.indexOf('async function handleAuthSubmit', start);
+  assert.ok(start >= 0 && end > start);
+  const auth = main.slice(start, end);
+  assert.ok(auth.indexOf('Continue with Google') < auth.indexOf('OR CONTINUE WITH EMAIL'));
+  assert.ok(auth.indexOf('OR CONTINUE WITH EMAIL') < auth.indexOf('id="auth-email"'));
+  assert.match(auth, /href="\/terms"/);
+  assert.match(auth, /href="\/terms#privacy"/);
+  assert.doesNotMatch(auth, /Sign in with email below/);
+  assert.match(config, /googleOAuthEnabled: String\(env\.VITE_GOOGLE_OAUTH_ENABLED \|\| 'true'\) === 'true'/);
 });
- 
+
+test('Google OAuth uses the exact app callback URL and routes admins by profile role', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /const redirectTo = window\.location\.origin \+ '\/auth\/callback'/);
+  assert.match(main, /const destination = params\.get\('next'\) \|\| null/);
+  assert.match(main, /callbackDestination \|\| \(state\.isAdmin \? '\/admin' : '\/account'\)/);
+  assert.match(main, /state\.isAdmin = \['admin','super_admin'\]/);
+});
+
+test('notification bell auth prompt explains account sign-in requirement', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /Sign in to view your notifications, receipts, and Account Inbox/);
+});
+
+test('signup terms link to website terms and the privacy section', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /href="\/terms"/);
+  assert.match(main, /href="\/terms#privacy"/);
+  assert.match(main, /<h3 id="privacy">13\. Privacy<\/h3>/);
+});
 test('admin credentials are never copied into the rebuilt project', async () => {
   const files = await walk(root);
   const contents = await Promise.all(files.filter(file => !file.includes('tests')).map(file => readFile(file, 'utf8')));
