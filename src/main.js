@@ -402,41 +402,41 @@ function businessCardMarkup() {
   const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&format=png&data=' + encodeURIComponent(CONFIG.siteUrl);
   const whatsapp = CONFIG.contacts.whatsappNumber || '';
   const phone = CONFIG.contacts.callNumber || '';
-  return \`
+  return `
     <section class="business-card-panel" aria-label="WEMABEATZ digital business card">
-      <div class="business-card-heading"><div><span class="eyebrow">My Business Card</span><h2>Official digital identity</h2><p class="small muted">Flip the card to view contact information and share your official WEMABEATZ profile.</p></div><span class="business-card-member-tag">\${verified ? 'VERIFIED MEMBER' : 'WEMABEATZ MEMBER'}</span></div>
+      <div class="business-card-heading"><div><span class="eyebrow">My Business Card</span><h2>Official digital identity</h2><p class="small muted">Flip the card to view contact information and share your official WEMABEATZ profile.</p></div><span class="business-card-member-tag">${verified ? 'VERIFIED MEMBER' : 'WEMABEATZ MEMBER'}</span></div>
       <div class="business-card-stage" id="business-card-stage">
-        <div class="business-card-inner \${state.businessCardFlipped ? 'flipped' : ''}" id="business-card-inner">
+        <div class="business-card-inner ${state.businessCardFlipped ? 'flipped' : ''}" id="business-card-inner">
           <article class="business-card-face business-card-front" aria-label="Business card front">
             <div class="business-card-front-top"><div class="business-card-mark"><img src="/assets/brand-logo.webp" alt="WEMABEATZ emblem"></div><div class="business-card-brand-copy"><strong>WEMABEATZ263</strong><span>PRODUCTION · SOUND · MUSIC</span></div><span class="business-card-side-label">01 / FRONT</span></div>
-            <div class="business-card-front-main"><span class="business-card-kicker">THE PRODUCER / MEMBER</span><h3>\${esc(fullName)}</h3><p>\${esc(role)}</p><div class="business-card-accent-line"></div><div class="business-card-verified">\${verified ? '<span class="verified-check">✓</span> VERIFIED IDENTITY' : 'OFFICIAL WEMABEATZ MEMBER'}</div></div>
-            <div class="business-card-front-bottom"><span>\${esc(memberCode)}</span><strong>BEATS THAT HIT DIFFERENT</strong><span>WEMABEATZ263.PAGES.DEV</span></div>
+            <div class="business-card-front-main"><span class="business-card-kicker">THE PRODUCER / MEMBER</span><h3>${esc(fullName)}</h3><p>${esc(role)}</p><div class="business-card-accent-line"></div><div class="business-card-verified">${verified ? '<span class="verified-check">✓</span> VERIFIED IDENTITY' : 'OFFICIAL WEMABEATZ MEMBER'}</div></div>
+            <div class="business-card-front-bottom"><span>${esc(memberCode)}</span><strong>BEATS THAT HIT DIFFERENT</strong><span>WEMABEATZ263.PAGES.DEV</span></div>
           </article>
           <article class="business-card-face business-card-back" aria-label="Business card back">
             <div class="business-card-back-header"><div><span class="business-card-kicker">OFFICIAL CONTACT</span><h3>Connect with WEMABEATZ</h3></div><span class="business-card-side-label">02 / BACK</span></div>
             <div class="business-card-back-content">
               <div class="business-card-contact-grid">
-                <div><span>BUSINESS EMAIL</span><a href="mailto:\${esc(CONFIG.contacts.email)}">\${esc(CONFIG.contacts.email)}</a></div>
-                <div><span>WEBSITE</span><a href="\${esc(CONFIG.siteUrl)}" target="_blank" rel="noopener noreferrer">wemabeatz263.pages.dev</a></div>
-                <div><span>YOUTUBE</span><a href="\${esc(CONFIG.youtubeUrl)}" target="_blank" rel="noopener noreferrer">@Prod.Wemabeatz263</a></div>
+                <div><span>BUSINESS EMAIL</span><a href="mailto:${esc(CONFIG.contacts.email)}">${esc(CONFIG.contacts.email)}</a></div>
+                <div><span>WEBSITE</span><a href="${esc(CONFIG.siteUrl)}" target="_blank" rel="noopener noreferrer">wemabeatz263.pages.dev</a></div>
+                <div><span>YOUTUBE</span><a href="${esc(CONFIG.youtubeUrl)}" target="_blank" rel="noopener noreferrer">@Prod.Wemabeatz263</a></div>
                 <div><span>INSTAGRAM</span><a href="https://instagram.com/prod.wemabeatz" target="_blank" rel="noopener noreferrer">@prod.wemabeatz</a></div>
                 <div><span>TIKTOK</span><a href="https://tiktok.com/@prod.wemabeatz" target="_blank" rel="noopener noreferrer">@prod.wemabeatz</a></div>
-                <div><span>WHATSAPP / PHONE</span><a href="https://wa.me/\${esc(whatsapp.replace(/[^0-9]/g,''))}" target="_blank" rel="noopener noreferrer">\${esc(whatsapp || phone || 'Contact via website')}</a></div>
+                <div><span>WHATSAPP / PHONE</span><a href="https://wa.me/${esc(whatsapp.replace(/[^0-9]/g,''))}" target="_blank" rel="noopener noreferrer">${esc(whatsapp || phone || 'Contact via website')}</a></div>
               </div>
-              <div class="business-card-qr"><img src="\${esc(qrUrl)}" alt="QR code linking to the official WEMABEATZ website" loading="lazy" referrerpolicy="no-referrer"><span>SCAN TO VISIT</span></div>
+              <div class="business-card-qr"><img src="${esc(qrUrl)}" alt="QR code linking to the official WEMABEATZ website" loading="lazy" referrerpolicy="no-referrer"><span>SCAN TO VISIT</span></div>
             </div>
             <div class="business-card-back-footer"><span>PROD.WEMABEATZ</span><strong>YOUR SOUND. YOUR IDENTITY.</strong></div>
           </article>
         </div>
       </div>
       <div class="business-card-actions">
-        <button type="button" class="btn btn-ghost" data-action="flip-business-card" aria-pressed="\${state.businessCardFlipped ? 'true' : 'false'}">\${state.businessCardFlipped ? 'Show front' : 'Flip card'}</button>
+        <button type="button" class="btn btn-ghost" data-action="flip-business-card" aria-pressed="${state.businessCardFlipped ? 'true' : 'false'}">${state.businessCardFlipped ? 'Show front' : 'Flip card'}</button>
         <button type="button" class="btn btn-ghost" data-action="copy-business-card">Copy share link</button>
         <button type="button" class="btn btn-ghost" data-action="save-business-card-vcard">Save Contact (.vcf)</button>
         <button type="button" class="btn btn-primary" data-action="download-member-card">Download card (PNG)</button>
         <button type="button" class="btn btn-ghost" data-action="print-business-card">Print / Save PDF</button>
       </div>
-    </section>\`;
+    </section>`;
 }
 
 function accountPage() {
