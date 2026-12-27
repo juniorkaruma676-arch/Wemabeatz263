@@ -567,7 +567,7 @@ function beatPage(slugOrId) {
   let lookup = String(slugOrId || '');
   try { lookup = decodeURIComponent(lookup); } catch {}
   const beat = (state.catalog.beats || []).find(b => String(b.slug) === lookup || String(b.id) === lookup || String(b.youtube_video_id || '') === lookup);
-  if (!beat && slug === 'lifestyle-mjk-ft-wema') {
+  if (!beat && lookup === 'lifestyle-mjk-ft-wema') {
     const video=(state.catalog.youtube||[]).find(v=>/lifestyle/i.test(v.title)&&/mjk/i.test(v.title));
     return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
   }
