@@ -591,3 +591,36 @@ test('mini-player is one-row on narrow screens and has a dismiss X', async () =>
   assert.match(styles, /#player-bar \.wema-mini-progress/);
 });
 
+
+
+test('overlay manager queries every matching background element and cannot leave the page scroll-locked', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const start = main.indexOf('const ModalLockManager = (() => {');
+  const end = main.indexOf('function storageGet', start);
+  assert.ok(start >= 0 && end > start);
+  const manager = main.slice(start, end);
+  assert.equal((manager.match(/for \(const element of \$\$\(selector\)\)/g) || []).length, 2);
+  assert.doesNotMatch(manager, /for \(const element of \$\(selector\)\)/);
+  assert.match(manager, /document\.body\.classList\.remove\('modal-open'\)/);
+  assert.match(manager, /owners\.splice\(owners\.lastIndexOf\(owner\), 1\)/);
+  assert.match(manager, /if \(owners\.length === 0\) endLock\(\)/);
+});
+
+test('cart shows line-item prices and a live subtotal while empty actions are disabled', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const drawerStart = main.indexOf('function drawerMarkup()');
+  const drawerEnd = main.indexOf('\nfunction renderCartItems()', drawerStart);
+  const cartStart = main.indexOf('function renderCartItems()');
+  const cartEnd = main.indexOf('\nfunction renderPage()', cartStart);
+  assert.ok(drawerStart >= 0 && drawerEnd > drawerStart);
+  assert.ok(cartStart >= 0 && cartEnd > cartStart);
+  const drawer = main.slice(drawerStart, drawerEnd);
+  const items = main.slice(cartStart, cartEnd);
+  assert.match(drawer, /id="cart-subtotal"/);
+  assert.match(drawer, /disabled aria-disabled="true"/);
+  assert.match(items, /money\(item\.price_cents\)/);
+  assert.match(main, /function cartSubtotalCents\(\)/);
+  assert.match(main, /function updateCartTotals\(\)/);
+  assert.match(main, /updateCartTotals\(\); \}/);
+});
+
