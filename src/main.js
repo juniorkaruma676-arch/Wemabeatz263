@@ -361,27 +361,27 @@ function trackCard(track) {
     track.bpm ? Number(track.bpm) + ' BPM' : null,
     track.musical_key || null
   ].filter(Boolean).join(' · ') || 'Original production';
-  return \`<article class="track-card reveal" data-track-id="\${esc(track.id)}">
+  return `<article class="track-card reveal" data-track-id="${esc(track.id)}">
     <div class="track-art">
-      <a href="\${productHref}" \${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'} aria-label="Open \${title}">
-        <img src="\${esc(cover)}" alt="\${title} cover artwork" loading="lazy" width="480" height="270" data-fallback-src="/assets/brand-logo.webp">
+      <a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'} aria-label="Open ${title}">
+        <img src="${esc(cover)}" alt="${title} cover artwork" loading="lazy" width="480" height="270" data-fallback-src="/assets/brand-logo.webp">
       </a>
-      <span class="track-label">\${videoOnly ? 'YouTube preview' : esc(track.genre || 'Instrumental')}</span>
-      <button class="track-play" data-action="play-track" data-track="\${esc(track.id)}" aria-label="Play \${title}">\${icon('play')}</button>
+      <span class="track-label">${videoOnly ? 'YouTube preview' : esc(track.genre || 'Instrumental')}</span>
+      <button class="track-play" data-action="play-track" data-track="${esc(track.id)}" aria-label="Play ${title}">${icon('play')}</button>
     </div>
     <div class="track-info">
-      <h3><a href="\${productHref}" \${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'}>\${title}</a></h3>
-      <p>\${esc(credit)}</p>
-      <div class="track-meta"><span>\${esc(details)}</span><span>\${compact(popularity)} plays/views</span></div>
+      <h3><a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'}>${title}</a></h3>
+      <p>${esc(credit)}</p>
+      <div class="track-meta"><span>${esc(details)}</span><span>${compact(popularity)} plays/views</span></div>
       <div class="track-foot">
-        <span class="track-price">\${videoOnly ? 'Official video' : esc(priceLabel)}</span>
-        \${videoOnly
-          ? \`<a class="btn btn-sm btn-primary" href="\${productHref}" target="_blank" rel="noopener noreferrer">Watch video</a>\`
-          : \`<a class="btn btn-sm btn-primary" href="\${productHref}" data-link>View licences</a>\`}
+        <span class="track-price">${videoOnly ? 'Official video' : esc(priceLabel)}</span>
+        ${videoOnly
+          ? `<a class="btn btn-sm btn-primary" href="${productHref}" target="_blank" rel="noopener noreferrer">Watch video</a>`
+          : `<a class="btn btn-sm btn-primary" href="${productHref}" data-link>View licences</a>`}
       </div>
-      \${canEngage ? \`<div class="track-foot"><button class="text-link" data-action="favorite-track" data-track="\${esc(track.id)}" aria-pressed="\${saved}">\${icon('star',13)} \${saved ? 'Saved' : 'Save'}</button><button class="text-link" data-action="like-track" data-track="\${esc(track.id)}" aria-pressed="\${liked}">\${icon('heart',13)} \${compact(track.like_count || 0)}</button></div>\` : ''}
+      ${canEngage ? `<div class="track-foot"><button class="text-link" data-action="favorite-track" data-track="${esc(track.id)}" aria-pressed="${saved}">${icon('star',13)} ${saved ? 'Saved' : 'Save'}</button><button class="text-link" data-action="like-track" data-track="${esc(track.id)}" aria-pressed="${liked}">${icon('heart',13)} ${compact(track.like_count || 0)}</button></div>` : ''}
     </div>
-  </article>\`;
+  </article>`;
 }
 function gridOrEmpty(list, emptyTitle = 'No releases yet', emptyText = 'New WEMABEATZ releases will appear here as soon as they are published.') {
   if (state.catalog.status === 'loading') return `<div class="music-grid">${[1,2,3,4].map(() => '<div class="skeleton"></div>').join('')}</div>`;
