@@ -67,7 +67,7 @@ All tracked text/source/configuration files were fetched and statically searched
 | R1 Repository, plugin and infrastructure audit | [x] Baseline audit performed | Tree, source/configuration, four migrations, live DB metadata, storage buckets, Pages configuration, Worker schedule/bindings and latest CI/deployment inspected. Dynamic flows and inaccessible third-party settings still require dedicated tests. |
 | R2 Google and email authentication | [~] | OAuth flag is enabled and provider is reported enabled; implement `/auth/callback`, use exact callback redirect, validate session exchange, ensure Google profile provisioning and verify actual consent/return. Verify SMTP with delivered signup/reset email. |
 | R3 Admin RBAC and Admin Studio | [~] | Migrate to authoritative profile role, update all RPC/API/RLS checks, show Admin Studio in nav, complete tabs, fix Pages secret names and test IDOR/unauthenticated access. |
-| R4 Public store and YouTube | [ ] | Repair 502 catalogue API; verify all published rows; implement admin paste-URL import, RSS/Data API fallback, draft queue, YouTube player cards, hybrid audio and tested search/filter behaviour. |
+| R4 Public store and YouTube | [~] | Repair 502 catalogue API; verify all published rows; implement admin paste-URL import, RSS/Data API fallback, draft queue, YouTube player cards, hybrid audio and tested search/filter behaviour. |
 | R5 Executive account and digital card | [ ] | Implement account tabs, two-sided responsive card, QR, vCard, PNG export and two-side print/PDF. |
 | R6 Immutable identity and change requests | [~] | Add DB trigger, request table, owner insert/read and admin-only review, atomic approve/reject, notifications and audit. |
 | R7 Remove Paynow and manual approval lifecycle | [ ] | Remove Paynow code/routes/config/UI/tests/docs, migrate payment checks safely, implement manual/free workflow, accepted terms snapshots, receipts and approval-triggered delivery. |
@@ -242,3 +242,40 @@ No test order, test beat, test profile change or receipt was retained in product
 - Add and verify `https://wemabeatz263.pages.dev/auth/callback` in Supabase Auth Redirect URLs. The Google Cloud authorized redirect remains `https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback`; these are different OAuth hops.
 - Actual Google consent/return, browser rendering, and actual SMTP delivery remain untested.
 - Admin Studio is still a limited console plus identity-request review; full uploads, payment approvals, user management, settings and analytics remain later phases.
+
+## Phase 3 — storefront API recovery and YouTube draft intake
+
+### Verified production fixes
+
+- Root cause of the public Store API 502 was an RLS permission failure: the public read policies call `private.has_role('admin')`, but the profile-role migration had revoked that helper's EXECUTE privilege from the anonymous database role. Supabase edge logs recorded `GET /rest/v1/beats` returning HTTP 401 / PostgREST `42501`; `youtube_imports` requests returned HTTP 200.
+- Added and applied `20261227060000_wemabeatz263_public_role_policy_execute.sql`, granting EXECUTE to anon/authenticated. A rollback-only test under `SET LOCAL ROLE anon` verified `private.has_role('admin') = false` while public read queries returned normally. No role records or admin data are exposed by the helper.
+- Increased `functions/api/catalog.js` YouTube import read cap from 100 to 1,000 to cover the current full channel database (170 public imports) rather than silently truncating at 100.
+- The last recorded health check after the database permission fix was 2026-12-27 00:20:11 UTC, overall `warning`: website 200; catalogue API `ready`/200; Google Auth reachable and enabled; YouTube database access healthy; GitHub CI probe warning on public API HTTP 403. This check predates the deployment increasing the catalog query cap, so the exact post-deploy preview count still requires the next scheduled monitor row.
+
+### YouTube URL import and draft staging
+
+- Added `public.youtube_store_queue` in `20261227070000_wemabeatz263_youtube_store_queue.sql`. It is admin-only through `public.is_admin()` RLS and has video ID, original/clean title, description, artwork, publish time, duration, BPM, musical key, artist tags, genre, mood tags, metadata source, draft/ready/published/ignored status and an optional beat link.
+- Added `functions/api/admin/youtube-lookup.js`: accepts standard YouTube watch, youtu.be, Shorts, Music YouTube, embed/live URLs and raw 11-character IDs. It calls the YouTube Data API v3 server-side, falls back to the already imported public YouTube row, then YouTube oEmbed; extracts clean title, BPM, key, artist tags, duration and thumbnail metadata. No YouTube API key is returned to the browser.
+- Added `functions/api/admin/youtube-save-draft.js`: administrator-only validation and idempotent upsert into the private queue. It rejects already-published source entries, validates thumbnail hosts and BPM, and saves only a `draft` state. It explicitly does not create a saleable beat without authorized master files/licence data.
+- Added Admin Studio UI in `src/main.js`: URL/video-ID lookup, metadata preview, editable store title/genre/BPM/key/artist/mood suggestions, save-as-draft action, and a private draft queue. Added responsive styles in `src/styles.css`.
+- Added automated tests covering video URL extraction, invalid hosts/IDs, ISO duration parsing, BPM/key/artist extraction, catalogue cap, admin-only lookup/draft endpoints and the queue migration.
+- Latest CI run #107 passed: `https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52031097428`, commit `f180bbc9850187486049e91d62e71cfd4dafda6f`.
+- Latest observed Pages deployment for that commit: `3da1f34c-bea5-4180-b760-19dc78f72b8e`, deployment stage `success`.
+
+### Phase 3 remaining work
+
+- The public catalogue API is now healthy in the recorded monitor. A newer check is still needed to confirm the 1,000-row query is deployed and all 170 rows are returned (the 00:20 health row observed 100, before the cap update deployment completed).
+- The channel currently has 170 public imported preview records; latest database sync readback was `2026-12-27 00:00:14.117+00`. The ten-minute Worker monitor is configured to call the public catalogue and the hourly sync remains configured; the next fresh log/health row should confirm execution beyond this recorded timestamp.
+- The existing Admin Studio `Sync channel now` route is still not fully configured end-to-end because its Pages Function expects `YOUTUBE_SYNC_URL` and `YOUTUBE_SYNC_SECRET`; no production URL/binding pair has been verified for direct manual invocation. The Worker cron continues the scheduled channel sync.
+- Drafts are not yet publishable to public Store as saleable beats. Phase 6 must connect a draft to an existing authorized master/upload record and active `beat_licenses`, or provide a complete upload workflow, before setting the beat to published. No video-only paid listings are allowed.
+- Store search/filter/player behavior still needs a browser interaction and responsive acceptance pass. The existing hybrid YouTube embed path and stream/preview cards are present in source, but a real device test has not been run.
+- Manual published inventory remains zero. The site should show the real YouTube previews and a clean no-saleable-beats empty state rather than fabricated products.
+
+### Acceptance matrix updates
+
+| Test | Current result |
+|---:|---|
+| 1. Guest catalogue loads or shows a truthful empty state | PARTIAL PASS — health row shows API `ready`/200 and 0 manual beats; 170 YouTube rows exist; confirm the latest post-deploy preview count in the next health row/browser |
+| 9. YouTube URL metadata lookup and draft save | PASS — backend/UI code committed, parser tests passed, CI #107 green; live admin-authenticated browser submission not yet performed |
+| 10. Hourly idempotent channel sync | PARTIAL PASS — Worker imports all channel uploads and 170 public rows exist; admin manual-trigger action still lacks verified Pages URL/secret wiring |
+| 11. Guest search/filter/player with no internal metadata | PARTIAL — relevant source is present, but the end-to-end browser and mobile acceptance test remains outstanding |
