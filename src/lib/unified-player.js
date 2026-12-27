@@ -11,7 +11,8 @@ const PLAYER_STATE = {
   mountedRoot: null,
   lastTimePoll: 0,
   timer: null,
-  switching: false
+  switching: false,
+  resumeSongOnReturn: false
 };
 
 function allAudio() {
@@ -164,6 +165,7 @@ function discardSuspendedAudio() {
 }
 
 function clearConnectedAudioForTrackChange() {
+  restoreSongAudio();
   allAudio().forEach(audio=>{
     try { audio.pause(); } catch {}
     audio.removeAttribute('src');
@@ -296,6 +298,7 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
     return PLAYER_STATE.youtube;
   }
 
+  PLAYER_STATE.resumeSongOnReturn = hasSongSource() && allAudio().some(audio=>!audio.paused && !audio.ended);
   destroyYouTube();
   pauseAndSuspendAudio();
   PLAYER_STATE.videoId = id;
@@ -339,6 +342,8 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
       }
     }
   });
+  window.dispatchEvent(new CustomEvent('wema:player-mode',{detail:{mode:'video'}}));
+  window.dispatchEvent(new CustomEvent('wema:player-open-expanded'));
   return PLAYER_STATE.youtube;
 }
 
@@ -346,7 +351,18 @@ async function activateSong() {
   destroyYouTube();
   restoreSongAudio();
   setModeUI('song');
+  if (PLAYER_STATE.resumeSongOnReturn) {
+    const audio=getMainAudio();
+    if (audio && audio.paused && hasSongSource()) {
+      try { await audio.play(); }
+      catch (error) {
+        console.warn('[WEMABEATZ] Audio resume requires another tap:',error);
+      }
+    }
+  }
+  PLAYER_STATE.resumeSongOnReturn=false;
   updateModePlaybackState();
+  window.dispatchEvent(new CustomEvent('wema:player-mode',{detail:{mode:'song'}}));
 }
 
 async function prepareTrack(trackKey, videoId, source) {
@@ -464,6 +480,7 @@ async function playPause() {
 
 function stopAll() {
   destroyYouTube();
+  restoreSongAudio();
   allAudio().forEach(audio => {
     try { audio.pause(); } catch {}
     audio.removeAttribute('src');
@@ -517,6 +534,12 @@ function pollTime() {
   document.querySelectorAll('[data-wema-seek]').forEach(el => {
     if (duration > 0 && document.activeElement!==el) el.value = String(Math.round(current / duration * 1000));
   });
+  const legacySeek=document.querySelector('#player-seek');
+  if(legacySeek && duration>0 && document.activeElement!==legacySeek) legacySeek.value=String(current/duration*100);
+  const legacyCurrent=document.querySelector('#player-current-time');
+  const legacyTotal=document.querySelector('#player-total-time');
+  if(legacyCurrent) legacyCurrent.textContent=formatTime(current);
+  if(legacyTotal) legacyTotal.textContent=duration>0?formatTime(duration):'--:--';
   const percent=duration>0?Math.max(0,Math.min(100,current/duration*100)):0;
   document.querySelectorAll('.wema-mini-progress-fill').forEach(el=>el.style.width=percent+'%');
 }
@@ -658,6 +681,7 @@ window.WemaUnifiedPlayer = Object.freeze({
   playPause,
   playVideo: (videoId,trackKey=null) => prepareTrack(trackKey || PLAYER_STATE.activeTrackKey,videoId,'video'),
   pauseVideo: () => { PLAYER_STATE.youtube?.pauseVideo?.(); updateModePlaybackState(); },
+  resumeVideo: () => { PLAYER_STATE.youtube?.playVideo?.(); updateModePlaybackState(); },
   activateSong,
   prepareTrack,
   seek: fraction => {
