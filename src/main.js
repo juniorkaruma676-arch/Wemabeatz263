@@ -367,7 +367,18 @@ function currentCatalogue() {
   return [...linkedManual, ...videos.filter(v => !manual.some(b => b.youtube_video_id === v.youtube_video_id))];
 }
 
-function trackCard(track) {
+function formatMusicalKey(value) {
+  const raw = String(value || '').trim();
+  const match = raw.match(/^([A-G](?:#|b)?)\\s*(major|maj|minor|min|m)?$/i);
+  if (!match) return raw.replace(/\\s+/g, ' ');
+  const root = match[1];
+  const mode = String(match[2] || '').toLowerCase();
+  if (mode === 'minor' || mode === 'min' || mode === 'm') return root + 'm';
+  if (mode === 'major' || mode === 'maj') return root;
+  return raw;
+}
+
+function trackCard(track,index=0) {
   const videoOnly = track.source === 'youtube' && !track.beat_id;
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
   const price = track.min_price_cents ?? track.price_cents ?? null;
@@ -383,12 +394,12 @@ function trackCard(track) {
   const credit = track.featured_artist ? 'w/ ' + track.featured_artist : (track.producer || 'Prod. WemaBeatz');
   const details = [
     track.bpm ? Number(track.bpm) + ' BPM' : null,
-    track.musical_key || null
+    track.musical_key ? formatMusicalKey(track.musical_key) : null
   ].filter(Boolean).join(' · ') || 'Original production';
   return `<article class="track-card reveal" data-track-id="${esc(track.id)}">
     <div class="track-art">
       <a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'} aria-label="Open ${title}">
-        <img src="${esc(cover)}" alt="${title} cover artwork" loading="lazy" width="480" height="270" data-fallback-src="/assets/brand-logo.webp">
+        <img src="${esc(cover)}" alt="${title} cover artwork" loading="${index<4?'eager':'lazy'}" fetchpriority="${index<4?'high':'auto'}" decoding="async" width="480" height="270" data-fallback-src="/assets/brand-logo.webp">
       </a>
       <span class="track-label">${videoOnly ? 'YouTube preview' : esc(track.genre || 'Instrumental')}</span>
       <button class="track-play" data-action="play-track" data-track="${esc(track.id)}" aria-label="Play ${title}">${icon('play')}</button>
