@@ -5,7 +5,7 @@ let client = null;
 if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
   try {
     client = createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
       global: { headers: { 'X-Client-Info': 'wemabeatz-web/1.0.0' } }
     });
   } catch {
