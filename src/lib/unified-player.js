@@ -439,30 +439,7 @@ function updateModePlaybackState() {
     button.textContent = playing ? 'Ⅱ' : '▶';
     button.setAttribute('aria-label',playing ? 'Pause playback' : 'Play playback');
   });
-}
-
-async function switchMode(mode) {
-  if (mode !== 'song' && mode !== 'video') return;
-  PLAYER_STATE.switching = true;
-  try {
-    if (mode === 'video') {
-      const id = currentVideoId();
-      if (!id) throw new Error('A YouTube video is not available for this track.');
-      await mountYouTubeVideo(id);
-    } else {
-      destroyYouTube();
-      pauseAndSuspendAudio();
-      restoreSongAudio();
-      PLAYER_STATE.videoId = currentVideoId() || PLAYER_STATE.videoId;
-      setModeUI('song');
-      updateModePlaybackState();
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'The playback mode could not be changed.';
-    window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message}}));
-  } finally {
-    PLAYER_STATE.switching = false;
-  }
+  window.dispatchEvent(new CustomEvent('wema:player-state',{detail:{mode:PLAYER_STATE.mode,playing}}));
 }
 
 async function playPause() {
