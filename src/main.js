@@ -369,8 +369,8 @@ function currentCatalogue() {
 
 function formatMusicalKey(value) {
   const raw = String(value || '').trim();
-  const match = raw.match(/^([A-G](?:#|b)?)\\s*(major|maj|minor|min|m)?$/i);
-  if (!match) return raw.replace(/\\s+/g, ' ');
+  const match = raw.match(/^([A-G](?:#|b)?)\s*(major|maj|minor|min|m)?$/i);
+  if (!match) return raw.replace(/\s+/g, ' ');
   const root = match[1];
   const mode = String(match[2] || '').toLowerCase();
   if (mode === 'minor' || mode === 'min' || mode === 'm') return root + 'm';
@@ -497,8 +497,8 @@ function aboutPage() {
   const placements = [
     ['ANTUWANG','Jamaica','E SIM'],
     ['J SYEE','Jamaica','DARK AND PSYCHO'],
-    ['MADBOSS','','Production credit'],
-    ['1 LETHAL','','Production credit']
+    ['MADBOSS','Artist collaboration','Production credit'],
+    ['1 LETHAL','Artist collaboration','Production credit']
   ];
   const servicesOffered = [
     'Custom beat production','Beat leasing','Exclusive rights','Artist collaborations',
@@ -526,7 +526,7 @@ function aboutPage() {
       <div class="section-head identity-subhead"><div><span class="eyebrow">The sound</span><h2>Production signature.</h2></div></div>
       <div class="sound-pills">${['Trap','Dancehall','Traphall','Hard-hitting drums','Modern Caribbean influence'].map(x=>`<span class="sound-pill">${esc(x)}</span>`).join('')}</div>
       <div class="section-head identity-subhead"><div><span class="eyebrow">Selected work</span><h2>Placements & collaborations.</h2></div></div>
-      <div class="credits-grid">${placements.map(([artist,country,track])=>`<article class="credit-card">${country?`<span class="eyebrow">${esc(country)}</span>`:''}<h3>${esc(artist)}</h3><p>${esc(track)}</p></article>`).join('')}</div>
+      <div class="credits-grid">${placements.map(([artist,country,track])=>`<article class="credit-card">${`<span class="eyebrow">${esc(country || 'Artist collaboration')}</span>`}<h3>${esc(artist)}</h3><p>${esc(track)}</p></article>`).join('')}</div>
       <div class="section-head identity-subhead"><div><span class="eyebrow">Production services</span><h2>What we do.</h2></div></div>
       <div class="identity-services">${servicesOffered.map(item=>`<span class="identity-service">${icon('check',14)}${esc(item)}</span>`).join('')}</div>
       <div class="hero-ctas"><a class="btn btn-primary" href="/collab" data-link>Work with WemaBeatz ${icon('arrow')}</a><a class="btn btn-ghost" href="/store" data-link>Browse the beat store ${icon('headphones')}</a></div>
@@ -616,7 +616,7 @@ function beatPage(slugOrId) {
   }
   if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
   const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('');
-  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(beat.musical_key)}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
+  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
 
