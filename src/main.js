@@ -690,7 +690,7 @@ function adminPanel() {
   if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
   if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
-  return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Secrets are set only in Cloudflare and Supabase dashboards.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Paynow: ${CONFIG.siteUrl}/api/webhooks/paynow<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
+  return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Secrets are set only in Cloudflare and Supabase dashboards.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Checkout: manual payment proof with administrator approval<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
 }
 
 
