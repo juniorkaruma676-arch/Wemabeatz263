@@ -11,6 +11,159 @@ const $ = (selector, root = document) => root.querySelector(selector);
 let modalReturnFocus = null;
 let drawerReturnFocus = null;
 let mobileNavReturnFocus = null;
+
+const ModalLockManager = (() => {
+  const owners = [];
+  const previousElements = new Map();
+  const styleProperties = [
+    'position','top','left','right','width','overflow','overscroll-behavior'
+  ];
+  let savedBodyStyles = null;
+  let savedHtmlStyles = null;
+  let savedScrollY = 0;
+  let bodyHadModalOpen = false;
+
+  const overlaySelectors = {
+    modal: '#modal-root',
+    drawer: '#cart-drawer',
+    mobile: '#mobile-nav',
+    player: '#expanded-player'
+  };
+
+  const backgroundSelectors = [
+    '.site-header',
+    '#main-content',
+    '.site-footer',
+    '#player-bar',
+    '#modal-root',
+    '#cart-drawer',
+    '#mobile-nav',
+    '#expanded-player'
+  ];
+
+  function snapshotStyles(element) {
+    return new Map(styleProperties.map(property => [
+      property,
+      { value: element.style.getPropertyValue(property), priority: element.style.getPropertyPriority(property) }
+    ]));
+  }
+
+  function restoreStyles(element, snapshot) {
+    for (const [property, item] of snapshot) {
+      if (item.value) element.style.setProperty(property, item.value, item.priority);
+      else element.style.removeProperty(property);
+    }
+  }
+
+  function saveElement(element) {
+    if (previousElements.has(element)) return previousElements.get(element);
+    const previous = {
+      inert: Boolean(element.inert),
+      ariaHidden: element.getAttribute('aria-hidden'),
+      hadBlockedClass: element.classList.contains('overlay-background-inert')
+    };
+    previousElements.set(element, previous);
+    return previous;
+  }
+
+  function restoreElement(element, previous) {
+    element.inert = previous.inert;
+    if (previous.ariaHidden === null) element.removeAttribute('aria-hidden');
+    else element.setAttribute('aria-hidden', previous.ariaHidden);
+    if (!previous.hadBlockedClass) element.classList.remove('overlay-background-inert');
+  }
+
+  function applyBackgroundState() {
+    const top = owners[owners.length - 1] || null;
+    const allowedSelector = top ? overlaySelectors[top] : null;
+    for (const selector of backgroundSelectors) {
+      for (const element of $(selector)) {
+        const previous = saveElement(element);
+        const isAllowed = Boolean(allowedSelector && element.matches(allowedSelector));
+        if (isAllowed) {
+          restoreElement(element, previous);
+        } else {
+          element.inert = true;
+          element.setAttribute('aria-hidden', 'true');
+          element.classList.add('overlay-background-inert');
+        }
+      }
+    }
+  }
+
+  function beginLock() {
+    savedScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0);
+    savedBodyStyles = snapshotStyles(document.body);
+    savedHtmlStyles = snapshotStyles(document.documentElement);
+    bodyHadModalOpen = document.body.classList.contains('modal-open');
+
+    document.documentElement.style.setProperty('overflow','hidden');
+    document.documentElement.style.setProperty('overscroll-behavior','none');
+    document.body.style.setProperty('position','fixed');
+    document.body.style.setProperty('top','-' + savedScrollY + 'px');
+    document.body.style.setProperty('left','0');
+    document.body.style.setProperty('right','0');
+    document.body.style.setProperty('width','100%');
+    document.body.style.setProperty('overflow','hidden');
+    document.body.style.setProperty('overscroll-behavior','none');
+    document.body.classList.add('modal-open');
+  }
+
+  function endLock() {
+    for (const [element, previous] of previousElements) restoreElement(element, previous);
+    previousElements.clear();
+    if (savedBodyStyles) restoreStyles(document.body, savedBodyStyles);
+    if (savedHtmlStyles) restoreStyles(document.documentElement, savedHtmlStyles);
+    if (!bodyHadModalOpen) document.body.classList.remove('modal-open');
+    savedBodyStyles = null;
+    savedHtmlStyles = null;
+    bodyHadModalOpen = false;
+
+    const previousScroll = savedScrollY;
+    savedScrollY = 0;
+    const oldScrollBehavior = document.documentElement.style.scrollBehavior;
+    document.documentElement.style.scrollBehavior = 'auto';
+    window.scrollTo(0, previousScroll);
+    if (oldScrollBehavior) document.documentElement.style.scrollBehavior = oldScrollBehavior;
+    else document.documentElement.style.removeProperty('scroll-behavior');
+  }
+
+  return {
+    lock(owner) {
+      if (!overlaySelectors[owner]) throw new Error('Unknown overlay lock owner: ' + owner);
+      if (!owners.includes(owner)) {
+        if (owners.length === 0) beginLock();
+        owners.push(owner);
+      } else {
+        owners.splice(owners.indexOf(owner), 1);
+        owners.push(owner);
+      }
+      applyBackgroundState();
+    },
+    unlock(owner) {
+      const index = owners.lastIndexOf(owner);
+      if (index < 0) return;
+      owners.splice(index, 1);
+      if (owners.length === 0) endLock();
+      else applyBackgroundState();
+    },
+    top() {
+      return owners[owners.length - 1] || null;
+    },
+    target() {
+      const top = owners[owners.length - 1];
+      if (top === 'modal') return $('#active-modal .modal');
+      if (top === 'drawer') return $('#cart-drawer.open .drawer');
+      if (top === 'mobile') return $('#mobile-nav.open .mobile-nav-panel');
+      if (top === 'player') return $('#expanded-player.open .expanded-inner');
+      return null;
+    },
+    isLocked() {
+      return owners.length > 0;
+    }
+  };
+})();
+
 function storageGet(key, fallback=null) { try { const value=localStorage.getItem(key); return value===null?fallback:value; } catch { return fallback; } }
 function storageSet(key,value) { try { localStorage.setItem(key,value); return true; } catch { return false; } }
 function storageRemove(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
@@ -625,9 +778,10 @@ function updatePlayerUI(track) {
 
 function showModal(title, body, sizeClass = '') {
   const root = $('#modal-root');
+  if (!root) throw new Error('The account dialog could not be opened. Refresh the page and try again.');
   if (!$('#active-modal')) modalReturnFocus = document.activeElement;
   root.innerHTML = `<div class="modal-layer open" id="active-modal" role="presentation"><section class="modal ${sizeClass}" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button type="button" class="modal-close" data-action="close-modal" aria-label="Close">×</button></div>${body}</section></div>`;
-  document.body.classList.add('modal-open');
+  ModalLockManager.lock('modal');
   $('#active-modal').addEventListener('click', e => { if (e.target.id === 'active-modal') closeModal(); });
   setTimeout(() => {
     const first = $('#active-modal .modal input:not([type="hidden"]):not([disabled]), #active-modal .modal button:not([disabled])');
@@ -635,8 +789,10 @@ function showModal(title, body, sizeClass = '') {
   }, 0);
 }
 function closeModal() {
+  const wasOpen = Boolean($('#active-modal'));
+  if (!wasOpen) return;
   $('#modal-root').innerHTML = '';
-  document.body.classList.remove('modal-open');
+  ModalLockManager.unlock('modal');
   if (modalReturnFocus?.isConnected) modalReturnFocus.focus();
   modalReturnFocus = null;
 }
@@ -973,19 +1129,22 @@ function closeDrawer() {
   layer?.classList.remove('open');
   layer?.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('drawer-open');
+  if (wasOpen) ModalLockManager.unlock('drawer');
   if (wasOpen && drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
   drawerReturnFocus = null;
 }
 function openDrawer() {
   const layer = $('#cart-drawer');
   if (!layer) return;
-  if (!layer.classList.contains('open')) drawerReturnFocus = document.activeElement;
+  const wasOpen = layer.classList.contains('open');
+  if (!wasOpen) drawerReturnFocus = document.activeElement;
   const host = $('#cart-items');
   if (host) host.innerHTML = renderCartItems();
   updateCartDrawerState();
   layer.classList.add('open');
   layer.setAttribute('aria-hidden', 'false');
   document.body.classList.add('drawer-open');
+  ModalLockManager.lock('drawer');
   layer.querySelector('.modal-close')?.focus();
 }
 
@@ -1518,17 +1677,35 @@ async function copyText(value) {
 function mobileMenu(forceOpen) {
   const nav = $('#mobile-nav');
   if (!nav) return;
-  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !nav.classList.contains('open');
-  if (shouldOpen && !nav.classList.contains('open')) mobileNavReturnFocus = document.activeElement;
+  const wasOpen = nav.classList.contains('open');
+  const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !wasOpen;
+  if (shouldOpen && !wasOpen) mobileNavReturnFocus = document.activeElement;
   nav.classList.toggle('open', shouldOpen);
   nav.setAttribute('aria-hidden', String(!shouldOpen));
   $('[data-action="mobile-menu"]')?.setAttribute('aria-expanded', String(shouldOpen));
-  if (shouldOpen) nav.querySelector('.mobile-nav-links a, .mobile-nav-signin, button')?.focus();
-  else {
+  if (shouldOpen && !wasOpen) {
+    ModalLockManager.lock('mobile');
+    nav.querySelector('.mobile-nav-links a, .mobile-nav-signin, button')?.focus();
+  } else if (!shouldOpen && wasOpen) {
+    ModalLockManager.unlock('mobile');
     const target = mobileNavReturnFocus?.isConnected ? mobileNavReturnFocus : $('[data-action="mobile-menu"]');
     mobileNavReturnFocus = null;
     target?.focus();
   }
+}
+function openExpandedPlayer() {
+  const player = $('#expanded-player');
+  if (!player) return;
+  if (!player.classList.contains('open')) {
+    player.classList.add('open');
+    ModalLockManager.lock('player');
+  }
+}
+function closeExpandedPlayer() {
+  const player = $('#expanded-player');
+  const wasOpen = Boolean(player?.classList.contains('open'));
+  player?.classList.remove('open');
+  if (wasOpen) ModalLockManager.unlock('player');
 }
 function focusSearch() {
   showModal('Search WEMABEATZ', `<form id="search-form" class="search-modal-form">
@@ -1618,8 +1795,8 @@ document.addEventListener('click', async event => {
     else if(action==='toggle-player') { if(state.currentPlayer?.playing) await pauseTrack(); else if(state.currentPlayer) await playTrack(state.currentPlayer); }
     else if(action==='next-track') next();
     else if(action==='previous-track') previous();
-    else if(action==='expand-player') $('#expanded-player')?.classList.add('open');
-    else if(action==='close-player') $('#expanded-player')?.classList.remove('open');
+    else if(action==='expand-player') openExpandedPlayer();
+    else if(action==='close-player') closeExpandedPlayer();
     else if(action==='buy-track') addToCart(trackByKey(button.dataset.track));
     else if(action==='buy-beat-license') {const t=state.catalog.beats.find(x=>String(x.id)===button.dataset.beat);addToCart(t,button.dataset.license);}
     else if(action==='favorite-track') await toggleEngagement('favorite',button.dataset.track);
@@ -1698,14 +1875,23 @@ document.addEventListener('change',async event=>{
 });
 document.addEventListener('keydown',event=>{
   if(event.key==='Escape'){
+    const top = ModalLockManager.top();
+    if (top === 'modal') { closeModal(); event.preventDefault(); return; }
+    if (top === 'drawer') { closeDrawer(); event.preventDefault(); return; }
+    if (top === 'mobile') { mobileMenu(false); event.preventDefault(); return; }
+    if (top === 'player') { closeExpandedPlayer(); event.preventDefault(); return; }
     const themeWasOpen = Boolean($('#theme-menu') && !$('#theme-menu').classList.contains('hidden'));
-    closeModal();closeDrawer();$('#expanded-player')?.classList.remove('open');mobileMenu(false);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');
-    if(themeWasOpen) $('[data-action="theme-menu"]')?.focus();
+    if (themeWasOpen) {
+      $('#theme-menu')?.classList.add('hidden');
+      $('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');
+      $('[data-action="theme-menu"]')?.focus();
+    }
     return;
   }
-  const modal=$('#active-modal .modal') || $('#cart-drawer.open .drawer') || $('#mobile-nav.open .mobile-nav-panel');
-  if(event.key==='Tab'&&modal){
-    const focusable=$$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
+  if(event.key==='Tab'){
+    const modal=ModalLockManager.target();
+    if(!modal) return;
+    const focusable=$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
     if(!focusable.length){event.preventDefault();modal.focus();return;}
     const first=focusable[0],last=focusable[focusable.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
