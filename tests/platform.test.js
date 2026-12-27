@@ -770,7 +770,8 @@ test('checkout presents full accepted licence terms and refuses missing terms sn
   assert.ok(start>=0 && end>start);
   const checkout=main.slice(start,end);
   assert.match(checkout,/item\.license_terms \|\| liveLicense\?\.terms/);
-  assert.match(checkout,/license_templates|candidate\.licenses/);
+  assert.match(checkout,/state\.catalog\.beats/);
+  assert.match(checkout,/beat\?\.licenses/);
   assert.match(checkout,/missingLicenseTerms/);
   assert.match(checkout,/Checkout is blocked until the licence can be loaded/);
   assert.match(checkout,/<input name="accept" type="checkbox" required>/);
