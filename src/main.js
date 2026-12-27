@@ -1763,6 +1763,7 @@ function mobileMenu(forceOpen) {
 function openExpandedPlayer() {
   const player = $('#expanded-player');
   if (!player) return;
+  player.hidden = false;
   if (!player.classList.contains('open')) {
     player.classList.add('open');
     player.setAttribute('aria-hidden','false');
