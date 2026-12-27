@@ -1,29 +1,39 @@
 # Repository map
 
-- `index.html` — Vite entry HTML and root application mount.
-- `src/main.js` — client-side application, routing, page views, account/admin actions and interactions.
-- `src/styles.css` — responsive WEMABEATZ styling, design tokens, motion and components.
-- `src/config.js` — public brand, contact, URL and price configuration; no secrets.
-- `src/lib/api.js` — frontend API helpers.
-- `src/lib/supabase.js` — browser Supabase client bootstrap from public build variables.
-- `src/lib/player.js` — audio/YouTube playback controller and Media Session integration.
-- `src/lib/documents.js` — member card, purchase ticket and licence PDF generation.
-- `src/lib/toast.js` — user notification/toast handling.
-- `src/lib/format.js` — display formatting helpers.
-- `functions/` — Cloudflare Pages Functions (server routes).
-- `functions/_shared/` — common response, Supabase REST/Auth and Paynow validation helpers.
-- `functions/api/catalog.js` — public catalogue reads using the public key and RLS.
-- `functions/api/orders/create.js` — authenticated order creation against database-authoritative prices.
-- `functions/api/payments/` — Paynow checkout/status and manual proof submission.
-- `functions/api/webhooks/paynow.js` — signed provider callback plus independent status verification.
-- `functions/api/download.js` — owner/payment/licence checks and short-lived private file URLs.
-- `functions/api/admin/` — admin-only proof and YouTube sync actions.
-- `functions/beat/[slug].js` — beat-specific SEO metadata and social previews.
-- `supabase/migrations/0001_wemabeatz.sql` — initial schema, RLS, storage buckets, order/ticket/licence triggers and restricted RPC functions.
-- `youtube-sync-worker/` — independently deployed hourly YouTube uploads playlist importer and statistics sampler.
-- `public/assets/` — optimized images made from the supplied logo, bulk-deal art, producer image and profile infographic.
-- `tests/platform.test.js` — Node built-in automated source/security/payment/config checks.
-- `.github/workflows/ci.yml` — GitHub Actions test and Vite build checks.
-- `.env.example` — variable names and descriptions only; no real credentials.
-- `wrangler.toml` — Cloudflare Pages build output / runtime compatibility.
-- `README.md` and `DEPLOYMENT-START-HERE.md` — architecture, provider limitations, deployment and production testing instructions.
+- index.html — Vite entry HTML and SPA mount.
+- src/main.js — SPA route handling, public pages, cart/checkout, account/admin UI and delegated browser actions.
+- src/styles.css — approved WemaBeatz theme tokens, responsive layouts, player and modal styles.
+- src/config.js — public branding, contact addresses, public URLs and marketing configuration; never place secrets here.
+- src/lib/api.js — authenticated frontend API helpers.
+- src/lib/supabase.js — browser Supabase client using only public build variables.
+- src/lib/player.js — selected-track queue and HTML audio preview controller.
+- src/lib/unified-player.js — single YouTube IFrame API controller and Song/Video exclusion.
+- src/lib/documents.js — member card, ticket and licence document generation.
+- src/lib/toast.js — user feedback/toast handling.
+- src/lib/format.js — display formatting helpers.
+- functions/ — Cloudflare Pages Functions.
+- functions/_shared/http.js — HTTP response and request helpers.
+- functions/_shared/supabase.js — server-only Supabase REST/Auth and RBAC helpers.
+- functions/api/catalog.js — public canonical catalogue and active licence data.
+- functions/api/orders/create.js — authenticated, database-priced order creation.
+- functions/api/payments/manual.js — compatibility endpoint forwarding to the owner-scoped manual proof RPC.
+- functions/api/admin/payment-proof.js — administrator-only proof access with short-lived signed URL.
+- functions/api/admin/youtube-lookup.js — server-side YouTube metadata lookup and fallback.
+- functions/api/admin/youtube-save-draft.js — admin-only private YouTube draft queue.
+- functions/api/admin/youtube-sync.js — authenticated Worker sync trigger.
+- functions/api/download.js — buyer ownership/licence checks and short-lived private downloads.
+- functions/beat/[slug].js — published beat SEO/social metadata lookup by slug, UUID or YouTube video ID.
+- supabase/migrations/0001_wemabeatz.sql — initial schema history.
+- supabase/migrations/001_wemabeatz263_full_schema.sql — canonical clean-install schema bootstrap.
+- supabase/migrations/202612... — ordered additive live migrations; preserve applied migration files for migration-history integrity.
+- youtube-sync-worker/ — independently deployed hourly YouTube uploads playlist importer and statistics sampler.
+- public/assets/ — WEMABEATZ brand images and social icons.
+- public/_redirects — SPA deep-link fallback.
+- public/_headers — browser security headers.
+- tests/platform.test.js — Node built-in source/security/database-contract regression tests.
+- .github/workflows/ci.yml — GitHub Actions test and Vite production build.
+- .env.example — safe variable names only; no credential values.
+- wrangler.toml — Cloudflare Pages build output and compatibility settings.
+- README.md — current architecture, limits and development guide.
+- DEPLOYMENT-START-HERE.md — Supabase, Google OAuth, Pages, Worker and manual payment operations.
+- BUILD_LEDGER.md — phase, bug, requirement and acceptance evidence.
