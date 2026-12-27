@@ -545,3 +545,32 @@ test('player uses privacy-enhanced YouTube iframe and removes the iframe when So
   assert.match(player, /async function switchMode\(mode\)[\s\S]*?destroyYouTube\(\)[\s\S]*?restoreSongAudio\(\)/);
 });
 
+
+
+test('app loads one unified player controller and delegates legacy play controls to it', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(main, /^import '\.\/lib\/unified-player\.js';/);
+  assert.match(player, /button\.dataset\.wemaPlayerAction='toggle'/);
+  assert.match(player, /event\.stopImmediatePropagation\(\)/);
+  assert.match(player, /window\.WemaUnifiedPlayer/);
+});
+
+test('YouTube-only tracks disable Song mode and do not use a fake audio clock', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(player, /const available=hasSongSource\(\)/);
+  assert.match(player, /songButton\.disabled=!available/);
+  assert.match(player, /duration > 0 \? formatTime\(duration\) : '--:--'/);
+  assert.match(player, /else if \(PLAYER_STATE\.mode === 'song'\)/);
+});
+
+test('mini-player is one-row on narrow screens and has a dismiss X', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(player, /className = 'wema-mini-close'/);
+  assert.match(player, /aria-label','Stop and close player'/);
+  assert.match(styles, /#player-bar\{[^}]*flex-wrap:nowrap!important/s);
+  assert.match(styles, /#player-bar \.wema-mini-close/);
+  assert.match(styles, /#player-bar \.wema-mini-progress/);
+});
+
