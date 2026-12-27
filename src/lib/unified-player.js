@@ -171,7 +171,7 @@ function ensureModeControls() {
     controls.className = 'wema-player-mode';
     controls.setAttribute('role','group');
     controls.setAttribute('aria-label','Playback mode');
-    controls.innerHTML = '<button type="button" class="wema-player-mode-button" data-wema-player-mode="song" aria-pressed="true">🎵 Song</button><button type="button" class="wema-player-mode-button" data-wema-player-mode="video" aria-pressed="false">🎬 Video</button>';
+    controls.innerHTML = '<div class="wema-player-mode-switch"><button type="button" class="wema-player-mode-button" data-wema-player-mode="song" aria-pressed="true">🎵 Song</button><button type="button" class="wema-player-mode-button" data-wema-player-mode="video" aria-pressed="false">🎬 Video</button></div><div class="wema-player-transport"><button type="button" data-wema-player-action="previous" aria-label="Previous track" title="Previous">‹</button><button type="button" data-wema-player-action="toggle" data-wema-play-toggle aria-label="Play playback" title="Play or pause">▶</button><button type="button" data-wema-player-action="next" aria-label="Next track" title="Next">›</button><label class="wema-player-seek"><span data-wema-current-time>0:00</span><input data-wema-seek type="range" min="0" max="1000" step="1" value="0" aria-label="Seek playback"><span data-wema-total-time>--:--</span></label><label class="wema-player-volume"><span aria-hidden="true">Vol</span><input data-wema-volume type="range" min="0" max="100" value="80" aria-label="Volume"></label></div>';
     const art = root.querySelector('#expanded-art');
     target.insertBefore(controls, art || target.firstChild);
   }
@@ -262,6 +262,20 @@ async function mountYouTubeVideo(videoId) {
   });
 }
 
+function clickExistingTransport(direction) {
+  const candidates = direction === 'next'
+    ? ['[data-action="next-track"]','[data-action="player-next"]','[data-action="next"]','.player-next']
+    : ['[data-action="previous-track"]','[data-action="prev-track"]','[data-action="player-previous"]','[data-action="previous"]','.player-previous'];
+  for (const selector of candidates) {
+    const button = document.querySelector(selector);
+    if (button && !button.hasAttribute('data-wema-player-action')) {
+      button.click();
+      return;
+    }
+  }
+  window.dispatchEvent(new CustomEvent('wema:player-transport',{detail:{direction}}));
+}
+
 function updateModePlaybackState() {
   const playing = PLAYER_STATE.mode === 'video'
     ? PLAYER_STATE.youtube?.getPlayerState?.() === 1
@@ -334,6 +348,8 @@ function stopAll() {
   if (bar) {
     bar.classList.remove('visible','active','playing','open');
     bar.setAttribute('aria-hidden','true');
+    bar.hidden = true;
+    bar.dataset.wemaDismissed = 'true';
   }
   PLAYER_STATE.youtube = null;
   window.dispatchEvent(new CustomEvent('wema:player-stop'));
@@ -392,6 +408,11 @@ function syncPlayerDom() {
     const initialMode=videoId && !hasAudio ? 'video' : 'song';
     if(videoId) PLAYER_STATE.videoId=videoId;
     setModeUI(initialMode);
+    if(initialMode==='video' && videoId){
+      window.setTimeout(()=>mountYouTubeVideo(videoId).catch(error=>{
+        window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}}));
+      }),80);
+    }
   }
 }
 
@@ -411,6 +432,12 @@ function initUnifiedPlayer() {
         const root=document.querySelector('#expanded-player');
         root?.classList.remove('open');
         root?.setAttribute('aria-hidden','true');
+      } else if(action.dataset.wemaPlayerAction==='toggle') {
+        playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}})));
+      } else if(action.dataset.wemaPlayerAction==='next') {
+        clickExistingTransport('next');
+      } else if(action.dataset.wemaPlayerAction==='previous') {
+        clickExistingTransport('previous');
       }
       return;
     }
@@ -418,6 +445,15 @@ function initUnifiedPlayer() {
     if(toggle){ event.preventDefault(); playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}}))); }
   });
   document.addEventListener('input',event=>{
+    if(event.target.matches('[data-wema-volume]')){
+      const volume=Math.max(0,Math.min(100,Number(event.target.value)));
+      if(PLAYER_STATE.mode==='video' && PLAYER_STATE.youtube){
+        PLAYER_STATE.youtube.setVolume?.(volume);
+        if(volume===0) PLAYER_STATE.youtube.mute?.(); else PLAYER_STATE.youtube.unMute?.();
+      } else {
+        allAudio().forEach(audio=>audio.volume=volume/100);
+      }
+    }
     if(event.target.matches('[data-wema-seek]')){
       const duration=PLAYER_STATE.mode==='video'
         ? Number(PLAYER_STATE.youtube?.getDuration?.()||0)
