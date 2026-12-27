@@ -526,7 +526,7 @@ test('mini-player exit destroys both sources and releases the expanded player ov
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
-  assert.match(player, /data-wema-player-action = 'stop'/);
+  assert.match(player, /close.dataset.wemaPlayerAction = 'stop'/);
   assert.match(player, /function stopAll\(\)/);
   assert.match(player, /destroyYouTube\(\)/);
   assert.match(player, /audio\.removeAttribute\('src'\)/);
