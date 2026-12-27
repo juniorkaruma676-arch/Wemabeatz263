@@ -1,192 +1,173 @@
-# WEMABEATZ — Deploy the rebuild from zero
+# WEMABEATZ263 — Production deployment and operations guide
 
-This is the deployment runbook for the new multi-file platform. Do **not** replace the project with only `index.html`: the API routes, database migration, private downloads, Paynow verification and YouTube Worker are separate files by design.
+This runbook describes the existing multi-file WEMABEATZ263 application. Do not replace the repository with a single HTML file: the frontend, Cloudflare Pages Functions, Supabase migrations, Storage policies and YouTube Worker are separate parts of the application.
 
-## Before you start
+## Connected services
 
-Create or access these accounts:
+- GitHub repository: juniorkaruma676-arch/Wemabeatz263, branch main
+- Cloudflare Pages project: wemabeatz263
+- Production website: https://wemabeatz263.pages.dev
+- Supabase project: ykryezwminmmwhjmexjy
+- YouTube channel: https://www.youtube.com/@Prod.Wemabeatz263
+- YouTube sync Worker: wemabeatz-youtube-sync
 
-1. GitHub — source repository.
-2. Cloudflare — Pages site and the scheduled YouTube Worker.
-3. Supabase — Auth, PostgreSQL database and private/public object storage.
-4. Google Cloud — Google OAuth and YouTube Data API v3.
-5. Paynow Zimbabwe — merchant integration and sandbox/production credentials, when approved.
+## 1. GitHub and build
 
-A small first deployment may fit free tiers, but payment fees, mail delivery, database/storage usage and commercial traffic can create charges. Do not treat a free tier as guaranteed permanent free hosting.
+1. Keep the complete repository structure.
+2. Cloudflare Pages build preset is Vite.
+3. Build command: npm run build.
+4. Output directory: dist.
+5. Run npm test and npm run build before merging/deploying.
+6. Confirm the corresponding GitHub Actions run passes before considering a commit ready for production.
 
-## Step 1 — Create a fresh GitHub repository
+## 2. Supabase
 
-1. Download and extract `WEMABEATZ-NEW-PLATFORM.zip`.
-2. Create a new empty repository, for example `wemabeatz-platform`.
-3. Upload the **contents** of the extracted folder, preserving every folder (`src`, `functions`, `public`, `supabase`, `youtube-sync-worker`, `tests`, `docs`).
-4. Do not upload `.env` files, `.dev.vars`, API keys, passwords or service-role credentials.
-5. The repository root must contain `package.json`, `index.html`, `vite.config.js` and `wrangler.toml`.
+Project URL: https://ykryezwminmmwhjmexjy.supabase.co
 
-## Step 2 — Supabase project (already connected)
+1. Open Supabase Dashboard and verify the project is healthy.
+2. Keep the already-applied migration history. Do not run the canonical bootstrap over a populated production database.
+3. Apply only new timestamped additive migrations in version order and verify each migration is recorded.
+4. The clean-install bootstrap is supabase/migrations/001_wemabeatz263_full_schema.sql.
+5. Preserve RLS and Storage policies. Do not make payment proofs, master audio, stems, receipts or generated documents public.
+6. Confirm Storage plan/global upload cap before enabling any promised large-media upload limit.
+7. Configure Auth → URL Configuration:
+   - Site URL: https://wemabeatz263.pages.dev
+   - Redirect URL: https://wemabeatz263.pages.dev/auth/callback
+   - Add only the preview/local redirect URLs that are actually required.
+8. Configure Auth → Providers → Google with the real OAuth Client ID and Client Secret from Google Cloud Console. Never paste the client secret into this repository or public browser config.
+9. Keep email verification enabled and configure a verified sender domain/SMTP provider for reliable production email.
 
-The Supabase project `ykryezwminmmwhjmexjy` is already connected to this deployment. The initial WEMABEATZ263 schema migration `wemabeatz263_platform_schema` has been applied successfully. The existing generic tables that conflicted with the new schema were renamed with a `legacy_` prefix; they were empty when checked. Do **not** rerun the migration on this project.
+## 3. Google Cloud OAuth
 
-1. Open the existing project in Supabase. Use a strong unique database password and store it in a password manager.
-2. Open **SQL Editor**.
-3. Open `supabase/migrations/0001_wemabeatz.sql` from this repository, copy its entire contents and run it once against the new empty project.
-4. Confirm the tables, functions, RLS policies and five storage buckets were created. Do not rerun the full migration blindly on an existing production database; take a backup and use a reviewed migration plan for an existing project.
-5. Open **Project Settings → API**. Keep the project URL, publishable/anon key and service-role key available for the correct configuration steps. The service-role key is server-only and must never be prefixed with `VITE_`.
+In Google Cloud Console → APIs & Services → Credentials:
 
-### Supabase Auth settings
+- Create or use an OAuth 2.0 Web Client.
+- Authorized JavaScript origin: https://wemabeatz263.pages.dev
+- Authorized redirect URI: https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback
 
-1. In **Authentication → URL Configuration**, set the Site URL to `https://wemabeatz263.pages.dev` (or the final custom domain).
-2. Add the production callback/redirect URLs used by the app, including `https://wemabeatz263.pages.dev/**`.
-3. Enable email sign-up and email confirmations.
-4. Configure a real SMTP provider and branded sender. The built-in default email service is not intended as a dependable production mail service. Configure SPF, DKIM and DMARC for a domain you control where possible.
-5. In **Authentication → Providers → Google**, enable Google only after the Google OAuth client has been created in Step 3.
+The Google redirect URI is Supabase's provider callback. Supabase then redirects the user to the application's /auth/callback route. These are two different URLs. Do not substitute the application callback for the Supabase provider callback.
 
-### Create the initial administrator role
+After saving the client in Supabase, test:
+- new customer registration and email confirmation
+- Google sign-in for an ordinary account
+- Google sign-in for the configured administrator
+- sign-out, recovery email and password update
+- expired/denied OAuth flow and a safe redirect back to the application
 
-1. Register the admin email as a normal customer through the website after the first deployment, or create the user through Supabase Auth.
-2. Find the new user's UUID in **Authentication → Users**.
-3. In SQL Editor, run this query, replacing the email with the actual administrator email:
+## 4. Cloudflare Pages settings
 
-```sql
-insert into public.user_roles(user_id, role)
-select id, 'admin'
-from auth.users
-where lower(email) = lower('YOUR_ADMIN_EMAIL')
-on conflict do nothing;
-```
+Build-time public variables, separately configured for Production and Preview:
 
-4. Sign out and sign in again. Open `/admin`.
-5. The role is checked by Supabase RLS and server-side functions; changing browser storage cannot grant admin access.
+- VITE_SUPABASE_URL
+- VITE_SUPABASE_ANON_KEY
+- VITE_SITE_URL
+- VITE_YOUTUBE_CHANNEL_URL
+- VITE_YOUTUBE_CHANNEL_HANDLE
+- VITE_GOOGLE_OAUTH_ENABLED=true or false
 
-## Step 3 — Configure Google OAuth
+Server-only Pages Function variables/secrets:
 
-1. Create/select a project in Google Cloud Console.
-2. Configure the OAuth consent screen and create an OAuth 2.0 Web application client.
-3. In Supabase **Authentication → Providers → Google**, copy the callback URL shown by Supabase.
-4. Add that exact URL to Google's Authorized redirect URIs. Add your Cloudflare site origin to Authorized JavaScript origins if requested.
-5. Paste the Google Client ID and Client Secret into Supabase's Google provider configuration, not into this repository.
-6. Enable the provider and test new sign-in, returning sign-in, consent denial and callback.
+- SUPABASE_URL
+- SUPABASE_ANON_KEY
+- SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY where supported by the server code
+- SITE_URL
+- YOUTUBE_SYNC_URL
+- YOUTUBE_SYNC_SECRET
+- YOUTUBE_API_KEY only for server-side YouTube metadata lookups
+- RESEND_API_KEY only after outbound mail is configured
 
-## Step 4 — Cloudflare Pages (already connected and deployed)
+Rules:
 
-A Pages project named `wemabeatz263` is already connected to GitHub repository `juniorkaruma676-arch/Wemabeatz263`, branch `main`. Its build command is `npm run build`, output folder is `dist`, and the first production build/deployment completed successfully. The canonical address is `https://wemabeatz263.pages.dev`.
+- Never put a service-role/secret key in a VITE_ variable.
+- Never commit credential values to GitHub.
+- Use distinct Preview and Production secrets.
+- Do not expose raw secret values in logs or diagnostic output.
 
-The configured build values include the Supabase project URL, public browser key, production site URL, YouTube channel handle and Node.js 22. Use the following settings only if you need to recreate the Pages project:
+## 5. Google Auth callback and app routes
 
-1. In Cloudflare, open **Workers & Pages → Create → Pages → Connect to Git**.
-2. Select the WEMABEATZ263 GitHub repository.
-3. Use:
-   - Framework preset: `Vite`
-   - Root directory: `/`
-   - Build command: `npm install && npm run build` (or `npm run build` after Cloudflare dependency installation)
-   - Build output directory: `dist`
-4. Add the following **build-time public variables** for Production and Preview:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_SITE_URL`
-   - `VITE_YOUTUBE_CHANNEL_URL`
-   - `VITE_YOUTUBE_CHANNEL_HANDLE`
-5. Add these **Pages Functions secrets/bindings** separately. Never put these values in `src/config.js`, a `VITE_` variable or GitHub:
-   - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `SITE_URL`
-   - `PAYNOW_INTEGRATION_ID` (only after merchant access)
-   - `PAYNOW_INTEGRATION_KEY` (only after merchant access)
-   - `YOUTUBE_SYNC_URL` (after Worker deployment)
-   - `YOUTUBE_SYNC_SECRET` (same high-entropy secret set on Worker)
-6. Deploy the site. Cloudflare Pages detects the root `functions/` directory and deploys the API routes with the site.
-7. Check `/`, `/discover`, `/store`, `/bulk`, `/about`, `/placements`, `/services`, `/contact`, `/account`, `/admin`, `/api/catalog` and an individual beat URL.
+The Pages SPA fallback in public/_redirects must remain:
 
-## Step 5 — Configure automatic YouTube imports
+    /* /index.html 200
 
-1. In Google Cloud Console enable **YouTube Data API v3**.
-2. Create an API key restricted to YouTube Data API v3. Do not add the key to Vite or browser code.
-3. Open `youtube-sync-worker/` in a terminal and deploy the Worker using Wrangler:
+Verify direct refresh and deep links for /, /discover, /store, /bulk, /beat/<slug>, /account, /admin and /auth/callback. Admin pages and RPCs must continue to rely on PostgreSQL role checks; hiding a link in the browser is not an authorization control.
 
-```bash
-npx wrangler deploy
-```
+## 6. YouTube Worker
 
-4. In the Worker secret settings, add:
-   - `YOUTUBE_API_KEY`
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `SYNC_SECRET`
-5. Set the Worker variable `YOUTUBE_CHANNEL_HANDLE=prod.wemabeatz263`. If handle lookup fails, set `YOUTUBE_CHANNEL_ID` to the channel's canonical ID.
-6. Copy the deployed Worker URL to Pages secret `YOUTUBE_SYNC_URL`.
-7. Set the exact same random high-entropy value in Pages `YOUTUBE_SYNC_SECRET` and Worker `SYNC_SECRET`.
-8. The included Worker schedule is hourly. Use Admin → YouTube imports → Sync now for a manual run.
+The Worker reads public uploads and public metadata/statistics. It does not download source audio or establish resale rights.
 
-**YouTube limitation:** the import creates a website entry with an embedded YouTube preview, thumbnail, publish date and public statistics. It does not download a WAV/MP3 master or grant resale rights. A YouTube-only entry is not purchasable. To sell it, the admin must upload the actual master audio, set a cover, add an active licence and publish it as a manual product linked to that YouTube video ID.
+1. Enable YouTube Data API v3.
+2. Restrict the API key to YouTube Data API v3.
+3. Deploy from youtube-sync-worker/ using Wrangler.
+4. Configure Worker secret bindings:
+   - YOUTUBE_API_KEY
+   - SUPABASE_URL
+   - SUPABASE_SERVICE_ROLE_KEY or supported SUPABASE_SECRET_KEY
+   - SYNC_SECRET
+5. Configure YOUTUBE_CHANNEL_HANDLE=prod.wemabeatz263.
+6. Set Pages YOUTUBE_SYNC_URL to the deployed Worker URL.
+7. Set Pages YOUTUBE_SYNC_SECRET equal to Worker SYNC_SECRET.
+8. Verify the hourly cron trigger and test one manual Admin Studio sync.
+9. Check public import count and latest import timestamp in public.youtube_imports.
+10. The Worker still needs to consult public.suppressed_youtube_ids before future channel sync can guarantee deleted entries are not re-created.
 
-## Step 6 — Configure Paynow
+## 7. Manual checkout and payment approval
 
-1. Apply for a Paynow Zimbabwe merchant/integration account.
-2. Start with sandbox credentials and test all result/callback flows.
-3. Add `PAYNOW_INTEGRATION_ID` and `PAYNOW_INTEGRATION_KEY` as Cloudflare Pages secrets.
-4. Set the result/webhook URL to `https://YOUR_DOMAIN/api/webhooks/paynow` in the merchant configuration where required.
-5. Set `SITE_URL` to the canonical https origin.
-6. Verify the returned hash and the independent server-side status poll before enabling production credentials.
-7. Ask Paynow to confirm which payment methods are enabled on the merchant account and how `Awaiting Delivery`/merchant acknowledgement affects settlement.
+The application uses manual proof-of-payment approval. The customer-facing methods are distinct from the internal manual_offline database adapter.
 
-The order is not marked paid because a customer returns to the site. The server checks the signed provider response and a second status lookup before issuing the ticket/licence. Confirm the settlement and delivery-acknowledgement procedure with Paynow before accepting real funds.
+Live settings are stored in public.site_settings under manual_payment_methods. Checkout renders only a method whose enabled flag is true and whose required receiver data is present.
 
-## Step 7 — EcoCash, PayPal and Western Union
+Current production configuration:
+- EcoCash is enabled.
+- PayPal is disabled until a verified receiver email or payment URL is supplied.
+- Western Union is disabled until a verified receiver name and location are supplied.
 
-- **EcoCash:** the included manual route can open the customer's EcoCash USSD menu. A website link cannot prefill the EcoCash PIN, initiate a trusted merchant push or debit a wallet. For automatic push, obtain official EcoCash Online Payments merchant access and integrate the approved API server-side; alternatively use EcoCash through Paynow if your merchant account has that channel enabled.
-- **PayPal:** the current PayPal.me address is a manual payment path and proof/review. It is not an automatic verified Checkout integration. Obtain a merchant Checkout account and verify Zimbabwe eligibility/settlement before implementing the API.
-- **Western Union:** manual reference and proof review is intentional; uploaded screenshots must never be treated as automatically verified.
+Workflow:
 
-## Step 8 — Upload beats and start selling
+1. Buyer selects beat(s), licence tier or bulk package.
+2. Buyer reviews the applicable terms, enters legal name and typed signature, and accepts.
+3. Order is created server-side using database beat/licence/package pricing.
+4. Buyer pays outside the website and enters the transaction reference. A proof image/PDF may optionally be uploaded to the private payment-proofs bucket.
+5. submit_manual_payment_proof_v2 checks the buyer/order, selected method, reference and proof-object ownership. It records payment_method separately from provider=manual_offline and moves the order to pending_payment_review.
+6. Administrator independently checks the real merchant account/transaction and calls confirm_order_payment_atomic or reject_order_atomic with a reason.
+7. Successful approval creates immutable receipt/licence snapshots, writes audit and inbox records and updates the order within the database transaction.
 
-1. Sign in with the admin role.
-2. Open Admin → Beats.
-3. Upload cover artwork, audio preview and the actual MP3 master.
-4. Upload the WAV master as well if offering Premium.
-5. Add the title, featured artist, genre, BPM, key, description and optional YouTube video ID.
-6. Set `.99` prices and publish.
-7. Verify preview playback, checkout amount, successful test payment, ticket and downloadable licence before announcing the beat.
-8. Keep original WAV/stems in private storage. Do not paste master URLs into social posts.
+An EcoCash USSD link only opens the customer's handset menu. It does not prefill a PIN or initiate a trusted merchant push. Never auto-approve from a screenshot, browser redirect or customer-provided claim alone.
 
-## Step 9 — Local checks and CI
+## 8. Storage and large media
 
-Use Node.js 22 or newer:
+Private buckets include beat-masters, beat-stems, payment-proofs and wema-documents. Public artwork/previews are separate.
 
-```bash
-npm install
-npm test
-npm run build
-```
+- Do not commit large audio/WAV/stem/ZIP assets to GitHub.
+- Do not bundle large media into Pages static assets.
+- Use Supabase Storage resumable TUS for uploads above the normal direct-upload threshold or a verified R2 multipart/presigned architecture.
+- Display upload progress, speed, retry/cancel and selected-file details in Admin Studio.
+- Verify the plan-level storage limit; a bucket file_size_limit alone does not guarantee the whole project plan permits that object size.
 
-A GitHub Actions workflow in `.github/workflows/ci.yml` runs the tests and Vite build on pushes and pull requests. Merge only after the workflow is green.
+A customer download can be signed only after order/ownership/licence checks and only if the underlying private media object exists.
 
-## Step 10 — Production acceptance test
+## 9. Admin account and security
 
-Before public launch, test on an actual Android phone and an iPhone Safari session, plus desktop Chrome/Firefox:
+1. Register the owner/admin account through the normal Supabase Auth process.
+2. Confirm the correct auth user ID in Supabase Dashboard.
+3. Promote that exact user to super_admin using a reviewed SQL operation; do not guess by email display or expose personal details publicly.
+4. Verify public.profiles.role and the active suspension state.
+5. Test an ordinary customer's denial of the Admin route and protected RPCs.
+6. Enable MFA for GitHub, Cloudflare, Supabase and Google accounts.
+7. Rotate any credential that has previously been exposed and use a unique password.
 
-- Email confirmation, Google OAuth, sign-out, reset password, session expiry
-- Public YouTube imports, manual catalogue, search, filter and sort
-- Audio preview, YouTube embed, queue, pause, seek and mobile playback
-- Basic MP3 and Premium WAV access, cross-account denial, expired signed link
-- Bulk selection exact count and the server-calculated total
-- Paynow sandbox success, pending, cancel, bad hash, duplicate callback and independent status check
-- Manual proof submission, admin approval/rejection and audit record
-- One-time ticket code, unchanged re-download, buyer-specific licence PDF
-- Admin-only upload/edit/feature/unpublish/republish controls
-- Collaboration form, notifications, all social/contact links and all deep-link refreshes
+## 10. Release checks
 
-## Security before launch
+Before sign-off, verify:
 
-- Change the admin password shared in the project conversation. It has been exposed and must not be reused.
-- Use unique, strong passwords and enable MFA on Cloudflare, GitHub, Supabase, Google and payment-provider accounts.
-- Set separate Preview and Production secrets.
-- Restrict the YouTube API key to YouTube Data API v3.
-- Keep the Supabase service-role key and Paynow integration key server-only.
-- Take a database backup before applying later migrations or making schema changes.
-- Have the licensing terms and consumer disclosures reviewed by a Zimbabwean legal professional.
+- GitHub Actions tests and production build pass for the deployed commit.
+- Latest Pages Production deployment is successful and matches that commit.
+- Supabase health checks, Auth, storage, RLS, Realtime and migration history are healthy.
+- Google OAuth works in a real browser for ordinary and admin roles.
+- The public Store displays canonical products with correct prices and licence links.
+- Bulk package server totals match database values.
+- Real proof submission and administrator confirmation/rejection work end-to-end.
+- Receipt, licence and private download links are delivered to the buyer account.
+- Player source exclusion, clock, seek, volume and stop controls work on Android Chrome and iPhone Safari.
+- 360px, tablet, desktop and large-screen layouts have no clipping or horizontal overflow.
 
-## Current deployment and remaining production setup
-
-The WEMABEATZ263 site is deployed on Cloudflare Pages and linked to GitHub. The Supabase project is connected, the database migration is applied, and the public client configuration is set in Cloudflare Pages. The initial production build completed successfully. This is a live deployed website, but it is **not yet a production-ready sales platform** until the server-only credentials and external providers below are configured.
-
-Still required: `SUPABASE_SERVICE_ROLE_KEY` as a Cloudflare Pages secret; Supabase Auth Site URL/redirect allow-list and email delivery; Google OAuth client credentials; YouTube Data API key and Worker secrets; Paynow merchant integration ID/key. These credentials are not available from the connected integrations in this session and must be created/retrieved in their respective provider dashboards. Never commit them to GitHub or put them in `VITE_` variables. Direct EcoCash merchant push, automated PayPal verification, Paynow delivery acknowledgement, formal royalty accounting, realtime support chat, browser push, full visual CMS/media library, admin MFA enforcement and handwritten/qualified electronic signatures still require additional work or provider access. The typed buyer/seller names in PDF agreements are not a qualified electronic signature.
+Do not call the release production-verified until the external provider and real-device steps above have been performed.
