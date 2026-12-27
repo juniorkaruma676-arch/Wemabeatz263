@@ -418,7 +418,7 @@ function accountPage() {
 function adminPage() {
   if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.') }<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
   if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.') }<section class="section"><div class="container notice">The admin role must be granted by a database owner in Supabase. Do not add admin status in browser storage.</div></section>`;
-  const tabs = [['overview','Overview'],['beats','Beats'],['youtube','YouTube imports'],['orders','Orders'],['collabs','Enquiries'],['licenses','Licences'],['settings','Settings']];
+  const tabs = [['overview','Overview'],['beats','Beats'],['youtube','YouTube imports'],['orders','Orders'],['identity','Identity requests'],['collabs','Enquiries'],['licenses','Licences'],['settings','Settings']];
   return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage releases, imported videos, beat inventory, pricing, licences and orders.')}
     <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label])=>`<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
 }
@@ -428,6 +428,7 @@ function adminPanel() {
   if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="form-field"><label>Cover artwork *</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="form-field"><label>Audio preview MP3 *</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></div><div class="form-field"><label>Master MP3 (required for sale · max 50 MB) *</label><input name="master_mp3" type="file" accept="audio/mpeg,audio/mp3" required></div><div class="form-field"><label>Master WAV (optional · enables Premium licence · max 50 MB)</label><input name="master_wav" type="file" accept="audio/wav,audio/x-wav"></div><div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">An MP3 master is required before publishing. Supplying a WAV master also enables the Premium licence. Masters are private and downloads are licence-checked.</p></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
   if (state.adminTab === 'youtube') return `<div class="panel" style="padding:22px"><div class="section-head"><div><span class="eyebrow">Official channel feed</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div><p class="small muted">Public uploads from @${esc(CONFIG.youtubeHandle)} can appear here as preview entries. A video becomes a saleable beat only after an administrator adds the artwork, licence and authorised master files.</p>${state.catalog.youtube.length ? `<div class="music-grid">${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>` : '<div class="track-empty"><strong>No channel uploads are imported.</strong><p>The website currently has no synced YouTube video records.</p></div>'}</div>`;
   if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
+  if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
   if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
   return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Secrets are set only in Cloudflare and Supabase dashboards.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Paynow: ${CONFIG.siteUrl}/api/webhooks/paynow<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
@@ -720,6 +721,21 @@ async function loadAdminTab() {
     const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,payments(id,provider,status,amount_cents,customer_reference,proof_path,created_at,review_note)').order('created_at',{ascending:false}).limit(80);
     const host = $('#admin-orders');
     if (host) host.innerHTML = error ? 'Unable to load orders.' : (data||[]).map(o=>`<div class="order-card"><strong>${esc(o.order_code)}</strong><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)} · ${esc(o.status)} · ${esc(o.buyer_name || 'Customer')}</p><span class="small">${esc(o.payment_method || 'Payment method pending')}</span>${o.ticket_code?`<p class="small gold">Ticket ${esc(o.ticket_code)}</p>`:''}${(o.payments||[]).map(pay=>`<div class="notice" style="margin-top:10px"><strong>${esc(pay.provider)} · ${esc(pay.status)}</strong><p class="small">${money(pay.amount_cents)} · Ref: ${esc(pay.customer_reference || 'Not supplied')}</p>${pay.proof_path?`<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="${esc(pay.id)}">View proof</button>`:''}${pay.status==='manual_review'?`<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-payment="${esc(pay.id)}" data-approve="true">Approve verified payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-payment="${esc(pay.id)}" data-approve="false">Reject proof</button></div>`:''}${pay.review_note?`<p class="small muted">${esc(pay.review_note)}</p>`:''}</div>`).join('')}</div>`).join('') || '<p class="muted">No orders have been placed.</p>';
+  }
+  if (state.adminTab === 'identity') {
+    const { data, error } = await supabase.from('profile_change_requests')
+      .select('id,user_id,requested_fields,old_values,proposed_values,reason,status,review_note,created_at')
+      .order('created_at',{ascending:false}).limit(100);
+    const host = $('#admin-identity-requests');
+    if (host) host.innerHTML = error ? 'Unable to load identity requests.' : (data || []).map(item => {
+      const requestId = esc(item.id);
+      const accountRef = esc(item.user_id.slice(0,8));
+      const values = '<div class="identity-request-values"><div><span>Previous details</span><pre>' + esc(JSON.stringify(item.old_values || {}, null, 2)) + '</pre></div><div><span>Proposed details</span><pre>' + esc(JSON.stringify(item.proposed_values || {}, null, 2)) + '</pre></div></div>';
+      const controls = item.status === 'pending'
+        ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-profile-change" data-request="' + requestId + '" data-approve="true">Approve &amp; apply</button><button class="btn btn-sm btn-ghost" data-action="admin-review-profile-change" data-request="' + requestId + '" data-approve="false">Reject</button></div>'
+        : '';
+      return '<article class="order-card"><div class="identity-request-heading"><strong>Request ' + esc(item.id.slice(0,8).toUpperCase()) + '</strong><span class="status-pill">' + esc(item.status) + '</span></div><p class="small muted">Account reference: ' + accountRef + ' · ' + date(item.created_at) + '</p><p class="small"><strong>Fields:</strong> ' + esc((item.requested_fields || []).join(', ')) + '</p>' + values + '<p class="small muted">' + esc(item.reason) + '</p>' + controls + (item.review_note ? '<p class="small muted">' + esc(item.review_note) + '</p>' : '') + '</article>';
+    }).join('') || '<p class="muted">No identity change requests have been submitted.</p>';
   }
   if (state.adminTab === 'collabs') {
     const { data, error } = await supabase.from('collaboration_requests').select('id,name,email,country,request_type,details,status,created_at').order('created_at',{ascending:false}).limit(100);
@@ -1023,20 +1039,87 @@ async function adminUpload(form) {
   }
 }
 
+function openProfileChangeRequest() {
+  if (!state.user || !state.profile) throw new Error('Sign in to request an identity change.');
+  const body = [
+    '<p class="small muted">Select the registered details you need corrected. PostgreSQL captures the actual previous values; an administrator must review the request before any identity detail changes.</p>',
+    '<form id="profile-change-request-form" class="form-grid">',
+    '<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="fields" value="full_name"><span>Full name</span></label><input name="full_name" maxlength="120" autocomplete="off" placeholder="Correct full name"></div>',
+    '<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="fields" value="phone"><span>Phone number</span></label><input name="phone" type="tel" maxlength="32" autocomplete="off" placeholder="Correct phone number"></div>',
+    '<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="fields" value="username"><span>Username</span></label><input name="username" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocomplete="off" placeholder="Username"></div>',
+    '<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="fields" value="artist_name"><span>Artist name</span></label><input name="artist_name" maxlength="120" autocomplete="off" placeholder="Artist name"></div>',
+    '<div class="form-field full"><label for="profile-change-reason">Reason for this request *</label><textarea id="profile-change-reason" name="reason" required minlength="10" maxlength="2000" rows="3" placeholder="Explain which detail needs correcting and why."></textarea></div>',
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit request for admin review</button><p class="form-help">Email changes use a separate verified Supabase Auth process. This request form does not change your login email.</p></div>',
+    '</form>'
+  ].join('');
+  showModal('Request a detail change', body);
+}
+
+async function submitProfileChangeRequest(form) {
+  if (!supabase || !state.user) throw new Error('Sign in to request an identity change.');
+  const fields = [...form.querySelectorAll('input[name="fields"]:checked')].map(input => input.value);
+  if (!fields.length) throw new Error('Select at least one detail to change.');
+  const fd = new FormData(form);
+  const proposedValues = {};
+  for (const field of fields) {
+    const value = String(fd.get(field) || '').trim();
+    if (!value) throw new Error('Enter the proposed ' + field.replace('_', ' ') + '.');
+    proposedValues[field] = value;
+  }
+  const reason = String(fd.get('reason') || '').trim();
+  if (reason.length < 10) throw new Error('Explain why the change is needed (at least 10 characters).');
+  const submit = form.querySelector('[type="submit"]');
+  if (submit) { submit.disabled = true; submit.textContent = 'Submitting request…'; }
+  try {
+    const { error } = await supabase.from('profile_change_requests').insert({
+      user_id: state.user.id,
+      requested_fields: fields,
+      old_values: {},
+      proposed_values: proposedValues,
+      reason,
+      status: 'pending'
+    });
+    if (error) throw error;
+    closeModal();
+    toast('Your detail change request has been sent for administrator review.', 'success', 6500);
+  } finally {
+    if (submit?.isConnected) { submit.disabled = false; submit.textContent = 'Submit request for admin review'; }
+  }
+}
+
+async function reviewProfileChange(requestId, approve) {
+  if (!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
+  const note = approve
+    ? 'Approved after administrator review.'
+    : (window.prompt('Reason for rejecting this identity change request:', 'The requested change could not be verified.') || '').trim();
+  if (!approve && note.length < 5) throw new Error('Enter a clear rejection reason of at least 5 characters.');
+  const { error } = await supabase.rpc('approve_profile_change_atomic', {
+    p_request_id: requestId,
+    p_approve: approve,
+    p_note: note || null
+  });
+  if (error) {
+    if (/Email changes require the verified Supabase Auth/i.test(error.message || '')) {
+      throw new Error('Email changes require the verified account-email process. No login identity was changed.');
+    }
+    throw error;
+  }
+  await loadAdminTab();
+  toast(approve ? 'Profile details updated and audit logged.' : 'Identity change request rejected and logged.', 'success');
+}
+
 async function updateProfile(form) {
   if (!supabase || !state.user) throw new Error('Sign in to update your profile.');
-  const fd=new FormData(form);
-  const full_name=String(fd.get('full_name')||'').trim();
-  const country=String(fd.get('country')||'').trim();
-  const phone=String(fd.get('phone')||'').trim();
-  if(full_name.length<2) throw new Error('Enter your full name.');
-  const {error:profileError}=await supabase.from('profiles').update({full_name,country,phone,updated_at:new Date().toISOString()}).eq('id',state.user.id);
-  if(profileError) throw profileError;
-  const {error:authError}=await supabase.auth.updateUser({data:{full_name,country,phone}});
-  if(authError) throw authError;
-  state.profile={...(state.profile||{}),full_name,country,phone};
-  const status=$('#profile-status'); if(status) status.textContent='Your profile has been updated.';
-  toast('Profile saved.','success'); renderPage();
+  const country = String(new FormData(form).get('country') || '').trim();
+  if (country.length > 80) throw new Error('Country must be 80 characters or fewer.');
+  const { error } = await supabase.from('profiles')
+    .update({ country, updated_at: new Date().toISOString() })
+    .eq('id', state.user.id);
+  if (error) throw error;
+  state.profile = { ...(state.profile || {}), country };
+  const status = $('#profile-status');
+  if (status) status.textContent = 'Your country preference has been updated. Identity details remain locked.';
+  toast('Country preference saved.', 'success');
 }
 
 async function downloadMemberCard() {
@@ -1233,6 +1316,8 @@ document.addEventListener('click', async event => {
     else if(action==='select-bulk') chooseBulk(button.dataset.pack);
     else if(action==='confirm-bulk') await handleBulkConfirm();
     else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
+    else if(action==='request-profile-change') openProfileChangeRequest();
+    else if(action==='admin-review-profile-change') await reviewProfileChange(button.dataset.request,button.dataset.approve==='true');
     else if(action==='edit-beat') editBeat(button.dataset.beat);
     else if(action==='feature-beat') { if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.'); const {error}=await supabase.rpc('admin_set_beat_featured',{p_beat_id:button.dataset.beat,p_featured:button.dataset.featured!=='true'}); if(error) throw error; await refreshCatalog(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
@@ -1268,6 +1353,7 @@ document.addEventListener('submit', async event=>{
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
     if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
     if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
+    if(form.id==='profile-change-request-form') {event.preventDefault();if(!form.reportValidity())return;const btn=form.querySelector('[type=submit]');try{await submitProfileChangeRequest(form);}finally{if(btn?.isConnected)btn.disabled=false;}}
   } catch(error) { toast(error.message||'Your request could not be completed.','error',6500); const status=form.querySelector('.form-help');if(status)status.textContent=error.message; }
 });
 
