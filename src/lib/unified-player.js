@@ -175,6 +175,13 @@ function ensureModeControls() {
     const art = root.querySelector('#expanded-art');
     target.insertBefore(controls, art || target.firstChild);
   }
+  const songButton=root.querySelector('[data-wema-player-mode="song"]');
+  if(songButton){
+    const available=hasSongSource();
+    songButton.disabled=!available;
+    songButton.setAttribute('aria-disabled',String(!available));
+    songButton.title=available?'Play the direct MP3 preview':'No direct song preview has been uploaded for this beat';
+  }
 
   if (!root.querySelector('.wema-player-exit')) {
     const button = document.createElement('button');
