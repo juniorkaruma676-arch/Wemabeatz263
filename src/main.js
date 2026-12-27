@@ -446,8 +446,10 @@ function homePage() {
     ${trending.length?`<section class="section-tight"><div class="container"><div class="section-head"><div><span class="eyebrow">Listener favourites</span><h2>Trending now.</h2></div></div><div class="music-grid">${trending.map(trackCard).join('')}</div></div></section>`:''}
   `;
   const latestVideo=state.catalog.youtube[0];
+  const latestBeat=latestVideo ? all.find(track=>String(track.youtube_video_id||'')===String(latestVideo.video_id||'')) : null;
+  const latestVideoTitle=latestBeat?.title || latestVideo?.title || 'Latest WEMABEATZ upload';
   const channelPreview=latestVideo
-    ? (()=>{const videoUrl=`https://www.youtube.com/watch?v=${encodeURIComponent(latestVideo.video_id)}`;return `<a class="youtube-preview-card" href="${esc(videoUrl)}" target="_blank" rel="noopener noreferrer"><img src="${esc(latestVideo.thumbnail_url||'/assets/brand-logo.webp')}" alt="${esc(latestVideo.title||'Latest WEMABEATZ YouTube upload')}" loading="lazy"><span class="youtube-preview-overlay"><strong>${esc(latestVideo.title||'Latest WEMABEATZ upload')}</strong><span>Watch on YouTube ${icon('external',14)}</span></span></a>`;})()
+    ? (()=>{const videoUrl=`https://www.youtube.com/watch?v=${encodeURIComponent(latestVideo.video_id)}`;return `<a class="youtube-preview-card" href="${esc(videoUrl)}" target="_blank" rel="noopener noreferrer"><img src="${esc(latestVideo.thumbnail_url||'/assets/brand-logo.webp')}" alt="${esc(latestVideoTitle)}" loading="eager" fetchpriority="high" decoding="async"><span class="youtube-preview-overlay"><strong>${esc(latestVideoTitle)}</strong><span>Watch on YouTube ${icon('external',14)}</span></span></a>`;})()
     : `<a class="youtube-preview-fallback" href="${links.youtube}" target="_blank" rel="noopener noreferrer"><span class="youtube-fallback-icon">${socialIcon('youtube')}</span><strong>WEMABEATZ on YouTube</strong><span>Browse official instrumentals, releases and channel uploads.</span><em>Open official channel ${icon('arrow',14)}</em></a>`;
   return `<section class="hero"><div class="container"><div class="hero-content"><span class="hero-kicker">${icon('zap',13)} Zimbabwean creativity · Jamaican energy</span><h1>BEATS THAT <span>HIT DIFFERENT.</span></h1><p class="hero-sub">Original Traphall, Trap and Dancehall instrumentals built to move records. From Mhangura, Zimbabwe to the world.</p><div class="hero-ctas"><a class="btn btn-primary" href="/store" data-link>${icon('headphones')} Explore the beat store</a><a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">${socialIcon('youtube')} Watch on YouTube</a><a class="btn btn-ghost" href="/collab" data-link>Collaborate ${icon('arrow')}</a></div><div class="hero-meta"><div><strong>2019</strong><span>Producing since</span></div><div><strong>Zimbabwe 🇿🇼</strong><span>Born and bred</span></div><div><strong>Traphall</strong><span>Signature sound</span></div></div></div></div></section>
     ${releaseSections}
@@ -534,7 +536,7 @@ function aboutPage() {
 }
 
 function placementsPage() {
-  const credits=[['ANTUWANG','Jamaica','E SIM','Featured production placement'],['J SYEE','Jamaica','DARK AND PSYCHO','Featured production placement'],['MADBOSS','','Production credit','Artist collaboration'],['1 LETHAL','','Production credit','Artist collaboration']];
+  const credits=[['ANTUWANG','Jamaica','E SIM','Featured production placement'],['J SYEE','Jamaica','DARK AND PSYCHO','Featured production placement'],['MADBOSS','Artist collaboration','Production credit','Artist collaboration'],['1 LETHAL','Artist collaboration','Production credit','Artist collaboration']];
   return `${pageHeading('Real sound. Real culture. Real impact.','Placements & work.','Artists, collaborations and productions connected through the WEMABEATZ sound.')}
     <section class="section"><div class="container"><div class="credits-grid">${credits.map(([artist,country,track,detail])=>`<article class="credit-card reveal">${country?`<span class="eyebrow">${esc(country)}</span>`:''}<h3>${esc(artist)}</h3><p>${esc(track)}</p><span class="small muted">${esc(detail)}</span></article>`).join('')}</div></div></section>`;
 }
