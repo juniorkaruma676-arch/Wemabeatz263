@@ -41,7 +41,8 @@ const state = {
   pendingPasswordRecovery: false,
   accountSuspended: false,
   youtubeDraft: null,
-  youtubeDraftError: null
+  youtubeDraftError: null,
+  businessCardFlipped: false
 };
 
 function loadCart() {
@@ -391,6 +392,53 @@ function beatPage(slug) {
   return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(beat.musical_key)}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" data-action="share-beat" data-slug="${esc(beat.slug)}">Share beat ${icon('external',13)}</button></div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
+
+function businessCardMarkup() {
+  const profile = state.profile || {};
+  const memberCode = profile.member_code || ('WBZ-' + String(state.user?.id || '').replaceAll('-','').slice(0,10).toUpperCase());
+  const fullName = profile.full_name || state.user?.user_metadata?.full_name || state.user?.email || 'WEMABEATZ Artist';
+  const role = state.isAdmin ? 'Music Producer · Sound Designer · Beatmaker' : 'Verified Artist / Client Member';
+  const verified = state.isAdmin || profile.is_verified === true;
+  const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&format=png&data=' + encodeURIComponent(CONFIG.siteUrl);
+  const whatsapp = CONFIG.contacts.whatsappNumber || '';
+  const phone = CONFIG.contacts.callNumber || '';
+  return \`
+    <section class="business-card-panel" aria-label="WEMABEATZ digital business card">
+      <div class="business-card-heading"><div><span class="eyebrow">My Business Card</span><h2>Official digital identity</h2><p class="small muted">Flip the card to view contact information and share your official WEMABEATZ profile.</p></div><span class="business-card-member-tag">\${verified ? 'VERIFIED MEMBER' : 'WEMABEATZ MEMBER'}</span></div>
+      <div class="business-card-stage" id="business-card-stage">
+        <div class="business-card-inner \${state.businessCardFlipped ? 'flipped' : ''}" id="business-card-inner">
+          <article class="business-card-face business-card-front" aria-label="Business card front">
+            <div class="business-card-front-top"><div class="business-card-mark"><img src="/assets/brand-logo.webp" alt="WEMABEATZ emblem"></div><div class="business-card-brand-copy"><strong>WEMABEATZ263</strong><span>PRODUCTION · SOUND · MUSIC</span></div><span class="business-card-side-label">01 / FRONT</span></div>
+            <div class="business-card-front-main"><span class="business-card-kicker">THE PRODUCER / MEMBER</span><h3>\${esc(fullName)}</h3><p>\${esc(role)}</p><div class="business-card-accent-line"></div><div class="business-card-verified">\${verified ? '<span class="verified-check">✓</span> VERIFIED IDENTITY' : 'OFFICIAL WEMABEATZ MEMBER'}</div></div>
+            <div class="business-card-front-bottom"><span>\${esc(memberCode)}</span><strong>BEATS THAT HIT DIFFERENT</strong><span>WEMABEATZ263.PAGES.DEV</span></div>
+          </article>
+          <article class="business-card-face business-card-back" aria-label="Business card back">
+            <div class="business-card-back-header"><div><span class="business-card-kicker">OFFICIAL CONTACT</span><h3>Connect with WEMABEATZ</h3></div><span class="business-card-side-label">02 / BACK</span></div>
+            <div class="business-card-back-content">
+              <div class="business-card-contact-grid">
+                <div><span>BUSINESS EMAIL</span><a href="mailto:\${esc(CONFIG.contacts.email)}">\${esc(CONFIG.contacts.email)}</a></div>
+                <div><span>WEBSITE</span><a href="\${esc(CONFIG.siteUrl)}" target="_blank" rel="noopener noreferrer">wemabeatz263.pages.dev</a></div>
+                <div><span>YOUTUBE</span><a href="\${esc(CONFIG.youtubeUrl)}" target="_blank" rel="noopener noreferrer">@Prod.Wemabeatz263</a></div>
+                <div><span>INSTAGRAM</span><a href="https://instagram.com/prod.wemabeatz" target="_blank" rel="noopener noreferrer">@prod.wemabeatz</a></div>
+                <div><span>TIKTOK</span><a href="https://tiktok.com/@prod.wemabeatz" target="_blank" rel="noopener noreferrer">@prod.wemabeatz</a></div>
+                <div><span>WHATSAPP / PHONE</span><a href="https://wa.me/\${esc(whatsapp.replace(/[^0-9]/g,''))}" target="_blank" rel="noopener noreferrer">\${esc(whatsapp || phone || 'Contact via website')}</a></div>
+              </div>
+              <div class="business-card-qr"><img src="\${esc(qrUrl)}" alt="QR code linking to the official WEMABEATZ website" loading="lazy" referrerpolicy="no-referrer"><span>SCAN TO VISIT</span></div>
+            </div>
+            <div class="business-card-back-footer"><span>PROD.WEMABEATZ</span><strong>YOUR SOUND. YOUR IDENTITY.</strong></div>
+          </article>
+        </div>
+      </div>
+      <div class="business-card-actions">
+        <button type="button" class="btn btn-ghost" data-action="flip-business-card" aria-pressed="\${state.businessCardFlipped ? 'true' : 'false'}">\${state.businessCardFlipped ? 'Show front' : 'Flip card'}</button>
+        <button type="button" class="btn btn-ghost" data-action="copy-business-card">Copy share link</button>
+        <button type="button" class="btn btn-ghost" data-action="save-business-card-vcard">Save Contact (.vcf)</button>
+        <button type="button" class="btn btn-primary" data-action="download-member-card">Download card (PNG)</button>
+        <button type="button" class="btn btn-ghost" data-action="print-business-card">Print / Save PDF</button>
+      </div>
+    </section>\`;
+}
+
 function accountPage() {
   if (!state.user) {
     return pageHeading('Customer account', 'Your WEMABEATZ account.', 'Sign in or create an account to access your purchases, licences, order tickets and downloads.')
@@ -403,7 +451,7 @@ function accountPage() {
   return pageHeading('Customer dashboard', greeting, 'Your WEMABEATZ purchases, licences, downloads and verified account details.')
     + '<section class="section"><div class="container">'
     + '<div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Tickets issued</span></div><div class="kpi"><strong>' + status + '</strong><span>Account status</span></div></div>'
-    + '<div class="member-card-preview panel"><div class="member-card-brand"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><div><strong>WEMABEATZ</strong><span>ARTIST MEMBER CARD</span></div></div><div class="member-card-name">' + esc(fullName || 'WEMABEATZ Artist') + '</div><div class="member-card-meta"><span>MEMBER ID<br><strong>' + esc(memberCode) + '</strong></span><span>MEMBER SINCE<br><strong>' + date(state.user.created_at) + '</strong></span></div><div class="member-card-footer"><span>BEATS THAT HIT DIFFERENT</span><button class="btn btn-sm btn-lime" data-action="download-member-card">Download card</button></div></div>'
+    + businessCardMarkup()
     + '<div class="content-grid account-main-grid" style="margin-top:24px;align-items:start">'
     + '<div class="panel account-profile-panel" style="padding:22px"><span class="eyebrow">My identity</span><h3>Verified &amp; locked details</h3><p class="small muted">Your registered identity details are protected by the WEMABEATZ database. Only a reviewed administrator request can update them.</p>'
     + '<div class="identity-locked-list">'
@@ -1172,38 +1220,166 @@ async function updateProfile(form) {
   toast('Country preference saved.', 'success');
 }
 
+function flipBusinessCard() {
+  state.businessCardFlipped = !state.businessCardFlipped;
+  const inner = $('#business-card-inner');
+  const button = $('[data-action="flip-business-card"]');
+  inner?.classList.toggle('flipped', state.businessCardFlipped);
+  button?.setAttribute('aria-pressed', String(state.businessCardFlipped));
+  if (button) button.textContent = state.businessCardFlipped ? 'Show front' : 'Flip card';
+}
+
+async function copyBusinessCardLink() {
+  await copyText(CONFIG.siteUrl);
+  toast('Official WEMABEATZ website link copied.', 'success');
+}
+
+function saveBusinessCardVCard() {
+  if (!state.user) throw new Error('Sign in to save your WEMABEATZ contact card.');
+  const profile = state.profile || {};
+  const clean = value => String(value || '').replace(/\\\\/g,'\\\\\\\\').replace(/;/g,'\\\\;').replace(/,/g,'\\\\,').replace(/\r?\n/g,'\\\\n');
+  const name = profile.full_name || state.user.user_metadata?.full_name || 'WEMABEATZ Artist';
+  const memberCode = profile.member_code || ('WBZ-' + String(state.user.id).replaceAll('-','').slice(0,10).toUpperCase());
+  const vcard = [
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    'N:' + clean(name) + ';;;;',
+    'FN:' + clean(name),
+    'ORG:WEMABEATZ263',
+    'TITLE:' + clean(state.isAdmin ? 'Music Producer; Sound Designer; Beatmaker' : 'Verified Artist / Client'),
+    'EMAIL;TYPE=WORK:' + clean(CONFIG.contacts.email),
+    'URL:' + clean(CONFIG.siteUrl),
+    'URL;TYPE=YOUTUBE:' + clean(CONFIG.youtubeUrl),
+    'URL;TYPE=INSTAGRAM:https://instagram.com/prod.wemabeatz',
+    'URL;TYPE=TIKTOK:https://tiktok.com/@prod.wemabeatz',
+    'TEL;TYPE=WORK,VOICE:' + clean(CONFIG.contacts.callNumber || CONFIG.contacts.whatsappNumber),
+    'TEL;TYPE=CELL,WHATSAPP:' + clean(CONFIG.contacts.whatsappNumber),
+    'NOTE:' + clean('WEMABEATZ263 member reference ' + memberCode + '. Beats that hit different.'),
+    'END:VCARD'
+  ].join('\r\n') + '\r\n';
+  const blob = new Blob([vcard], { type: 'text/vcard;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'WEMABEATZ263-' + memberCode + '.vcf';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  toast('WEMABEATZ contact card saved.', 'success');
+}
+
+function printBusinessCard() {
+  if (!state.user) throw new Error('Sign in to print your WEMABEATZ business card.');
+  document.body.classList.add('print-business-card');
+  const cleanup = () => document.body.classList.remove('print-business-card');
+  window.addEventListener('afterprint', cleanup, { once: true });
+  window.print();
+  setTimeout(cleanup, 3000);
+}
+
 async function downloadMemberCard() {
-  if(!state.user) throw new Error('Sign in to download your WEMABEATZ member card.');
-  const canvas=document.createElement('canvas'); canvas.width=1200; canvas.height=700;
-  const ctx=canvas.getContext('2d'); if(!ctx) throw new Error('Your browser could not create the member card.');
-  const bg=ctx.createLinearGradient(0,0,1200,700); bg.addColorStop(0,'#080807'); bg.addColorStop(1,'#17150e');
-  ctx.fillStyle=bg; ctx.fillRect(0,0,1200,700); ctx.strokeStyle='#d8ad55'; ctx.lineWidth=4; ctx.strokeRect(24,24,1152,652);
-  ctx.fillStyle='#d8ad55'; ctx.font='700 24px Arial'; ctx.fillText('ARTIST MEMBER CARD',70,90);
-  const logo=new Image(); logo.crossOrigin='anonymous'; logo.src='/assets/brand-logo.webp';
-  await new Promise((resolve,reject)=>{logo.onload=resolve;logo.onerror=()=>reject(new Error('WEMABEATZ logo could not be loaded.'));});
-  ctx.drawImage(logo,70,125,220,220);
-  ctx.fillStyle='#f5f3ed'; ctx.font='900 64px Arial'; ctx.fillText('WEMABEATZ',340,225);
-  ctx.fillStyle='#d8ad55'; ctx.font='600 24px Arial'; ctx.fillText('BEATS THAT HIT DIFFERENT',345,275);
-  const name=state.profile?.full_name || state.user.user_metadata?.full_name || state.user.email || 'WEMABEATZ Artist';
-  ctx.fillStyle='#fff'; ctx.font='700 42px Arial'; ctx.fillText(name.slice(0,34),70,440);
-  ctx.fillStyle='#b9e52e'; ctx.font='600 22px Arial'; ctx.fillText(`MEMBER ID  WBZ-${state.user.id.replaceAll('-','').slice(0,10).toUpperCase()}`,70,515);
-  ctx.fillStyle='#c7c2b7'; ctx.font='20px Arial'; ctx.fillText(`MEMBER SINCE  ${new Date(state.user.created_at).toLocaleDateString('en')}`,70,565);
-  ctx.fillStyle='#d8ad55'; ctx.font='600 19px Arial'; ctx.fillText('Mhangura, Zimbabwe  ·  Prod. WemaBeatz',70,625);
-  const link=document.createElement('a'); link.download=`WEMABEATZ-member-${state.user.id.slice(0,8)}.png`; link.href=canvas.toDataURL('image/png'); link.click();
-}
+  if (!state.user) throw new Error('Sign in to download your WEMABEATZ business card.');
+  const canvas = document.createElement('canvas');
+  canvas.width = 2400;
+  canvas.height = 760;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Your browser could not create the business card image.');
+  const profile = state.profile || {};
+  const name = profile.full_name || state.user.user_metadata?.full_name || 'WEMABEATZ Artist';
+  const role = state.isAdmin ? 'Music Producer · Sound Designer · Beatmaker' : 'Verified Artist / Client Member';
+  const memberCode = profile.member_code || ('WBZ-' + String(state.user.id).replaceAll('-','').slice(0,10).toUpperCase());
+  const verified = state.isAdmin || profile.is_verified === true;
+  const email = CONFIG.contacts.email;
+  const phone = CONFIG.contacts.callNumber || CONFIG.contacts.whatsappNumber || '';
+  const whatsapp = CONFIG.contacts.whatsappNumber || '';
+  const drawText = (text, x, y, font, color, maxWidth) => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    let output = String(text || '');
+    while (maxWidth && ctx.measureText(output).width > maxWidth && output.length > 3) output = output.slice(0,-2) + '…';
+    ctx.fillText(output, x, y, maxWidth || undefined);
+  };
+  const drawPanel = x => {
+    const gradient = ctx.createLinearGradient(x, 0, x + 1120, 700);
+    gradient.addColorStop(0, '#090909');
+    gradient.addColorStop(0.55, '#15140f');
+    gradient.addColorStop(1, '#211c12');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, 0, 1120, 700);
+    ctx.strokeStyle = '#cda452';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 18, 18, 1084, 664);
+    ctx.strokeStyle = 'rgba(205,164,82,.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 54, 112);
+    ctx.lineTo(x + 1066, 112);
+    ctx.stroke();
+  };
+  ctx.fillStyle = '#050505';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  drawPanel(0);
+  drawPanel(1280);
+  const logo = new Image();
+  logo.src = '/assets/brand-logo.webp';
+  await new Promise((resolve,reject) => {
+    logo.onload = resolve;
+    logo.onerror = () => reject(new Error('WEMABEATZ brand artwork could not be loaded.'));
+  });
+  ctx.drawImage(logo, 74, 150, 210, 210);
+  drawText('WEMABEATZ263', 330, 205, '900 66px Arial', '#f4f0e6', 700);
+  drawText('PRODUCTION  ·  SOUND  ·  MUSIC', 336, 254, '700 22px Arial', '#d8ad55', 700);
+  drawText('OFFICIAL DIGITAL BUSINESS CARD', 74, 90, '700 22px Arial', '#d8ad55', 900);
+  drawText(name, 74, 470, '800 46px Arial', '#ffffff', 1000);
+  drawText(role, 76, 522, '600 23px Arial', '#d6d0c2', 1000);
+  drawText((verified ? '✓ VERIFIED MEMBER' : 'OFFICIAL WEMABEATZ MEMBER') + '   ·   ' + memberCode, 76, 600, '700 20px Arial', '#c9a65c', 1000);
+  drawText('BEATS THAT HIT DIFFERENT', 76, 645, '700 18px Arial', '#b9e52e', 1000);
 
-async function downloadTicket(orderId) {
-  if(!supabase||!state.user) throw new Error('Sign in to download your purchase ticket.');
-  const {data,error}=await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,paid_at,payment_method,payment_reference,order_items(title,license_name)').eq('id',orderId).eq('user_id',state.user.id).single();
-  if(error) throw error;
-  await downloadPurchaseTicket({...data,customer_name:state.profile?.full_name || state.user.email,payment_reference:data.payment_reference || data.order_code,items:data.order_items});
-}
-
-async function downloadAgreement(licenceId) {
-  if(!supabase || !state.user) throw new Error('Sign in to access your licence.');
-  const {data,error}=await supabase.from('license_documents').select('id,order_id,beat_title,license_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,seller_signature_name,price_cents,signed_at,orders(ticket_code,order_code)').eq('id',licenceId).eq('user_id',state.user.id).single();
-  if(error) throw error;
-  await downloadLicenceAgreement({...data,order:data.orders});
+  drawText('OFFICIAL CONTACT', 1340, 82, '700 22px Arial', '#d8ad55', 800);
+  drawText('Connect with WEMABEATZ', 1340, 163, '800 42px Arial', '#f4f0e6', 720);
+  const contactRows = [
+    ['BUSINESS EMAIL', email],
+    ['WEBSITE', 'wemabeatz263.pages.dev'],
+    ['YOUTUBE', '@Prod.Wemabeatz263'],
+    ['INSTAGRAM', '@prod.wemabeatz'],
+    ['TIKTOK', '@prod.wemabeatz'],
+    ['WHATSAPP / PHONE', whatsapp || phone]
+  ];
+  let y = 255;
+  for (const [label, value] of contactRows) {
+    drawText(label, 1340, y, '700 14px Arial', '#cda452', 620);
+    drawText(value, 1340, y + 29, '600 21px Arial', '#f3f0e8', 640);
+    y += 66;
+  }
+  drawText('PROD.WEMABEATZ', 1340, 665, '700 19px Arial', '#cda452', 600);
+  drawText('YOUR SOUND. YOUR IDENTITY.', 1340, 695, '600 15px Arial', '#b9e52e', 650);
+  const qr = new Image();
+  qr.crossOrigin = 'anonymous';
+  qr.src = 'https://api.qrserver.com/v1/create-qr-code/?size=260x260&format=png&data=' + encodeURIComponent(CONFIG.siteUrl);
+  try {
+    await new Promise((resolve,reject) => {
+      qr.onload = resolve;
+      qr.onerror = () => reject(new Error('QR image unavailable'));
+    });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(2050, 235, 245, 245);
+    ctx.drawImage(qr, 2060, 245, 225, 225);
+    drawText('SCAN TO VISIT', 2070, 510, '700 17px Arial', '#d8ad55', 220);
+  } catch {
+    drawText(CONFIG.siteUrl, 2050, 360, '700 14px Arial', '#f4f0e6', 245);
+  }
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Your browser could not export the business card PNG.');
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'WEMABEATZ263-business-card-' + memberCode + '.png';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  toast('Both sides of your WEMABEATZ business card were exported.', 'success');
 }
 
 function paymentReturnPage() {
@@ -1437,6 +1613,10 @@ document.addEventListener('click', async event => {
     else if(action==='clear-youtube-draft') {state.youtubeDraft=null;state.youtubeDraftError=null;renderPage();}
     else if(action==='download-ticket') await downloadTicket(button.dataset.order);
     else if(action==='download-member-card') await downloadMemberCard();
+    else if(action==='flip-business-card') flipBusinessCard();
+    else if(action==='copy-business-card') await copyBusinessCardLink();
+    else if(action==='save-business-card-vcard') saveBusinessCardVCard();
+    else if(action==='print-business-card') printBusinessCard();
     else if(action==='download-license') await downloadAgreement(button.dataset.license);
     else if(action==='refresh-payment') await refreshPaymentReturn();
     else if(action==='admin-review-payment') await reviewManualPayment(button.dataset.payment,button.dataset.approve==='true');
