@@ -77,7 +77,7 @@ const ModalLockManager = (() => {
     const top = owners[owners.length - 1] || null;
     const allowedSelector = top ? overlaySelectors[top] : null;
     for (const selector of backgroundSelectors) {
-      for (const element of $(selector)) {
+      for (const element of $$(selector)) {
         const previous = saveElement(element);
         const isAllowed = Boolean(allowedSelector && element.matches(allowedSelector));
         if (isAllowed) {
@@ -145,7 +145,7 @@ const ModalLockManager = (() => {
       if (index < 0) return;
       const selector = overlaySelectors[owner];
       if (selector) {
-        for (const element of $(selector)) {
+        for (const element of $$(selector)) {
           const previous = previousElements.get(element);
           if (previous) {
             previous.inert = false;
