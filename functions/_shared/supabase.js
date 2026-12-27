@@ -19,7 +19,7 @@ export function sbHeaders(env, token = serviceKey(env)) {
 export async function sbRest(env, path, options = {}, token = serviceKey(env)) {
   requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
   if (!token) throw new Error('Supabase server key is not configured.');
-  const response = await fetch(`${env.SUPABASE_URL.replace(/\\/$/, '')}/rest/v1/${path}`, {
+  const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${path}`, {
     ...options,
     headers: { ...sbHeaders(env, token), ...(options.headers || {}) }
   });
@@ -36,10 +36,10 @@ export async function sbRest(env, path, options = {}, token = serviceKey(env)) {
 }
 
 export async function authUser(request, env) {
-  const token = request.headers.get('authorization')?.replace(/^Bearer\\s+/i, '');
+  const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return null;
   requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
-  const response = await fetch(`${env.SUPABASE_URL.replace(/\\/$/, '')}/auth/v1/user`, {
+  const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/auth/v1/user`, {
     headers: { apikey: env.SUPABASE_ANON_KEY, authorization: `Bearer ${token}` }
   });
   if (!response.ok) return null;
