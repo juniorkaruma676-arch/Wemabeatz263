@@ -1,9 +1,9 @@
 # WEMABEATZ263 — Build Ledger (v2)
 
-Last audited: 2026-12-27 (Africa/Harare; database/CI timestamps shown in UTC)
+Last audited: 2026-12-28 (Africa/Harare; database/CI timestamps shown in UTC)
 Repository: https://github.com/juniorkaruma676-arch/Wemabeatz263
 Branch: main
-Audited commit: 1d718b9e2dc883e2719af954fbac6b50b0f924c4
+Audited commit: 9e0db8305fdbea212179821c8255e23dbf240cca
 Production: https://wemabeatz263.pages.dev
 Cloudflare Pages project: wemabeatz263
 Supabase project: ykryezwminmmwhjmexjy
@@ -15,7 +15,7 @@ Official business email: wemabeatz263@gmail.com
 
 ### 0.1 Repository inventory
 
-GitHub recursive tree audit: **70 tracked files** on main. All text/source/configuration files relevant to runtime, auth, payments, catalogue, player, upload, tests, worker and SQL migrations were fetched and inspected. Seven image/SVG assets and the legacy ZIP were inventoried but not visually reviewed as rendered images or executed as an archive.
+GitHub recursive tree audit: **71 text/source/config files** on main (plus binary assets/archive). All text/source/configuration files relevant to runtime, auth, payments, catalogue, player, upload, tests, worker and SQL migrations were fetched and inspected. Seven image/SVG assets and the legacy ZIP were inventoried but not visually reviewed as rendered images or executed as an archive.
 
 | Area | Files inspected |
 |---|---|
@@ -142,14 +142,14 @@ Statuses distinguish source-confirmed defects from screenshot observations that 
 | BUG-04 No licence CTA on 170 imports | trackCard() deliberately treats source==='youtube' && !beat_id as videoOnly, prints YouTube preview and links offsite; no price or license CTA is rendered. | src/main.js:182-201 | Source root cause confirmed |
 | BUG-05 Store/Bulk not unified | Sync Worker only upserts youtube_imports; never creates canonical beats or prices. Bulk selection filters state.catalog.beats only; zero canonical beats = zero selection options. | youtube-sync-worker/src/index.js; src/main.js:157-180, 265-269, 970-995; DB counts | Source/data-model root cause confirmed |
 | BUG-06 File disappearance / upload reliability | Admin form keeps File objects only in live DOM inputs; no dedicated file refs/preview card. Any app render can replace #app and destroy the selected input. Upload uses ordinary .upload() calls with no progress, cancel, retry or TUS; master cap is 50 MiB and preview cap is 35 MiB. No device session was used to reproduce the reported disappearance itself. | src/main.js:479 upload form; src/main.js:1080-1142 adminUpload; src/styles.css form rules; bucket limits | Missing robustness confirmed; exact disappearance trigger requires browser reproduction |
-| BUG-07 Paynow present | Active checkout/API/webhook/helper/SQL provider and tests/docs still contain Paynow. | src/main.js:879-892, functions/api/payments/paynow.js, functions/api/webhooks/paynow.js, functions/_shared/paynow.js, supabase/migrations/0001_wemabeatz.sql:195-198,705-789, tests/env/docs | Confirmed |
+| BUG-07 Retired hosted gateway | Active checkout branches, Pages routes/helper, env placeholders, status RPC and operator docs were removed. Historical applied migration files and negative tests still contain the retired name for auditability/absence assertions. | Deleted functions/_shared/paynow.js, functions/api/payments/paynow.js, functions/api/payments/status.js, functions/api/webhooks/paynow.js; migrations 20261228100000/110000 | ACTIVE PATHS REMOVED; historical SQL source retained |
 | BUG-08 Admin role & catalogue controls | Client resolves profiles.role before render and server helpers use profiles.role; existing baseline is present. However admin UI inventory queries beats only, and YouTube imports are only draft/preview cards; no delete/suppression or full control over all 170 source videos. Server actions still depend on a valid secret key. | src/main.js:745-774, 798-817, 1038-1080; functions/_shared/supabase.js; youtube-sync-worker/src/index.js | RBAC baseline present; full YouTube-admin control incomplete |
 | BUG-09 Mutable signup details | UI hides name/email/phone editing and SQL has protect_immutable_profile_fields(). Owner RLS still allows profile UPDATE generally; trigger protects selected fields, not the complete requested immutable field set (created_at, all approved metadata, one-time unlock workflow), and no one-time unlock grant implementation exists. | src/main.js account profile panel; supabase/migrations/20261227010000_wemabeatz263_full_schema.sql immutable trigger; profiles_update_own policy | Partial; DB trigger exists, full field set and unlock workflow incomplete |
 | BUG-10 Duplicate Song + Video engines | Expanded player renders its YouTube slot and artwork/audio controls together; player engine has audio and YouTube iframe elements but no explicit mutually exclusive segmented Song/Video UI or IFrame API timer sync. | src/main.js:523 playerMarkup; src/lib/player.js; src/styles.css:15 and player overrides | Source root cause confirmed; browser overlap needs visual test |
 | BUG-11 Mini-player layout/exit | Mini bar has no complete-stop X; expand button and progress are separate grid areas, mobile CSS assigns progress to its own row. No mini-player dismissal action clears the track. | src/main.js:523; src/styles.css:15,128-149,171-228; src/lib/player.js | Source root cause confirmed |
 | BUG-12 Hero contrast/seam | Hero uses a hard-coded dark overlay/background in .hero:before and theme-invariant dark image treatment; white theme contrast has not been computed/rendered. The hero background has a strong 90-degree transition and no feather mask. | src/styles.css:6; src/main.js:226; src/config.js:17-18 | Reported visual defect plausible from source; contrast ratios and seam need rendered screenshot tests |
 | BUG-13 Mobile header clipping | Header places theme, notification, cart, Admin Studio, account/sign-in and hamburger actions in one flex row; Admin Studio remains visible at mobile widths. CSS hides some but not all actions and does not fully move theme/admin into mobile drawer. | src/main.js:120-135; src/styles.css:5,21-23,176-236,508-575 | Source layout risk confirmed; physical 360px reproduction required |
-| BUG-14 Modal/background scroll bleed | showModal() only adds body.modal-open; CSS uses overflow:hidden rather than fixed-position scroll preservation/inert background. Drawer and mobile menu use independent classes and no shared reference-counted manager. Escape handler closes multiple overlay types. | src/main.js:626-641, 948-968, 1496-1509 and keyboard handler; src/styles.css:3,17 | Source root cause confirmed |
+| BUG-14 Modal/background scroll bleed | ModalLockManager reference-counts owners; body/html freeze, background inert/aria-hidden, focus trap, exact scroll restoration and topmost-only Escape. Fixed iterable crash: loops now use $, not the single-element $ helper. | src/main.js ModalLockManager; src/styles.css; regression tests | SOURCE/CI PASS; physical interaction still manual |
 | BUG-15 Single-sided business card | A two-sided interactive card, QR, vCard, canvas PNG and print CSS have since been committed. Wider Executive account tabs, Realtime Inbox, live contact settings and real device export checks remain absent. | src/main.js:1223-1384; src/styles.css:650-730; accountPage() | Core card partly implemented; full account requirement incomplete |
 | BUG-16 Duplicate View licences text | Card price fallback itself is View licences; footer button also says View licences. This duplicates when a beat has no min_price_cents or price_cents. | src/main.js:187-199 | Source root cause confirmed |
 | BUG-17 Duplicate YouTube links | For video-only cards, image and title both link to YouTube and footer displays another Watch link; price field also says Watch on YouTube. | src/main.js:189-199 | Source root cause confirmed |
@@ -854,3 +854,74 @@ The live migration history now contains 19 versions.
 - Browser autoplay rules can require a direct user gesture for YouTube play; the Video selector is user-initiated but API initialization after the initial render must be tested.
 - If the legacy engine attaches a new audio node after Video mode is active, the observer/play handler detaches it. Test rapid queue changes and slow network responses for a transient overlap.
 - Confirm the old engine's time/seek controls are not duplicated visually underneath the new transport controls; the new controller currently adds its own transport panel to the expanded player.
+
+
+## v2 Phase 5/critical regression batch — 2026-12-28
+
+### Cross-flow JavaScript crash and persistent scroll lock
+
+- The reported iterable error was traced to ModalLockManager loops using $(), which returns one HTMLElement, inside for...of loops.
+- Both loops now use $$(), which returns an iterable array from querySelectorAll. This explains the shared failure in Search/Auth/Cart/Checkout overlay flows.
+- The final unlock always removes body.modal-open and restores the snapshotted body/html inline styles and previous scrollY.
+- Lock failure rolls back its owner stack and releases the initial page freeze if applying background inert state throws. Unlock failure also force-releases the final lock.
+- Regression coverage asserts exactly two $$ selector loops, zero $ iterable loops, final modal-open removal and owner-stack release.
+
+### Cart pricing/empty state
+
+- Cart rows now render saved per-line licence prices. Cart subtotal/pack total updates whenever drawer state refreshes.
+- Empty cart disables both Continue to checkout and Clear cart.
+- Source regression tests cover price output, subtotal and disabled actions.
+
+### Single-source player consolidation
+
+- src/lib/unified-player.js is the only module that creates a YouTube IFrame API player. The legacy src/lib/player.js iframe/postMessage path has been removed; it delegates YouTube playback through the shared controller.
+- Expanded controls now sit after the Now Playing header and track subtitle; only one expanded close control remains. Song artwork uses object-fit contain. Video mode hides artwork and Song mode removes the iframe.
+- Queue/current playback state is bridged through wema:player-state, wema:player-mode and wema:player-stop. The controller drives source-specific time, seek and volume.
+- Mini-player close control is mounted inside .player-inner, with a top gold progress line. X stops both sources and clears the queue/active track.
+- CI #219 passed the player and UI regression suite. Real audio/video/seek and mobile interaction remain physical browser tests.
+
+### Manual payment workflow correction and proof
+
+- Live payments schema requires provider manual_offline for manual proof. The buyer-selected method is stored separately in payment_method. The previous Pages endpoint tried provider values such as ecocash_manual, which conflicted with the database constraint.
+- Applied 20261228100000_wemabeatz263_manual_payment_method_v2.sql. The RPC validates signed-in owner, order state/amount, enabled method in public.site_settings, reference and optional private proof object; inserts/updates provider manual_offline plus separate payment_method; transitions to pending_payment_review; records audit/admin notification.
+- Customer proof UI calls submit_manual_payment_proof_v2 with buyer JWT. The compatibility Pages Function uses SUPABASE_ANON_KEY plus the buyer bearer token, not a service-role insert.
+- Admin Orders displays the customer payment_method and calls confirm_order_payment_atomic(order_id) or reject_order_atomic(order_id, reason).
+- Checkout reads manual_payment_methods settings and renders only enabled methods with required receiver data. Current Production settings enable EcoCash only; PayPal and Western Union remain disabled until verified receiver details are provided.
+- Rollback-only SQL tests passed:
+  - EcoCash submission saved provider=manual_offline and payment_method=ecocash, order status=pending_payment_review.
+  - Admin confirm changed order to approved and created exactly one receipt, licence agreement and Inbox message.
+  - Admin reject changed order to rejected, payment status failed and created one payment Inbox message.
+  - Disabled PayPal was rejected without creating a payment or changing the order.
+  - All temporary records were rolled back.
+
+### Active hosted-payment removal
+
+- Deleted active files: functions/_shared/paynow.js, functions/api/payments/paynow.js, functions/api/payments/status.js and functions/api/webhooks/paynow.js.
+- Removed hosted gateway variable placeholders from .env.example and wrangler.toml.
+- Removed the live database apply_paynow_status RPC using 20261228110000_wemabeatz263_remove_legacy_hosted_payment_rpc.sql. Dependency query found no normal dependants; rollback-only validation succeeded; the migration was then applied.
+- Replaced README.md, DEPLOYMENT-START-HERE.md, FILE-BY-FILE.md, docs/FILE-BY-FILE.md and docs/IMPLEMENTATION-STATUS.md with current manual-only checkout documentation.
+- Removed the remaining Admin Studio fallback notice that exposed a dead hosted-payment webhook URL.
+- Historical applied migration files remain for migration-history integrity. They may contain old provider strings as historical SQL, but active checkout, Pages routes/helper, env placeholders, operator docs and the live status RPC have been removed. Tests deliberately include former path names only as negative assertions.
+
+### Cloudflare Production configuration
+
+- Set Production VITE_GOOGLE_OAUTH_ENABLED=true via the Pages project edit API. Re-read confirms Production and Preview both true.
+- Removed malformed unused Production variable SUPABASE_URL. through the env_vars null deletion. Re-read confirms the correct SUPABASE_URL remains and the malformed key is absent. Existing secret values were not read or displayed.
+- Production variable names now include SITE_URL, SUPABASE_ANON_KEY, SUPABASE_SECRET_KEY, SUPABASE_URL, SYNC_SECRET, VITE_GOOGLE_OAUTH_ENABLED, YOUTUBE_API_KEY and YOUTUBE_CHANNEL_HANDLE. Pages still does not expose YOUTUBE_SYNC_URL or YOUTUBE_SYNC_SECRET; functions/api/admin/youtube-sync.js expects these names. SYNC_SECRET is a different binding name unless code explicitly maps it. Admin manual sync remains an unresolved configuration contract issue.
+
+### CI and deployment
+
+- GitHub Actions run #213 passed after active hosted gateway routes/tests were removed: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52189166529
+- GitHub Actions run #218 passed tests/build for the manual-payment source and updated docs: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52189358092
+- GitHub Actions run #219 passed tests/build for commit 9e0db8305fdbea212179821c8255e23dbf240cca: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52189708642
+- Cloudflare Pages Production deployment d8c49096-08b9-4c3a-b209-c5c6c0f278cd for commit 9e0db8305fdbea212179821c8255e23dbf240cca completed with stage success.
+- Latest stored health checks at 2026-12-27 23:40 UTC and 23:30 UTC show site HTTP 200, catalogue API healthy with 170 beats, Google Auth provider reachable/enabled and YouTube DB healthy. The GitHub public API health probe returns HTTP 403 warning; authenticated GitHub Actions #219 is green.
+- Direct curl/browser requests from the local execution environment could not resolve the Pages hostname; route/API live probes and real DOM behavior have not been independently reproduced in this shell.
+
+### Next exact open items
+
+1. Fix Admin YouTube sync environment contract: Production Pages lacks YOUTUBE_SYNC_URL and YOUTUBE_SYNC_SECRET while currently exposing SYNC_SECRET. Verify the Worker URL/domain and set correct Pages names or update the server adapter.
+2. Finish whole-repository cross-check for anchors, scripts, styles, API calls, Supabase table/column/RPC names and storage bucket names. Distinguish retained migration history from active source.
+3. Fix remaining visual/content QA issues: sanitize raw YouTube descriptions; deduplicate homepage Top/New release IDs; correct SCAM/GRIND display titles; check cover watermarks; improve play-circle contrast; align Bulk pack buttons; complete usage caps and Exclusive quote CTA; speed reveals; add MADBOSS/1 LETHAL placement subtitles; stop repeated splash; add Home/Discover to footer; fix button types and empty SVG alt text; test image loading; expose social share links.
+4. Finish BUG-06 selected-file persistence and large resumable upload; collaborator credits Admin CRUD; YouTube suppression Worker; notification/Inbox/favourites/Reatime; official PDF/delivery pipeline; Admin analytics and CSVs.
+5. Run the 30-point acceptance matrix. Real browser, Google consent, SMTP delivery, real EcoCash payment and Android/iPhone tests remain MANUAL until actually performed.
