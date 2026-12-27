@@ -811,7 +811,7 @@ function updatePlayerUI(track) {
   if (!bar) return;
   const playable = Boolean(track && (track.source === 'audio' || track.source === 'youtube'));
   const canSkip = Boolean(track && queueLength() > 1);
-  ['#player-play','#expanded-play'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
+  ['#player-play','#expanded-play','#expanded-unified-play'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
   $$('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
   ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!track || track.source!=='audio'; });
   if (!track) {
@@ -819,6 +819,7 @@ function updatePlayerUI(track) {
     document.body.classList.remove('has-player');
     $('#player-play').disabled = true;
     $('#expanded-play')?.setAttribute('disabled', '');
+    $('#expanded-unified-play')?.setAttribute('disabled', '');
     $('[data-action="previous-track"]')?.setAttribute('disabled', '');
     $('[data-action="next-track"]')?.setAttribute('disabled', '');
     $('#player-seek')?.setAttribute('disabled', '');
@@ -836,6 +837,8 @@ function updatePlayerUI(track) {
   $('#expanded-subtitle').textContent = track.producer || 'Prod. WemaBeatz';
   const playSvg = track.playing ? icon('pause') : icon('play');
   $('#player-play').innerHTML = playSvg; $('#expanded-play').innerHTML = playSvg;
+  const unifiedPlay=$('#expanded-unified-play');
+  if(unifiedPlay){ unifiedPlay.innerHTML=playSvg; unifiedPlay.disabled=!playable; unifiedPlay.setAttribute('aria-label',track.playing?'Pause playback':'Play playback'); }
   if (track.error) toast(track.error, 'error');
   state.currentPlayer = track;
 }
@@ -2092,6 +2095,7 @@ window.addEventListener('wema:player-error',event=>{
   const message=String(event.detail?.message||'The player could not start. Please try again.');
   toast(message,'error',6000);
 });
+window.addEventListener('wema:player-open-expanded',()=>openExpandedPlayer());
 window.addEventListener('wema:player-stop',()=>{
   const player=$('#expanded-player');
   if(player?.classList.contains('open')) closeExpandedPlayer();
