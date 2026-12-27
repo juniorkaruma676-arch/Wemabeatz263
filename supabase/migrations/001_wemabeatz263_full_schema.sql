@@ -2263,11 +2263,6 @@ begin
  insert into public.notifications(user_id,title,body,kind)
  values(v_order.user_id,'Your order has been approved','Your receipt and licence documents are available in your WEMABEATZ account.','order');
 
- insert into public.inbox_messages(user_id,message_type,title,body,order_id,receipt_id)
- select v_order.user_id,'order','Order approved — documents ready',
-  'Your receipt and licence documents are available in your WEMABEATZ account.',p_order_id,r.id
- from public.receipts r where r.order_id=p_order_id on conflict do nothing;
-
  insert into public.audit_logs(actor_id,action,entity,entity_id,details)
  values(auth.uid(),'order.approved','order',p_order_id::text,
   jsonb_build_object('order_code',v_order.order_code,'receipt_issued',true,'agreements_created',v_agreements));
