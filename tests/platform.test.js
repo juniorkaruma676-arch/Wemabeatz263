@@ -279,7 +279,7 @@ test('brand assets, licensing language, empty catalogue and themes use consisten
   assert.match(css, /\.terms-copy\s*\{\s*font-family:inherit!important/);
   assert.match(main, /home-producer-photo/);
   assert.match(main, /Modern Traphall production/);
-  assert.match(config, /const SUPPORT_EMAIL = 'Wematakudzwa@gmail\.com'/);
+  assert.match(config, /const SUPPORT_EMAIL = 'wemabeatz263@gmail\.com'/);
   assert.match(config, /email: SUPPORT_EMAIL/);
   assert.match(config, /MP3 file delivery/);
   const starterPack = BULK_PACKS.find(pack => pack.id === 'starter');
