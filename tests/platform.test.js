@@ -354,6 +354,14 @@ test('ModalLockManager reference-counts overlays, freezes/restores scroll and in
   assert.match(styles, /-webkit-overflow-scrolling:touch/);
 });
 
+test('overlay unlock preserves each overlay closed aria-hidden state', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /previous\.ariaHidden = element\.getAttribute\('aria-hidden'\)/);
+  assert.match(main, /player\?\.setAttribute\('aria-hidden','true'\)/);
+  assert.match(main, /player\.setAttribute\('aria-hidden','false'\)/);
+  assert.match(main, /wasOpen\) ModalLockManager\.unlock\('player'\)/);
+});
+
 test('Escape closes only the topmost locked overlay', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const start = main.indexOf("document.addEventListener('keydown'");
