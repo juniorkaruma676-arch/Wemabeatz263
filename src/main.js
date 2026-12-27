@@ -2010,7 +2010,7 @@ document.addEventListener('click', async event => {
     else if(action==='close-cart') closeDrawer();
     else if(action==='clear-cart') {if(!state.cart.length)return;state.cart=[];storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
     else if(action==='remove-cart') {const index=Number(button.dataset.index);if(!Number.isInteger(index)||index<0||index>=state.cart.length)return;state.cart.splice(index,1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
-    else if(action==='checkout') openCheckout();
+    else if(action==='checkout') await openCheckout();
     else if(action==='theme-menu') {const menu=$('#theme-menu');const open=menu?.classList.toggle('hidden')===false;button.setAttribute('aria-expanded',String(open));if(open)menu?.querySelector('button')?.focus();}
     else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');renderPage();toast(`${theme.label} applied.`,'success');}
     else if(action==='mobile-menu') mobileMenu();
