@@ -190,15 +190,44 @@ function ensureModeControls() {
 
 function ensureMiniClose() {
   const bar = document.querySelector('#player-bar');
-  if (!bar || bar.querySelector('[data-wema-player-action="stop"]')) return;
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'wema-mini-close';
-  close.dataset.wemaPlayerAction = 'stop';
-  close.setAttribute('aria-label','Stop and close player');
-  close.title = 'Stop playback';
-  close.textContent = '×';
-  bar.append(close);
+  if (!bar) return;
+
+  const buttons = [...bar.querySelectorAll('button')];
+  const playButton = buttons.find(button => /play|pause|toggle/i.test(
+    [button.dataset.action,button.getAttribute('aria-label'),button.title].filter(Boolean).join(' ')
+  ));
+  if (playButton) playButton.setAttribute('data-wema-player-action','toggle');
+  if (!bar.querySelector('[data-wema-player-action="toggle"]')) {
+    const play = document.createElement('button');
+    play.type='button';
+    play.className='wema-mini-play';
+    play.dataset.wemaPlayerAction='toggle';
+    play.dataset.wemaPlayToggle='true';
+    play.setAttribute('aria-label','Play playback');
+    play.textContent='▶';
+    bar.append(play);
+  }
+
+  const nextButton = buttons.find(button => /next/i.test(
+    [button.dataset.action,button.getAttribute('aria-label'),button.title].filter(Boolean).join(' ')
+  ));
+  if (nextButton) nextButton.dataset.wemaTransport='next';
+
+  const previousButton = buttons.find(button => /previous|prev/i.test(
+    [button.dataset.action,button.getAttribute('aria-label'),button.title].filter(Boolean).join(' ')
+  ));
+  if (previousButton) previousButton.dataset.wemaTransport='previous';
+
+  if (!bar.querySelector('[data-wema-player-action="stop"]')) {
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'wema-mini-close';
+    close.dataset.wemaPlayerAction = 'stop';
+    close.setAttribute('aria-label','Stop and close player');
+    close.title = 'Stop playback';
+    close.textContent = '×';
+    bar.append(close);
+  }
 }
 
 function setModeUI(mode) {
@@ -419,6 +448,23 @@ function syncPlayerDom() {
 function initUnifiedPlayer() {
   if (PLAYER_STATE.observer) return;
   syncPlayerDom();
+
+  document.addEventListener('click',event=>{
+    const action=event.target.closest('[data-wema-player-action]');
+    if(!action) return;
+    const type=action.dataset.wemaPlayerAction;
+    if(type==='toggle'){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}})));
+    } else if(type==='stop'){
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      stopAll();
+    } else if(type==='previous' || type==='next'){
+      clickExistingTransport(type);
+    }
+  },true);
   PLAYER_STATE.observer=new MutationObserver(() => syncPlayerDom());
   PLAYER_STATE.observer.observe(document.documentElement,{childList:true,subtree:true});
   document.addEventListener('click',event=>{
@@ -473,6 +519,12 @@ function initUnifiedPlayer() {
   window.addEventListener('wema:player-start',()=>{ if(!PLAYER_STATE.timer)PLAYER_STATE.timer=window.setInterval(pollTime,200); });
   document.addEventListener('click',event=>{
     if(event.target.closest('[data-action="play-track"]')){
+      const bar=document.querySelector('#player-bar');
+      if(bar){
+        bar.hidden=false;
+        delete bar.dataset.wemaDismissed;
+        bar.setAttribute('aria-hidden','false');
+      }
       setTimeout(()=>{
         const id=currentVideoId();
         const audio=getMainAudio();
