@@ -443,33 +443,33 @@ function youtubeAdminPanel() {
   const lookupStatus = state.youtubeDraftError
     ? '<p class="form-help error-text" role="alert">' + esc(state.youtubeDraftError) + '</p>'
     : '';
-  const preview = draft ? \`
+  const preview = draft ? `
     <div class="youtube-draft-preview panel">
-      <div class="youtube-draft-media"><img src="\${esc(draft.thumbnail_url || '/assets/brand-logo.webp')}" alt="\${esc(draft.title || 'YouTube thumbnail')}" loading="lazy"><div><span class="eyebrow">Metadata preview</span><h3>\${esc(draft.title)}</h3><p class="small muted">\${esc(draft.video_id)} · \${esc(draft.metadata_source || 'YouTube')}</p><a class="text-link" href="\${esc(draft.video_url)}" target="_blank" rel="noopener noreferrer">Open original YouTube video</a></div></div>
+      <div class="youtube-draft-media"><img src="${esc(draft.thumbnail_url || '/assets/brand-logo.webp')}" alt="${esc(draft.title || 'YouTube thumbnail')}" loading="lazy"><div><span class="eyebrow">Metadata preview</span><h3>${esc(draft.title)}</h3><p class="small muted">${esc(draft.video_id)} · ${esc(draft.metadata_source || 'YouTube')}</p><a class="text-link" href="${esc(draft.video_url)}" target="_blank" rel="noopener noreferrer">Open original YouTube video</a></div></div>
       <form id="youtube-save-draft-form" class="form-grid">
-        <div class="form-field full"><label for="youtube-clean-title">Store display title</label><input id="youtube-clean-title" name="clean_title" maxlength="120" required value="\${esc(draft.clean_title || draft.title)}"></div>
-        <div class="form-field"><label for="youtube-genre">Genre</label><input id="youtube-genre" name="genre" maxlength="40" value="\${esc(draft.genre || 'Traphall')}" required></div>
-        <div class="form-field"><label for="youtube-bpm">BPM</label><input id="youtube-bpm" name="bpm" type="number" min="40" max="240" value="\${draft.bpm ?? ''}"></div>
-        <div class="form-field"><label for="youtube-key">Musical key</label><input id="youtube-key" name="musical_key" maxlength="20" value="\${esc(draft.musical_key || '')}"></div>
-        <div class="form-field"><label for="youtube-artists">Artist tags (comma separated)</label><input id="youtube-artists" name="artist_tags" maxlength="250" value="\${esc((draft.artist_tags || []).join(', '))}"></div>
+        <div class="form-field full"><label for="youtube-clean-title">Store display title</label><input id="youtube-clean-title" name="clean_title" maxlength="120" required value="${esc(draft.clean_title || draft.title)}"></div>
+        <div class="form-field"><label for="youtube-genre">Genre</label><input id="youtube-genre" name="genre" maxlength="40" value="${esc(draft.genre || 'Traphall')}" required></div>
+        <div class="form-field"><label for="youtube-bpm">BPM</label><input id="youtube-bpm" name="bpm" type="number" min="40" max="240" value="${draft.bpm ?? ''}"></div>
+        <div class="form-field"><label for="youtube-key">Musical key</label><input id="youtube-key" name="musical_key" maxlength="20" value="${esc(draft.musical_key || '')}"></div>
+        <div class="form-field"><label for="youtube-artists">Artist tags (comma separated)</label><input id="youtube-artists" name="artist_tags" maxlength="250" value="${esc((draft.artist_tags || []).join(', '))}"></div>
         <div class="form-field full"><label for="youtube-moods">Mood tags (comma separated)</label><input id="youtube-moods" name="mood_tags" maxlength="250" placeholder="Dark, energetic, melodic"></div>
-        <div class="form-field full"><p class="small muted">Duration: \${esc(draft.duration_iso || 'Not supplied')} · Source: \${esc(draft.metadata_source || 'YouTube')}. BPM and key are suggestions; verify them before using them in a release.</p><button class="btn btn-primary btn-block" type="submit">Save as private draft</button><button class="btn btn-ghost btn-block" type="button" data-action="clear-youtube-draft">Clear preview</button></div>
+        <div class="form-field full"><p class="small muted">Duration: ${esc(draft.duration_iso || 'Not supplied')} · Source: ${esc(draft.metadata_source || 'YouTube')}. BPM and key are suggestions; verify them before using them in a release.</p><button class="btn btn-primary btn-block" type="submit">Save as private draft</button><button class="btn btn-ghost btn-block" type="button" data-action="clear-youtube-draft">Clear preview</button></div>
       </form>
-    </div>\` : '';
-  return \`<div class="panel youtube-admin-panel" style="padding:22px">
+    </div>` : '';
+  return `<div class="panel youtube-admin-panel" style="padding:22px">
     <div class="section-head"><div><span class="eyebrow">Official channel feed</span><h2 style="font-size:27px">YouTube uploads.</h2></div><button class="btn btn-primary" data-action="sync-youtube">Sync channel now</button></div>
-    <p class="small muted">Import metadata from @\${esc(CONFIG.youtubeHandle)}. Public videos are private administrator drafts until the producer adds authorised master audio, artwork and active licence records.</p>
+    <p class="small muted">Import metadata from @${esc(CONFIG.youtubeHandle)}. Public videos are private administrator drafts until the producer adds authorised master audio, artwork and active licence records.</p>
     <form id="youtube-lookup-form" class="youtube-lookup-form">
       <div class="form-field"><label for="youtube-url">Paste a YouTube video URL or video ID</label><input id="youtube-url" name="url" type="text" maxlength="500" autocomplete="off" placeholder="https://youtu.be/…" required></div>
       <button class="btn btn-primary" type="submit">Fetch video details</button>
-      \${lookupStatus}
+      ${lookupStatus}
     </form>
-    \${preview}
+    ${preview}
     <div class="youtube-draft-queue"><div class="section-head"><div><span class="eyebrow">Administrator queue</span><h3>Saved YouTube drafts</h3></div></div><div id="youtube-draft-queue" class="muted small">Loading drafts…</div></div>
     <div class="section-head" style="margin-top:30px"><div><span class="eyebrow">Channel previews</span><h3>Latest imported videos</h3></div></div>
     <p class="small muted">These remain promotional previews. The website does not sell a video-only entry or provide an unlicensed master file.</p>
-    \${state.catalog.youtube.length ? \`<div class="music-grid">\${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>\` : '<div class="track-empty"><strong>No channel uploads are imported.</strong><p>The website currently has no synced YouTube video records.</p></div>'}
-  </div>\`;
+    ${state.catalog.youtube.length ? `<div class="music-grid">${state.catalog.youtube.slice(0,12).map(trackCard).join('')}</div>` : '<div class="track-empty"><strong>No channel uploads are imported.</strong><p>The website currently has no synced YouTube video records.</p></div>'}
+  </div>`;
 }
 
 function playerMarkup() {
