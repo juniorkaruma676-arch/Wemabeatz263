@@ -650,3 +650,25 @@ test('obsolete hosted payment routes and helper are absent from active source tr
   assert.doesNotMatch(packageFiles,/\/api\/payments\/paynow/i);
   assert.doesNotMatch(manualApi,/SUPABASE_SERVICE_ROLE_KEY|ecocash_manual|paypal_manual|western_union_manual/);
 });
+
+
+test('Admin YouTube sync requires administrator RBAC and uses the secret-protected Cloudflare Worker endpoint', async () => {
+  const endpoint = await readFile(join(root,'functions/api/admin/youtube-sync.js'),'utf8');
+  assert.match(endpoint,/await requireAdmin\(request,env\)/);
+  assert.match(endpoint,/env\.YOUTUBE_SYNC_SECRET \|\| env\.SYNC_SECRET/);
+  assert.match(endpoint,/url\.protocol !== 'https:'/);
+  assert.match(endpoint,/url\.hostname\.endsWith\('\.workers\.dev'\)/);
+  assert.match(endpoint,/'x-sync-secret':endpoint\.secret/);
+  assert.doesNotMatch(endpoint,/SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(endpoint,/console\.(?:log|error)\([^)]*secret/i);
+});
+
+test('Admin YouTube sync Worker route matches the configured Cloudflare URL and has hourly import cron', async () => {
+  const endpoint = await readFile(join(root,'functions/api/admin/youtube-sync.js'),'utf8');
+  const worker = await readFile(join(root,'youtube-sync-worker/src/index.js'),'utf8');
+  const config = await readFile(join(root,'youtube-sync-worker/wrangler.toml'),'utf8');
+  assert.match(endpoint,/YOUTUBE_SYNC_URL/);
+  assert.match(worker,/request\.headers\.get\('x-sync-secret'\)/);
+  assert.match(worker,/export default \{\s*async fetch/);
+  assert.match(config,/crons = \["\*\/10 \* \* \* \*"\]/);
+});
