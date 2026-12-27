@@ -656,3 +656,70 @@ PASS is reserved for a measured result. MANUAL-DASHBOARD-STEP means the next pro
 6. YouTube metadata is not source-audio master. Do not issue downloadable licence for imported preview until authorised master/stems and database-enforced licence/fulfilment data are attached. The catalogue can map a public video to a canonical beat row, but publishing a saleable beat must have a valid delivery path.
 7. No requirement or acceptance test is complete merely because an implementation function or SQL object exists. Every final PASS needs a traceable query, test result, deployment commit and, where required, real browser/device evidence.
 
+
+
+## v2 Phase 1 — consolidated schema and live additive extensions
+
+### Canonical bootstrap
+
+- Canonical fresh-install file: supabase/migrations/001_wemabeatz263_full_schema.sql
+- Latest bootstrap content commit: dd64d539c596f4fc884fe393f4f582f914708225
+- The file consolidates the original schema, the valid first segment of the previous full-schema upgrade, ordered corrections and v2 additions. The malformed duplicate profile-request trigger fragment was excluded; the complete later migration is used.
+- The bootstrap has a transaction wrapper and idempotent create/alter/index/policy/trigger/bucket patterns. It contains no hosted-checkout code or direct polling-column identifier.
+- The full bootstrap was executed twice against the migrated live schema in rollback-only transactions. PostgreSQL returned no SQL error. The bootstrap was not committed as a live migration; timestamped additive upgrades preserve existing production migration history.
+
+### Live additive migrations applied
+
+| Source file | Supabase migration version | GitHub commit | Result |
+|---|---|---|---|
+| 20261227130000_wemabeatz263_v2_schema_extensions.sql | 20261227024304 | d51facf389b21bb3c93720acc46e9f422a5f58d5 | Applied |
+| 20261227140000_wemabeatz263_atomic_checkout_rpcs.sql | 20261227024441 | 4dc7dcda4a34545a6bd5485b93020f669a55ee50 | Applied |
+| 20261227150000_wemabeatz263_approval_inbox_dedup.sql | 20261227024541 | 86e790c65aa36e42163872cca265c6830d616d6e | Applied |
+
+The live migration history now contains 19 versions.
+
+### Database objects and security delivered
+
+- Added beat_collaborators with royalty_split_pct, admin-only RLS and no direct anon/authenticated SELECT. The public get_public_beat_collaborator_credits RPC returns only beat ID, name, role and social URL for public credits on published beats.
+- Added suppressed_youtube_ids with administrator-only policies and service-role access for future sync filtering.
+- Added inbox_messages with owner/admin read policies, limited read-flag updates, indexes and Realtime publication.
+- Added internal beat fields source_type, bulk_eligible and exclusive_sold; unique non-null YouTube ID index; and admin-only private beat metadata RPC.
+- Added orders.approved_by/approved_at and payments.payment_method. Customer-facing methods are separated from the internal manual_offline provider adapter.
+- Added WMZ-prefixed document code generation, zero-price Free Non-Profit owner approval, admin paid confirmation/rejection, broadcast notice RPCs and a manual payment method wrapper.
+- Added legacy_profiles immutable-field trigger, private wema-documents bucket (20 MiB PDF limit), owner/admin read rules and Realtime publication entries for inbox_messages, notifications and orders.
+- Removed the payment and legacy-order polling columns through dynamic cleanup. The live information_schema query now returns no public columns containing “poll”.
+
+### Phase 1 rollback-only verification
+
+| Test | Result |
+|---|---|
+| Consolidated schema syntax and repeat execution | PASS — two full rollback-only executions returned no SQL error |
+| Required new tables, functions, RLS policies and private bucket | PASS — verified through information_schema, pg_proc, pg_policies and storage.buckets |
+| Public collaborator credits without royalty split | PASS — anon direct table privilege false; public RPC returns only name/role/social URL |
+| Normal-user collaborator and inbox isolation | PASS — user sees zero private collaborator rows and only its own inbox message |
+| Administrator collaborator and inbox scope | PASS — administrator sees collaborator split data and moderation inbox rows |
+| legacy_profiles direct full_name modification | PASS — database trigger rejected it with insufficient_privilege inside rollback test |
+| Free Non-Profit order owner auto-approval | PASS — order reached auto_approved with exactly one receipt, one agreement and one inbox message |
+| Paid EcoCash administrator confirmation | PASS — order reached approved; one receipt, one agreement and one inbox message; receipt records ecocash |
+| Repeat payment confirmation | PASS — returned already_approved and did not duplicate documents or inbox messages |
+| Non-admin broadcast attempt | PASS — rejected by administrator guard |
+| Admin broadcast delivery | PASS — targeted test generated one inbox message inside rollback |
+| Production data preservation | PASS — after rollback tests counts remain: 2 profiles, 170 YouTube imports, 0 beats, 0 orders, 0 payments, 0 receipts, 0 agreements, 0 inbox messages, 0 collaborators and 0 suppression rows |
+
+### Phase 1 limitations still open
+
+- A full RLS/API matrix across every current and legacy table, including two distinct normal-user identities, remains incomplete. Only one ordinary user and one admin profile currently exist in the live project.
+- The admin UI for collaborator management and royalty split review, YouTube deletion suppression/restore, and complete beat CRUD remains Phase 7. The sync worker is not yet wired to consult suppressed_youtube_ids.
+- The catalogue function no longer selects the internal source column; the client must be updated to use safe public identifiers instead of relying on source. Verify the new API deployment after the current build completes.
+- The new wema-documents bucket exists, but the document renderer and signed download routes have not yet moved from the existing documents bucket.
+- The 100 MiB stems bucket setting is not proof that the Supabase project plan allows 100 MiB objects. The project-wide upload limit/plan still needs a manual dashboard check before promising 100MB+ uploads.
+- Historical migration source files still contain old hosted-payment history; the active database objects are cleaned, but the complete repository sweep and Paynow removal belong to Phase 5.
+- Email identity change through Supabase Auth, generated PDF document delivery, signed private master/stem downloads, outgoing email and frontend Realtime delivery are not complete.
+
+### CI and deployment at this checkpoint
+
+- GitHub Actions run #131 passed the Phase 1 regression tests and build: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52046512118
+- Latest bootstrap cleanup commit dd64d539c596f4fc884fe393f4f582f914708225 triggered run #132 and Pages deployment 80c50b5d-314d-4c30-840a-b3f2a577245c. Both were still building at the last readback; verify their final status before marking that commit deployed.
+- Latest health monitor row before that build was warning only because the public GitHub API probe returned HTTP 403. The website was HTTP 200, catalogue API 200 with 170 previews, Google Auth provider was reachable/enabled, and YouTube database access was healthy.
+- Cloudflare Production still lacks VITE_GOOGLE_OAUTH_ENABLED, although Preview has it. BUG-01 remains the immediate Phase 2 priority.
+
