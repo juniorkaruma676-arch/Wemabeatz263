@@ -207,7 +207,7 @@ begin
     coalesce(v_full_name, ''),
     nullif(new.raw_user_meta_data->>'country', ''),
     nullif(new.raw_user_meta_data->>'phone', ''),
-    v_avatar,
+    null,
     v_avatar,
     'user',
     new.email_confirmed_at is not null or v_provider = 'google',
@@ -798,6 +798,9 @@ values
   ('youtube_channel_handle', to_jsonb('@Prod.Wemabeatz263'::text), true),
   ('instagram_handle', to_jsonb('@prod.wemabeatz'::text), true),
   ('tiktok_handle', to_jsonb('@prod.wemabeatz'::text), true),
+  ('whatsapp_number', to_jsonb('+263713057303'::text), true),
+  ('business_phone', to_jsonb('+263784762920'::text), true),
+  ('ecocash_number', to_jsonb('0784762920'::text), true),
   ('manual_payment_instructions', '{}'::jsonb, false),
   ('terms_version', to_jsonb('2026-12-27-v1'::text), true)
 on conflict (key) do nothing;
