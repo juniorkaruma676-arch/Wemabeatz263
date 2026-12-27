@@ -419,7 +419,7 @@ test('public catalogue no longer selects the internal beat source column', async
 
 test('canonical YouTube beats render as store products with one licence CTA and a real starting price', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  const start = main.indexOf('function trackCard(track) {');
+  const start = main.indexOf('function trackCard(track,index=0) {');
   const end = main.indexOf('\nfunction ', start + 20);
   assert.ok(start >= 0 && end > start);
   const card = main.slice(start, end);
@@ -672,3 +672,65 @@ test('Admin YouTube sync Worker route matches the configured Cloudflare URL and 
   assert.match(worker,/export default \{\s*async fetch/);
   assert.match(config,/crons = \["\*\/10 \* \* \* \*"\]/);
 });
+
+
+test('homepage Top, New and Trending selections do not repeat the same beat IDs', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const start = main.indexOf('function homePage()');
+  const end = main.indexOf('\nfunction ',start+20);
+  assert.ok(start>=0 && end>start);
+  const home=main.slice(start,end);
+  assert.match(home,/const topIds=new Set\(top\.map\(track=>String\(track\.id\)\)\)/);
+  assert.match(home,/filter\(track=>!topIds\.has\(String\(track\.id\)\)\)/);
+  assert.match(home,/const shownIds=new Set/);
+  assert.match(home,/!shownIds\.has\(String\(track\.id\)\)/);
+  assert.doesNotMatch(home,/manual=all\.filter/);
+  assert.doesNotMatch(home,/stat-strip/);
+});
+
+test('beat detail offers working share destinations and official producer profiles', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const config = await readFile(join(root,'src/config.js'),'utf8');
+  assert.match(main,/https:\/\/wa\.me\/\?text=/);
+  assert.match(main,/facebook\.com\/sharer\/sharer\.php/);
+  assert.match(main,/twitter\.com\/intent\/tweet/);
+  assert.match(main,/t\.me\/share\/url/);
+  assert.match(main,/https:\/\/www\.youtube\.com\/upload/);
+  assert.match(config,/https:\/\/www\.tiktok\.com\/@prod\.wemabeatz/);
+});
+
+test('mobile drawer contains theme options and secondary account/admin navigation', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const styles = await readFile(join(root,'src/styles.css'),'utf8');
+  const start=main.indexOf('function mobileMenuMarkup()');
+  const end=main.indexOf('\nfunction drawerMarkup()',start);
+  assert.ok(start>=0 && end>start);
+  const menu=main.slice(start,end);
+  assert.match(menu,/mobile-theme-options/);
+  assert.match(menu,/data-action="set-theme"/);
+  assert.match(menu,/Admin Studio/);
+  assert.match(styles,/\.nav-actions \.theme-wrap/);
+  assert.match(styles,/\.nav-actions \.btn-admin-studio/);
+});
+
+test('homepage visual polish keeps hero contrast, speeds reveals and aligns bulk cards', async () => {
+  const styles = await readFile(join(root,'src/styles.css'),'utf8');
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  assert.match(styles,/\.hero h1[^{]*,\s*\.hero \.hero-sub[^{]*\{color:#fff\}/);
+  assert.match(styles,/linear-gradient\(90deg,rgba\(5,5,5/);
+  assert.match(styles,/\.reveal\{transition-duration:\.22s!important\}/);
+  assert.match(styles,/\.bulk-card\.popular\{transform:none\}/);
+  assert.match(styles,/\.about-photo\.home-producer-photo\{aspect-ratio:3\/4/);
+  assert.match(styles,/input,select,textarea\{font-size:16px!important\}/);
+  assert.match(main,/href="\/" data-link>Home/);
+  assert.match(main,/href="\/discover" data-link>Discover/);
+});
+
+test('same-tab reload does not replay the full-screen splash every time', async () => {
+  const html = await readFile(join(root,'index.html'),'utf8');
+  const styles = await readFile(join(root,'src/styles.css'),'utf8');
+  assert.match(html,/sessionStorage\.getItem\('wema-loader-seen'\)/);
+  assert.match(html,/classList\.add\('wema-loader-seen'\)/);
+  assert.match(styles,/html\.wema-loader-seen #app-loader\{display:none!important\}/);
+});
+
