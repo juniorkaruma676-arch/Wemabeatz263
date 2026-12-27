@@ -572,6 +572,15 @@ test('YouTube-only tracks disable Song mode and do not use a fake audio clock', 
   assert.match(player, /else if \(PLAYER_STATE\.mode === 'song'\)/);
 });
 
+test('switching playlist tracks clears stale audio and cached YouTube IDs', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(player, /function clearConnectedAudioForTrackChange\(\)/);
+  assert.match(player, /clearConnectedAudioForTrackChange\(\);\s*destroyYouTube\(\);\s*PLAYER_STATE\.videoId=null/);
+  assert.match(player, /const iframe = document\.querySelector\('#youtube-preview-slot iframe, #expanded-player iframe'\)/);
+  assert.match(player, /if \(PLAYER_STATE\.videoId\) return PLAYER_STATE\.videoId/);
+  assert.match(player, /nextKey!==PLAYER_STATE\.activeTrackKey/);
+});
+
 test('mini-player is one-row on narrow screens and has a dismiss X', async () => {
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
   const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
