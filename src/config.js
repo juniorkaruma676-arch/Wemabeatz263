@@ -18,7 +18,7 @@ export const CONFIG = Object.freeze({
     email: SUPPORT_EMAIL,
     paypal: 'https://paypal.me/Dreambig263',
     beatstars: 'https://bsta.rs/kXZarP',
-    tiktok: 'https://tiktok.com/@prod_wemabeatz',
+    tiktok: 'https://www.tiktok.com/@prod.wemabeatz',
     instagram: 'https://instagram.com/prod.wemabeatz'
   },
   currencies: ['USD'],
