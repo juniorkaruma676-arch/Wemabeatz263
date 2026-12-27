@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
-import { parsePaynow, paynowHash, verifyPaynow, isSafePollUrl, isSafeCheckoutUrl } from '../functions/_shared/paynow.js';
+
 import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
 import { extractVideoId, durationSeconds, cleanTitle, parseBpm, parseKey, parseArtists } from '../functions/api/admin/youtube-lookup.js';
 
@@ -41,20 +41,6 @@ test('all published consumer prices end in .99', () => {
 
 test('bulk package definitions match the supplied promotion artwork', () => {
   assert.deepEqual(BULK_PACKS.map(p => [p.beats, p.price]), [[5,9999],[10,17499],[20,29999],[30,39999],[50,59999]]);
-});
-
-test('Paynow form fields preserve value order and verify the provider hash', async () => {
-  const key = 'unit-test-integration-key';
-  const values = new URLSearchParams();
-  values.set('Status', 'Ok');
-  values.set('BrowserUrl', 'https://www.paynow.co.zw/payment/123');
-  values.set('PollUrl', 'https://www.paynow.co.zw/interface/checkpayment/?guid=abc');
-  values.set('Reference', 'WBZ-TEST');
-  const parsed = parsePaynow(values.toString());
-  parsed.hash = await paynowHash(parsed, key);
-  assert.equal(await verifyPaynow(parsed, key), true);
-  parsed.reference = 'WBZ-TAMPERED';
-  assert.equal(await verifyPaynow(parsed, key), false);
 });
 
 test('YouTube URL parser accepts watch, short, shorts, music and raw IDs but rejects other hosts', () => {
@@ -167,14 +153,6 @@ test('YouTube RSS parser returns public preview metadata without sale rights', (
   assert.equal(Object.hasOwn(videos[0],'licenses'),false);
 });
 
-test('Paynow destinations are restricted to provider HTTPS endpoints', () => {
-  assert.equal(isSafeCheckoutUrl('https://www.paynow.co.zw/Payment/abc'), true);
-  assert.equal(isSafeCheckoutUrl('https://attacker.example/paynow'), false);
-  assert.equal(isSafeCheckoutUrl('http://www.paynow.co.zw/payment'), false);
-  assert.equal(isSafePollUrl('https://www.paynow.co.zw/interface/checkpayment/?guid=abc'), true);
-  assert.equal(isSafePollUrl('https://www.paynow.co.zw/evil'), false);
-});
-
 test('database migration contains server-authoritative order and immutable ticket controls', async () => {
   const sql = await readFile(join(root, 'supabase/migrations/0001_wemabeatz.sql'), 'utf8');
   for (const token of [
@@ -182,7 +160,6 @@ test('database migration contains server-authoritative order and immutable ticke
     'create or replace function public.create_order',
     'create or replace function public.issue_ticket_and_licences',
     'create trigger immutable_order_ticket_code',
-    'create or replace function public.apply_paynow_status',
     'create or replace function public.admin_review_manual_payment',
     'create or replace function public.admin_publish_beat',
     "bucket_id='beat-masters'",
@@ -222,7 +199,7 @@ test('YouTube Worker imports every uploads-playlist page and supports the Supaba
 
 test('no private credentials are placed in browser config', async () => {
   const config = await readFile(join(root, 'src/config.js'), 'utf8');
-  assert.doesNotMatch(config, /SERVICE_ROLE|PAYNOW_INTEGRATION_KEY|YOUTUBE_API_KEY|SMTP_PASS/i);
+  assert.doesNotMatch(config, /SERVICE_ROLE|YOUTUBE_API_KEY|SMTP_PASS/i);
   assert.match(config, /whatsappNumber/);
   assert.match(config, /paypal\.me/);
 });
@@ -629,3 +606,47 @@ test('cart shows line-item prices and a live subtotal while empty actions are di
   assert.match(main, /updateCartTotals\(\); \}/);
 });
 
+
+
+test('manual-only checkout displays only methods enabled in live public settings', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  assert.match(main,/key','manual_payment_methods'/);
+  assert.match(main,/method\.code === 'paypal'.*config\.url \|\| config\.email/s);
+  assert.match(main,/method\.code === 'western_union'.*config\.receiver_name/s);
+  assert.match(main,/settings\[method\.code\]/);
+  assert.doesNotMatch(main,/<option value="paynow"/i);
+  assert.doesNotMatch(main,/api\/payments\/paynow/i);
+});
+
+test('manual proof submission stores customer method separately from internal provider', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const migration = await readFile(join(root,'supabase/migrations/20261228100000_wemabeatz263_manual_payment_method_v2.sql'),'utf8');
+  assert.match(main,/submit_manual_payment_proof_v2/);
+  assert.match(main,/p_payment_method:method/);
+  assert.match(migration,/values\(\s*p_order_id,'manual_offline',v_method,'manual_review'/);
+  assert.match(migration,/set payment_method=v_method/);
+  assert.match(migration,/status='pending_payment_review'/);
+});
+
+test('admin payment review uses atomic order confirmation and mandatory rejection reason', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  assert.match(main,/confirm_order_payment_atomic/);
+  assert.match(main,/reject_order_atomic/);
+  assert.match(main,/data-order=/);
+  assert.match(main,/mandatory reason|five characters/);
+});
+
+test('obsolete hosted payment routes and helper are absent from active source tree', async () => {
+  for (const path of [
+    'functions/_shared/paynow.js',
+    'functions/api/payments/paynow.js',
+    'functions/api/payments/status.js',
+    'functions/api/webhooks/paynow.js'
+  ]) {
+    await assert.rejects(readFile(join(root,path)));
+  }
+  const packageFiles = await readFile(join(root,'src/main.js'),'utf8');
+  const manualApi = await readFile(join(root,'functions/api/payments/manual.js'),'utf8');
+  assert.doesNotMatch(packageFiles,/\/api\/payments\/paynow/i);
+  assert.doesNotMatch(manualApi,/SUPABASE_SERVICE_ROLE_KEY|ecocash_manual|paypal_manual|western_union_manual/);
+});
