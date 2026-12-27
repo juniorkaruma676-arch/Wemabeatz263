@@ -1,7 +1,7 @@
 import { json, errorJson } from '../../_shared/http.js';
 import { requireAdmin, sbRest } from '../../_shared/supabase.js';
 
-function extractVideoId(input) {
+export function extractVideoId(input) {
   const raw = String(input || '').trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
   let url;
@@ -28,13 +28,13 @@ function extractVideoId(input) {
   return id;
 }
 
-function durationSeconds(iso) {
+export function durationSeconds(iso) {
   const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/i.exec(String(iso || ''));
   if (!match) return null;
   return Math.round((Number(match[1] || 0) * 3600) + (Number(match[2] || 0) * 60) + Number(match[3] || 0));
 }
 
-function cleanTitle(title) {
+export function cleanTitle(title) {
   const original = String(title || '').trim();
   let value = original
     .replace(/\[[^\]]*(?:FREE|DOWNLOAD|TYPE\s*BEAT|202[0-9])[^\]]*\]/gi, ' ')
@@ -52,7 +52,7 @@ function cleanTitle(title) {
   return value.length >= 2 ? value : original;
 }
 
-function parseBpm(text) {
+export function parseBpm(text) {
   const source = String(text || '');
   const patterns = [
     /\bBPM\s*[:=-]?\s*(\d{2,3})\b/i,
@@ -66,7 +66,7 @@ function parseBpm(text) {
   return null;
 }
 
-function parseKey(text) {
+export function parseKey(text) {
   const source = String(text || '');
   const labelled = /\bKEY\s*[:=-]?\s*([A-G](?:#|b)?\s*(?:MAJOR|MINOR|MAJ|MIN|M)?)\b/i.exec(source);
   if (labelled) return labelled[1].replace(/\s+/g, ' ').trim();
@@ -74,7 +74,7 @@ function parseKey(text) {
   return compact ? compact[1] : null;
 }
 
-function parseArtists(title) {
+export function parseArtists(title) {
   const text = String(title || '');
   const match = /([A-Za-z0-9_.-]{2,32}(?:\s*(?:x|&|vs\.?|feat\.?)\s*[A-Za-z0-9_.-]{2,32}){1,3})\s+type\s*beat/i.exec(text);
   if (!match) return [];
