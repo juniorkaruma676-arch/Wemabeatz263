@@ -1739,6 +1739,7 @@ function closeExpandedPlayer() {
   const wasOpen = Boolean(player?.classList.contains('open'));
   player?.classList.remove('open');
   player?.setAttribute('aria-hidden','true');
+  if (player) player.hidden = true;
   if (wasOpen) ModalLockManager.unlock('player');
 }
 function focusSearch() {
@@ -2061,11 +2062,9 @@ window.addEventListener('wema:player-error',event=>{
 });
 window.addEventListener('wema:player-stop',()=>{
   const player=$('#expanded-player');
-  if(player){
-    player.classList.remove('open');
-    player.setAttribute('aria-hidden','true');
-    player.hidden=true;
-  }
+  if(player?.classList.contains('open')) closeExpandedPlayer();
+  else if(player){ player.setAttribute('aria-hidden','true'); player.hidden=true; }
 });
+window.addEventListener('wema:player-expanded-close',()=>closeExpandedPlayer());
 
 init();
