@@ -218,6 +218,14 @@ function ensureMiniClose() {
   ));
   if (previousButton) previousButton.dataset.wemaTransport='previous';
 
+  if (!bar.querySelector('.wema-mini-progress')) {
+    const progress=document.createElement('div');
+    progress.className='wema-mini-progress';
+    progress.setAttribute('aria-hidden','true');
+    progress.innerHTML='<span class="wema-mini-progress-fill"></span>';
+    bar.prepend(progress);
+  }
+
   if (!bar.querySelector('[data-wema-player-action="stop"]')) {
     const close = document.createElement('button');
     close.type = 'button';
@@ -371,8 +379,7 @@ function stopAll() {
   PLAYER_STATE.mode = 'song';
   document.documentElement.dataset.wemaPlayerMode = '';
   const root = document.querySelector('#expanded-player');
-  root?.classList.remove('open','wema-mode-song','wema-mode-video');
-  if (root) root.hidden = true;
+  root?.classList.remove('wema-mode-song','wema-mode-video');
   const bar = document.querySelector('#player-bar');
   if (bar) {
     bar.classList.remove('visible','active','playing','open');
@@ -385,12 +392,19 @@ function stopAll() {
 }
 
 function pollTime() {
-  if (PLAYER_STATE.mode !== 'video' || !PLAYER_STATE.youtube) return;
   const now = performance.now();
   if (now - PLAYER_STATE.lastTimePoll < 450) return;
   PLAYER_STATE.lastTimePoll = now;
-  const current = Number(PLAYER_STATE.youtube.getCurrentTime?.() || 0);
-  const duration = Number(PLAYER_STATE.youtube.getDuration?.() || 0);
+  let current=0;
+  let duration=0;
+  if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.youtube) {
+    current = Number(PLAYER_STATE.youtube.getCurrentTime?.() || 0);
+    duration = Number(PLAYER_STATE.youtube.getDuration?.() || 0);
+  } else if (PLAYER_STATE.mode === 'song') {
+    const audio=getMainAudio();
+    current=Number(audio?.currentTime||0);
+    duration=Number(audio?.duration||0);
+  }
   document.querySelectorAll('[data-wema-current-time]').forEach(el => {
     el.textContent = formatTime(current);
   });
@@ -398,8 +412,10 @@ function pollTime() {
     el.textContent = duration > 0 ? formatTime(duration) : '--:--';
   });
   document.querySelectorAll('[data-wema-seek]').forEach(el => {
-    if (duration > 0) el.value = String(Math.round(current / duration * 1000));
+    if (duration > 0 && document.activeElement!==el) el.value = String(Math.round(current / duration * 1000));
   });
+  const percent=duration>0?Math.max(0,Math.min(100,current/duration*100)):0;
+  document.querySelectorAll('.wema-mini-progress-fill').forEach(el=>el.style.width=percent+'%');
 }
 
 function formatTime(seconds) {
@@ -475,9 +491,9 @@ function initUnifiedPlayer() {
       event.preventDefault();
       if(action.dataset.wemaPlayerAction==='stop') stopAll();
       else if(action.dataset.wemaPlayerAction==='close-expanded'){
-        const root=document.querySelector('#expanded-player');
-        root?.classList.remove('open');
-        root?.setAttribute('aria-hidden','true');
+        const existing=document.querySelector('[data-action="close-player"]');
+        if(existing) existing.click();
+        else window.dispatchEvent(new CustomEvent('wema:player-expanded-close'));
       } else if(action.dataset.wemaPlayerAction==='toggle') {
         playPause().catch(error=>window.dispatchEvent(new CustomEvent('wema:player-error',{detail:{message:error.message}})));
       } else if(action.dataset.wemaPlayerAction==='next') {
