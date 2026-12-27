@@ -106,7 +106,7 @@ export async function onRequestGet({ env }) {
   try {
     requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
     const [beats, databaseVideos] = await Promise.all([
-      sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,source,status,is_featured,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
+      sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,status,is_featured,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
       sbRest(env, 'youtube_imports?privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,comment_count,trending_score,video_url&order=published_at.desc&limit=1000', {}, env.SUPABASE_ANON_KEY)
     ]);
 
