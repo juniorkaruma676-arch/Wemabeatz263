@@ -1030,3 +1030,10 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
   .wema-player-seek{grid-template-columns:auto minmax(48px,1fr) auto;gap:4px;font-size:10px}
   #player-bar .player-expand{font-size:11px}
 }
+
+.cart-row-copy{min-width:0;display:grid;gap:3px}
+.cart-row-copy strong{font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.cart-row-copy span{font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+.cart-row-copy .cart-line-price{color:var(--gold-2);font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.cart-total-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;margin:3px 0 12px;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line);font-size:13px}
+.cart-total-row strong{color:var(--gold-2);font-size:17px;font-variant-numeric:tabular-nums}
