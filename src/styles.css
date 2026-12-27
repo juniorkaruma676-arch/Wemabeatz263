@@ -646,3 +646,85 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
   .youtube-queue-row>img{width:82px}
   .youtube-queue-row>.status-pill{grid-column:2;justify-self:start}
 }
+
+
+/* Phase 4 — two-sided official WEMABEATZ digital business card */
+.business-card-panel{margin:24px 0 30px;min-width:0}
+.business-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.business-card-heading h2{margin:4px 0 6px}
+.business-card-heading p{margin:0;max-width:660px}
+.business-card-member-tag{align-self:center;padding:8px 12px;border:1px solid rgba(216,173,85,.4);border-radius:999px;color:var(--gold-2);font-size:10px;font-weight:850;letter-spacing:.12em}
+.business-card-stage{width:min(760px,100%);aspect-ratio:1.545/1;perspective:1500px;margin:0 auto 16px}
+.business-card-inner{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .72s cubic-bezier(.2,.75,.2,1)}
+.business-card-inner.flipped{transform:rotateY(180deg)}
+.business-card-face{position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(15px,3.2vw,28px);border:1px solid rgba(216,173,85,.7);border-radius:clamp(13px,2.2vw,22px);background:linear-gradient(120deg,#080909 0%,#14130f 52%,#211b10 100%);color:#f4f0e6;box-shadow:0 24px 55px rgba(0,0,0,.42);backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.business-card-face::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.28;background:repeating-linear-gradient(115deg,transparent 0 5px,rgba(255,255,255,.025) 6px,transparent 7px 13px)}
+.business-card-front{transform:rotateY(0deg)}
+.business-card-back{transform:rotateY(180deg)}
+.business-card-front-top,.business-card-front-bottom,.business-card-back-header,.business-card-back-footer{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.business-card-front-top{justify-content:flex-start}
+.business-card-mark{width:clamp(40px,7vw,70px);height:clamp(40px,7vw,70px);display:grid;place-items:center;flex:0 0 auto}
+.business-card-mark img{width:100%;height:100%;object-fit:contain}
+.business-card-brand-copy{display:grid;gap:4px;min-width:0}
+.business-card-brand-copy strong{font-size:clamp(13px,2.5vw,22px);letter-spacing:.16em;overflow-wrap:anywhere}
+.business-card-brand-copy span,.business-card-side-label,.business-card-kicker{font-size:clamp(8px,1.3vw,10px);font-weight:800;letter-spacing:.16em;color:#d8ad55}
+.business-card-side-label{margin-left:auto;white-space:nowrap;color:#b7a47b}
+.business-card-front-main{position:relative;z-index:1;max-width:92%;padding-left:clamp(0px,2vw,18px)}
+.business-card-front-main h3{margin:9px 0 7px;font-size:clamp(21px,4.5vw,42px);font-weight:850;letter-spacing:-.025em;overflow-wrap:anywhere}
+.business-card-front-main p{margin:0;color:#c9c3b8;font-size:clamp(10px,1.9vw,15px);font-weight:600}
+.business-card-accent-line{width:clamp(95px,22vw,190px);height:3px;margin:clamp(9px,2vw,17px) 0;background:linear-gradient(90deg,#d8ad55,rgba(216,173,85,0))}
+.business-card-verified{display:flex;align-items:center;gap:7px;color:#d8ad55;font-size:clamp(8px,1.3vw,10px);font-weight:850;letter-spacing:.14em}
+.verified-check{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#c6a052;color:#111;font-size:12px}
+.business-card-front-bottom{border-top:1px solid rgba(216,173,85,.32);padding-top:10px;color:#c8c1b4;font-size:clamp(7px,1.15vw,9px);font-weight:750;letter-spacing:.13em}
+.business-card-front-bottom strong{color:#b9e52e}
+.business-card-back-header{align-items:flex-start}
+.business-card-back-header h3{margin:5px 0 0;font-size:clamp(13px,2.5vw,22px)}
+.business-card-back-content{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) clamp(80px,16vw,145px);gap:clamp(8px,2vw,18px);align-items:center;min-height:0}
+.business-card-contact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(7px,1.6vw,14px) clamp(10px,2vw,20px);min-width:0}
+.business-card-contact-grid>div{display:grid;gap:3px;min-width:0}
+.business-card-contact-grid span{font-size:clamp(6px,1.05vw,8px);font-weight:850;letter-spacing:.13em;color:#d8ad55}
+.business-card-contact-grid a{font-size:clamp(8px,1.4vw,12px);font-weight:650;color:#f4f0e6;overflow-wrap:anywhere;text-decoration:none}
+.business-card-contact-grid a:hover{text-decoration:underline;text-decoration-color:#d8ad55}
+.business-card-qr{display:grid;justify-items:center;gap:4px;padding:6px;border-radius:9px;background:#fff;color:#161616;min-width:0}
+.business-card-qr img{display:block;width:100%;aspect-ratio:1/1;object-fit:contain}
+.business-card-qr span{font-size:clamp(6px,1vw,8px);font-weight:900;letter-spacing:.1em}
+.business-card-back-footer{border-top:1px solid rgba(216,173,85,.32);padding-top:9px;color:#d8ad55;font-size:clamp(7px,1.1vw,9px);font-weight:850;letter-spacing:.13em}
+.business-card-back-footer strong{color:#b9e52e}
+.business-card-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
+.business-card-actions .btn{min-height:42px}
+@media(max-width:560px){
+  .business-card-stage{aspect-ratio:1.38/1}
+  .business-card-face{padding:12px;border-radius:14px}
+  .business-card-front-main{max-width:100%}
+  .business-card-front-main h3{font-size:clamp(17px,5vw,25px)}
+  .business-card-back-content{grid-template-columns:minmax(0,1fr) 68px;gap:7px}
+  .business-card-contact-grid{gap:6px 8px}
+  .business-card-contact-grid a{font-size:8px}
+  .business-card-contact-grid span{font-size:6px}
+  .business-card-back-header h3{font-size:14px}
+  .business-card-qr{padding:4px}
+  .business-card-front-bottom,.business-card-back-footer{letter-spacing:.06em}
+  .business-card-actions .btn{flex:1 1 44%;font-size:11px;padding:10px 11px}
+}
+@media(prefers-reduced-motion:reduce){
+  .business-card-inner{transition:none}
+}
+@media print{
+  body.print-business-card{background:#fff!important;color:#000!important}
+  body.print-business-card>*:not(#app){display:none!important}
+  body.print-business-card #app>*:not(.site-header):not(.page-hero):not(.section){display:none!important}
+  body.print-business-card .site-header,
+  body.print-business-card .page-hero,
+  body.print-business-card .account-kpis,
+  body.print-business-card .account-profile-panel,
+  body.print-business-card #account-orders,
+  body.print-business-card .business-card-heading,
+  body.print-business-card .business-card-actions{display:none!important}
+  body.print-business-card .business-card-panel{margin:0!important}
+  body.print-business-card .business-card-stage{width:85mm!important;height:55mm!important;aspect-ratio:auto!important;perspective:none!important;margin:0!important;page-break-after:always;break-after:page}
+  body.print-business-card .business-card-inner{display:block!important;position:static!important;width:85mm!important;height:55mm!important;transform:none!important;transition:none!important}
+  body.print-business-card .business-card-face{position:absolute!important;inset:0!important;width:85mm!important;height:55mm!important;box-shadow:none!important;border-radius:2mm!important;backface-visibility:visible!important;-webkit-backface-visibility:visible!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  body.print-business-card .business-card-front{transform:none!important;page-break-after:always}
+  body.print-business-card .business-card-back{transform:none!important;page-break-before:always;top:60mm!important}
+  body.print-business-card .business-card-contact-grid a{color:#f4f0e6!important}
+}
