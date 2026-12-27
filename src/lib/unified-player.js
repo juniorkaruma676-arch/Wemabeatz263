@@ -401,6 +401,13 @@ function stopAll() {
     audio.querySelectorAll('source').forEach(source => source.removeAttribute('src'));
     try { audio.load(); } catch {}
   });
+  PLAYER_STATE.suspendedAudios.forEach(record=>{
+    try { record.audio.pause(); } catch {}
+    record.audio.removeAttribute('src');
+    record.sources.forEach(source=>source.element.removeAttribute('src'));
+    try { record.audio.load(); } catch {}
+  });
+  PLAYER_STATE.suspendedAudios.length=0;
   PLAYER_STATE.videoId = null;
   PLAYER_STATE.mode = 'song';
   document.documentElement.dataset.wemaPlayerMode = '';
@@ -452,20 +459,22 @@ function formatTime(seconds) {
 
 function bindAudioExclusion() {
   allAudio().forEach(audio => {
-    if (audio.dataset.wemaBound) return;
-    audio.dataset.wemaBound='true';
-    audio.addEventListener('play',() => {
-      if (PLAYER_STATE.mode === 'video') {
-        suspendAudioNode(audio);
-        return;
-      }
-      if (PLAYER_STATE.switching) return;
-      destroyYouTube();
-      setModeUI('song');
-      updateModePlaybackState();
-    });
-    audio.addEventListener('pause',updateModePlaybackState);
-    audio.addEventListener('timeupdate',updateModePlaybackState);
+    if (!audio.dataset.wemaBound) {
+      audio.dataset.wemaBound='true';
+      audio.addEventListener('play',() => {
+        if (PLAYER_STATE.mode === 'video') {
+          suspendAudioNode(audio);
+          return;
+        }
+        if (PLAYER_STATE.switching) return;
+        destroyYouTube();
+        setModeUI('song');
+        updateModePlaybackState();
+      });
+      audio.addEventListener('pause',updateModePlaybackState);
+      audio.addEventListener('timeupdate',updateModePlaybackState);
+    }
+    if (PLAYER_STATE.mode === 'video') suspendAudioNode(audio);
   });
 }
 
