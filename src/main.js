@@ -344,27 +344,45 @@ function currentCatalogue() {
 }
 
 function trackCard(track) {
-  // A manual product remains purchasable even when its preview is linked to YouTube.
-  // Only an import with no corresponding database beat is a YouTube-only preview.
   const videoOnly = track.source === 'youtube' && !track.beat_id;
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
-  const price = track.min_price_cents ?? track.price_cents;
+  const price = track.min_price_cents ?? track.price_cents ?? null;
   const title = esc(track.title || 'Untitled beat');
-  const productHref = videoOnly ? `https://www.youtube.com/watch?v=${encodeURIComponent(track.youtube_video_id)}` : `/beat/${encodeURIComponent(track.slug || slugify(track.title || 'beat'))}`;
+  const productHref = videoOnly
+    ? 'https://www.youtube.com/watch?v=' + encodeURIComponent(track.youtube_video_id)
+    : '/beat/' + encodeURIComponent(track.slug || track.id || slugify(track.title || 'beat'));
   const canEngage = !videoOnly && /^[0-9a-f-]{36}$/i.test(String(track.id || ''));
   const saved = canEngage && state.favourites.has(track.id);
   const liked = canEngage && state.likes.has(track.id);
   const popularity = Number(track.view_count || 0) + Number(track.play_count || 0);
-  return `<article class="track-card reveal" data-track-id="${esc(track.id)}">
-    <div class="track-art"><a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'} aria-label="Open ${title}"><img src="${esc(cover)}" alt="${title} cover artwork" loading="lazy" width="480" height="480" data-fallback-src="/assets/brand-logo.webp"></a><span class="track-label">${videoOnly ? 'YouTube preview' : esc(track.genre || 'Instrumental')}</span><button class="track-play" data-action="play-track" data-track="${esc(track.id)}" aria-label="Play ${title}">${icon('play')}</button></div>
-    <div class="track-info"><h3><a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'}>${title}</a></h3><p>${esc(track.featured_artist ? `ft. ${track.featured_artist}` : track.producer || 'Prod. WemaBeatz')}</p>
-      <div class="track-meta"><span>${track.bpm ? `${Number(track.bpm)} BPM` : 'Official release'}</span><span>${compact(popularity)} plays/views</span></div>
-      <div class="track-foot"><span class="track-price">${videoOnly ? 'Watch on YouTube' : price != null ? money(price) : 'View licences'}</span>
-      ${videoOnly ? `<a class="text-link" href="${productHref}" target="_blank" rel="noopener noreferrer">Watch ${icon('external',13)}</a>` : `<a class="btn btn-sm btn-primary" href="${productHref}" data-link>View licences</a>`}</div>
-      ${canEngage ? `<div class="track-foot"><button class="text-link" data-action="favorite-track" data-track="${esc(track.id)}" aria-pressed="${saved}">${icon('star',13)} ${saved ? 'Saved' : 'Save'}</button><button class="text-link" data-action="like-track" data-track="${esc(track.id)}" aria-pressed="${liked}">${icon('heart',13)} ${compact(track.like_count || 0)}</button></div>` : ''}
-    </div></article>`;
+  const priceLabel = price == null ? 'Quote' : 'From ' + money(price);
+  const credit = track.featured_artist ? 'w/ ' + track.featured_artist : (track.producer || 'Prod. WemaBeatz');
+  const details = [
+    track.bpm ? Number(track.bpm) + ' BPM' : null,
+    track.musical_key || null
+  ].filter(Boolean).join(' · ') || 'Original production';
+  return \`<article class="track-card reveal" data-track-id="\${esc(track.id)}">
+    <div class="track-art">
+      <a href="\${productHref}" \${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'} aria-label="Open \${title}">
+        <img src="\${esc(cover)}" alt="\${title} cover artwork" loading="lazy" width="480" height="270" data-fallback-src="/assets/brand-logo.webp">
+      </a>
+      <span class="track-label">\${videoOnly ? 'YouTube preview' : esc(track.genre || 'Instrumental')}</span>
+      <button class="track-play" data-action="play-track" data-track="\${esc(track.id)}" aria-label="Play \${title}">\${icon('play')}</button>
+    </div>
+    <div class="track-info">
+      <h3><a href="\${productHref}" \${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'}>\${title}</a></h3>
+      <p>\${esc(credit)}</p>
+      <div class="track-meta"><span>\${esc(details)}</span><span>\${compact(popularity)} plays/views</span></div>
+      <div class="track-foot">
+        <span class="track-price">\${videoOnly ? 'Official video' : esc(priceLabel)}</span>
+        \${videoOnly
+          ? \`<a class="btn btn-sm btn-primary" href="\${productHref}" target="_blank" rel="noopener noreferrer">Watch video</a>\`
+          : \`<a class="btn btn-sm btn-primary" href="\${productHref}" data-link>View licences</a>\`}
+      </div>
+      \${canEngage ? \`<div class="track-foot"><button class="text-link" data-action="favorite-track" data-track="\${esc(track.id)}" aria-pressed="\${saved}">\${icon('star',13)} \${saved ? 'Saved' : 'Save'}</button><button class="text-link" data-action="like-track" data-track="\${esc(track.id)}" aria-pressed="\${liked}">\${icon('heart',13)} \${compact(track.like_count || 0)}</button></div>\` : ''}
+    </div>
+  </article>\`;
 }
-
 function gridOrEmpty(list, emptyTitle = 'No releases yet', emptyText = 'New WEMABEATZ releases will appear here as soon as they are published.') {
   if (state.catalog.status === 'loading') return `<div class="music-grid">${[1,2,3,4].map(() => '<div class="skeleton"></div>').join('')}</div>`;
   if (!Array.isArray(list) || !list.length) return `<div class="track-empty" role="status"><strong>${esc(emptyTitle)}</strong><p>${esc(emptyText)}</p><div class="hero-ctas empty-state-actions"><a class="btn btn-sm btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Visit YouTube channel ${icon('external',13)}</a><a class="btn btn-sm btn-primary" href="/contact" data-link>Ask about a beat</a></div></div>`;
@@ -545,8 +563,10 @@ function royaltiesPage() {
     <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement.</div></section>`;
 }
 
-function beatPage(slug) {
-  const beat = (state.catalog.beats || []).find(b => b.slug === slug);
+function beatPage(slugOrId) {
+  let lookup = String(slugOrId || '');
+  try { lookup = decodeURIComponent(lookup); } catch {}
+  const beat = (state.catalog.beats || []).find(b => String(b.slug) === lookup || String(b.id) === lookup || String(b.youtube_video_id || '') === lookup);
   if (!beat && slug === 'lifestyle-mjk-ft-wema') {
     const video=(state.catalog.youtube||[]).find(v=>/lifestyle/i.test(v.title)&&/mjk/i.test(v.title));
     return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
@@ -1163,10 +1183,10 @@ function chooseBulk(packId) {
   if (state.cart.length) return toast('Clear your current cart before building a bulk package.', 'info', 5000);
   const pack = BULK_PACKS.find(p=>p.id===packId);
   if (!pack) return;
-  const available = (state.catalog.beats || []).filter(b=>(b.licenses||[]).some(l=>l.code===pack.license.toLowerCase()));
+  const available = (state.catalog.beats || []).filter(b=>b.status==='published' && (b.licenses||[]).some(l=>l.code===pack.license.toLowerCase()));
   if (available.length < pack.beats) return toast(`This pack requires ${pack.beats} published beats with an active ${pack.license} licence. ${available.length} are currently eligible.`, 'info', 6000);
   state.selectedBulkPack=pack;
-  showModal(`Build your ${pack.name}`, `<p class="muted small">Select exactly ${pack.beats} productions. Only published manual beats with active licences are eligible.</p><div id="bulk-select-list" style="max-height:48vh;overflow:auto">${available.map(b=>`<label class="checkbox-row" style="padding:9px;border-bottom:1px solid var(--line)"><input type="checkbox" name="bulk-beat" value="${esc(b.id)}"><span><strong>${esc(b.title)}</strong><br><small class="muted">${esc(b.genre||'Beat')} · ${esc((b.licenses||[]).some(l=>l.code===pack.license.toLowerCase())?pack.license:(b.licenses||[])[0]?.name||'Licence unavailable')}</small></span></label>`).join('')}</div><div style="display:flex;justify-content:space-between;padding:14px 0"><strong id="bulk-selected-count">0 / ${pack.beats} selected</strong><strong class="lime">${money(pack.price)}</strong></div><button class="btn btn-lime btn-block" data-action="confirm-bulk" disabled id="bulk-confirm">Add package to cart</button>`);
+  showModal(`Build your ${pack.name}`, `<p class="muted small">Select exactly ${pack.beats} productions. All published WEMABEATZ productions with an active matching licence are eligible.</p><div id="bulk-select-list" style="max-height:48vh;overflow:auto">${available.map(b=>`<label class="checkbox-row" style="padding:9px;border-bottom:1px solid var(--line)"><input type="checkbox" name="bulk-beat" value="${esc(b.id)}"><span><strong>${esc(b.title)}</strong><br><small class="muted">${esc(b.genre||'Beat')} · ${esc((b.licenses||[]).some(l=>l.code===pack.license.toLowerCase())?pack.license:(b.licenses||[])[0]?.name||'Licence unavailable')}</small></span></label>`).join('')}</div><div style="display:flex;justify-content:space-between;padding:14px 0"><strong id="bulk-selected-count">0 / ${pack.beats} selected</strong><strong class="lime">${money(pack.price)}</strong></div><button class="btn btn-lime btn-block" data-action="confirm-bulk" disabled id="bulk-confirm">Add package to cart</button>`);
 }
 
 async function handleBulkConfirm() {
