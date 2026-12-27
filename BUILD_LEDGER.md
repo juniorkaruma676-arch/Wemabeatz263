@@ -776,3 +776,35 @@ The live migration history now contains 19 versions.
 | Real scroll/keyboard/touch/background-inert behavior on iOS Safari and Android | MANUAL-DASHBOARD-STEP — no physical browser/device session available |
 | Escape closes only topmost overlay | PASS in source regression test; device interaction manual |
 
+
+
+## v2 Phase 4 — unified Song / Video player source-exclusion implementation
+
+### Implemented source changes
+
+- Added src/lib/unified-player.js and loaded it from src/main.js. Existing Song playback remains on the original player engine; the new module is a single-source controller, not a second HTMLAudio engine.
+- The controller adds a rounded Song | Video selector in the expanded player, with previous/next, play/pause, seek, current/total timer and volume.
+- Video playback uses the YouTube IFrame API with privacy-enhanced host youtube-nocookie.com, enablejsapi, playsinline, and the current page origin.
+- Switching into Video pauses the current audio, saves the same audio node/source for later Song restoration, removes its source and detaches the audio node from the active player DOM. The YouTube iframe is then mounted in a responsive 16:9 slot.
+- Switching to Song destroys/unmounts the YouTube player/iframe and restores the same audio node/source. When a different playlist track is chosen, stale suspended audio and cached video IDs are discarded before the next engine is loaded.
+- Video-mode elapsed/total time is read from the YouTube IFrame API; Song-mode times are read from the active audio element. Seek and volume controls are routed to whichever engine is active.
+- YouTube-only tracks default to Video mode. Song mode is disabled when no direct preview audio is available; a fake 0:00 / 0:00 audio clock is not presented as a working song preview.
+- The existing mini-player gets a single-line close button that stops both sources, clears media sources, hides the bar and dispatches the stop event. The expanded player close action minimizes to the mini-player and releases its overlay lock; the mini-player X fully stops playback.
+- A thin gold progress indicator sits on the mini-player's top edge. CSS applies nowrap/flex shrink behavior for narrow viewports and keeps existing WemaBeatz theme tokens.
+- Added regression tests for privacy-enhanced YouTube iframe, IFrame API, audio node detach/restore, mutual exclusion, source-specific clocks, seek and volume routing, stale source cleanup on track change, expanded/miniplayer close and progress styling.
+
+### Phase 4 automated verification
+
+| Test | Result |
+|---|---|
+| CI | PASS — run #175, commit fccc26508d5abf57647b5497981f1e62ae0c39cb |
+| Pages deployment | PENDING — latest exact commit deployment not confirmed |
+| Source mutual-exclusion regression tests | PASS — included in green CI run |
+| IFrame API syntax/build | PASS — included in green CI run |
+| Actual YouTube playback/seek/volume on physical browser | MANUAL-DEVICE-TEST — no browser/device session available |
+| Actual MP3 playback and track switching | MANUAL-DEVICE-TEST — no browser/device session available |
+| Mini-player layout at 360px and desktop | SOURCE/CSS TEST PASS; visual device test remains manual |
+
+### Known Phase 4 limitation
+
+- The legacy playback engine is preserved as the Song source and is observed/controlled by the unified controller. Validate queue changes, autoplay policies, and embedded-video restrictions in real Chrome Android and Safari iOS before marking player acceptance fully complete.
