@@ -1248,30 +1248,57 @@ function openManualPayment(order, method) {
   showModal('Complete manual payment',body);
 }
 async function submitManualProof(form) {
-  if (!supabase || !state.user) throw new Error('Sign in to submit payment proof.');
+  if (!supabase || !state.user) throw new Error('Sign in to submit payment details.');
   const fd = new FormData(form);
   const file = fd.get('proof');
-  if (!file?.size) throw new Error('Choose a payment proof file.');
-  if (file.size > 12*1024*1024) throw new Error('Payment proof must be 12 MB or smaller.');
-  const allowed = ['image/jpeg','image/png','image/webp','application/pdf'];
-  if (!allowed.includes(file.type)) throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
-  const orderId = String(fd.get('order_id'));
-  const extension = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  const path = `${state.user.id}/${orderId}/${crypto.randomUUID()}.${extension}`;
-  const { error: uploadError } = await supabase.storage.from('payment-proofs').upload(path,file,{upsert:false,contentType:file.type});
-  if (uploadError) throw uploadError;
+  const orderId = String(fd.get('order_id') || '');
+  const method = String(fd.get('payment_method') || '');
+  const reference = String(fd.get('customer_reference') || '').trim();
+
+  if (!orderId) throw new Error('The order reference is missing. Reopen checkout and try again.');
+  if (reference.length < 3 || reference.length > 160) throw new Error('Enter a valid transaction reference (3–160 characters).');
+  if (!['ecocash','paypal','western_union'].includes(method)) throw new Error('Choose a supported payment method.');
+
+  let path = null;
+  if (file instanceof File && file.size > 0) {
+    if (file.size > 20*1024*1024) throw new Error('Payment proof must be 20 MB or smaller.');
+    const allowed = ['image/jpeg','image/png','image/webp','application/pdf'];
+    if (!allowed.includes(file.type)) throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
+    const extension = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+    path = state.user.id + '/' + orderId + '/' + crypto.randomUUID() + '.' + extension;
+    const upload = await supabase.storage.from('payment-proofs').upload(path,file,{
+      upsert:false,
+      contentType:file.type
+    });
+    if (upload.error) throw new Error('The proof file could not be uploaded. Check your connection and try again.');
+  }
+
   try {
-    const session = await currentSession();
-    const result = await authenticatedApi('/api/payments/manual',session,{method:'POST',body:JSON.stringify({order_id:orderId,provider:String(fd.get('provider')),proof_path:path,customer_reference:String(fd.get('customer_reference')||'').trim()})});
-    state.cart = []; state.pendingManualOrder = null; storageRemove('wb-cart-pack'); saveCart(); closeModal();
-    showModal('Payment submitted for review', `<span class="success-mark">✓</span><h3>We received your proof.</h3><p class="muted">Order ${esc(result.order_code)} is awaiting manual verification. We will place the ticket and licence in your account only after the administrator confirms the payment.</p><a class="btn btn-primary" href="/account" data-link>View my account</a>`);
-    toast('Payment proof submitted. Your order is pending review.','success');
+    const result = await supabase.rpc('submit_manual_payment_proof_v2',{
+      p_order_id:orderId,
+      p_payment_method:method,
+      p_customer_reference:reference,
+      p_proof_path:path
+    });
+    if (result.error) throw result.error;
+
+    state.cart = [];
+    state.pendingManualOrder = null;
+    storageRemove('wb-cart-pack');
+    saveCart();
+    closeModal();
+    showModal('Payment submitted for review', '<span class="success-mark">✓</span><h3>Payment details received.</h3><p class="muted">Order ' +
+      esc(result.data.order_code) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.</p>' +
+      '<a class="btn btn-primary" href="/account" data-link>View my account</a>');
+    toast('Payment submitted. Your order is Pending Approval.','success');
   } catch (error) {
-    await supabase.storage.from('payment-proofs').remove([path]).catch(()=>{});
+    if (path) {
+      const cleanup = await supabase.storage.from('payment-proofs').remove([path]);
+      if (cleanup.error) console.error('[WEMABEATZ] Payment proof cleanup failed after a submission error:',cleanup.error);
+    }
     throw error;
   }
 }
-
 async function reviewManualPayment(paymentId, approve) {
   if (!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
   const note = approve ? 'Payment proof reviewed and verified against the merchant account.' : (window.prompt('Reason for rejecting this proof:', 'Payment could not be verified. Please contact support.') || 'Payment could not be verified.');
