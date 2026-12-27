@@ -1,15 +1,15 @@
 const env = import.meta.env || {};
-// Single source of truth for support and order emails. Confirmed website address: Wematakudzwa@gmail.com.
-const SUPPORT_EMAIL = 'Wematakudzwa@gmail.com';
+// Single source of truth for the official WEMABEATZ business email.
+const SUPPORT_EMAIL = 'wemabeatz263@gmail.com';
 export const CONFIG = Object.freeze({
   siteName: 'WEMABEATZ',
-  producer: 'Prod. WemaBeatz',
+  producer: 'Prod.Wemabeatz',
   tagline: 'Beats That Hit Different',
   siteUrl: env.VITE_SITE_URL || 'https://wemabeatz263.pages.dev',
   supabaseUrl: env.VITE_SUPABASE_URL || 'https://ykryezwminmmwhjmexjy.supabase.co',
   supabaseAnonKey: env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_6tr1YG7Z73m7THc4uusZPg_PEj9LVrQ',
-  youtubeUrl: env.VITE_YOUTUBE_CHANNEL_URL || 'https://www.youtube.com/@prod.wemabeatz263',
-  youtubeHandle: env.VITE_YOUTUBE_CHANNEL_HANDLE || 'prod.wemabeatz263',
+  youtubeUrl: env.VITE_YOUTUBE_CHANNEL_URL || 'https://www.youtube.com/@Prod.Wemabeatz263',
+  youtubeHandle: env.VITE_YOUTUBE_CHANNEL_HANDLE || 'Prod.Wemabeatz263',
   googleOAuthEnabled: String(env.VITE_GOOGLE_OAUTH_ENABLED || 'false') === 'true',
   contacts: {
     whatsappNumber: '+263713057303',
