@@ -1,108 +1,252 @@
-# WEMABEATZ263 Build Ledger
+# WEMABEATZ263 — Build Ledger (v2)
 
-Last audited: 2026-12-27 (Harare)
-Repository: `juniorkaruma676-arch/Wemabeatz263`
-Production: `https://wemabeatz263.pages.dev`
-Supabase project: `ykryezwminmmwhjmexjy`
-Cloudflare Pages project: `wemabeatz263`
-Default branch: `main`
+Last audited: 2026-12-27 (Africa/Harare; database/CI timestamps shown in UTC)
+Repository: https://github.com/juniorkaruma676-arch/Wemabeatz263
+Branch: main
+Audited commit: 1d718b9e2dc883e2719af954fbac6b50b0f924c4
+Production: https://wemabeatz263.pages.dev
+Cloudflare Pages project: wemabeatz263
+Supabase project: ykryezwminmmwhjmexjy
+Official business email: wemabeatz263@gmail.com
 
-> This ledger is evidence-driven. A checkbox is only marked complete after the implementation, execution path, and relevant verification have been inspected. A successful CI run or a configured provider flag is not proof of an end-to-end user journey.
+> This v2 audit supersedes the earlier v1 Phase 0 snapshot below. The previous ledger contained stale file counts, deployment assumptions and a 20-test acceptance matrix. Keep every checkbox open until the exact code path is implemented and tested. A source inspection, green CI run, healthy HTTP status or enabled provider is not proof of a complete browser transaction.
 
-## Phase 0 — Repository and infrastructure baseline
+## Phase 0 — current repository and infrastructure audit
 
-### Repository inventory
+### 0.1 Repository inventory
 
-Audited the GitHub recursive tree: 61 tracked files (after adding the build ledger and five additive database migrations).
+GitHub recursive tree audit: **70 tracked files** on main. All text/source/configuration files relevant to runtime, auth, payments, catalogue, player, upload, tests, worker and SQL migrations were fetched and inspected. Seven image/SVG assets and the legacy ZIP were inventoried but not visually reviewed as rendered images or executed as an archive.
 
-- Root/configuration: `.env.example`, `.github/workflows/ci.yml`, `.gitignore`, `DEPLOYMENT-START-HERE.md`, `FILE-BY-FILE.md`, `README.md`, `WEMABEATZ-NEW-PLATFORM.zip`, `index.html`, `package.json`, `vite.config.js`, `wrangler.toml`.
-- Documentation: `docs/FILE-BY-FILE.md`, `docs/IMPLEMENTATION-STATUS.md`.
-- Cloudflare Pages Functions: `functions/_shared/http.js`, `functions/_shared/paynow.js`, `functions/_shared/supabase.js`, `functions/api/admin/payment-proof.js`, `functions/api/admin/youtube-sync.js`, `functions/api/catalog.js`, `functions/api/download.js`, `functions/api/orders/create.js`, `functions/api/payments/manual.js`, `functions/api/payments/paynow.js`, `functions/api/payments/status.js`, `functions/api/webhooks/paynow.js`, `functions/beat/[slug].js`.
-- Public assets/configuration: `public/_headers`, `public/_redirects`, `public/robots.txt`, `public/sitemap.xml`, `public/assets/brand-logo.webp`, `public/assets/bulk-deals-reference.webp`, `public/assets/producer-profile-reference.webp`, `public/assets/producer-street.webp`, and the four social/payment SVG icons in `public/assets/icons/`.
-- Frontend: `src/config.js`, `src/main.js`, `src/styles.css`, `src/lib/api.js`, `src/lib/documents.js`, `src/lib/format.js`, `src/lib/player.js`, `src/lib/supabase.js`, `src/lib/toast.js`.
-- Database: `supabase/migrations/0001_wemabeatz.sql`, `20261226171632_wema_genre_security_policy_hardening.sql`, `20261226172235_wema_align_live_admin_rls_and_public_settings.sql`, `20261226224105_wema_health_monitor_worker_permissions.sql`.
-- Tests and YouTube Worker: `tests/platform.test.js`, `youtube-sync-worker/src/index.js`, `youtube-sync-worker/wrangler.toml`.
+| Area | Files inspected |
+|---|---|
+| Root / CI / config | .env.example, .github/workflows/ci.yml, .gitignore, BUILD_LEDGER.md, DEPLOYMENT-START-HERE.md, FILE-BY-FILE.md, README.md, WEMABEATZ-NEW-PLATFORM.zip, index.html, package.json, vite.config.js, wrangler.toml |
+| Documentation | docs/FILE-BY-FILE.md, docs/IMPLEMENTATION-STATUS.md |
+| Cloudflare Pages Functions | functions/_shared/http.js, functions/_shared/paynow.js, functions/_shared/supabase.js, functions/api/admin/payment-proof.js, functions/api/admin/youtube-lookup.js, functions/api/admin/youtube-save-draft.js, functions/api/admin/youtube-sync.js, functions/api/catalog.js, functions/api/download.js, functions/api/orders/create.js, functions/api/payments/manual.js, functions/api/payments/paynow.js, functions/api/payments/status.js, functions/api/webhooks/paynow.js, functions/beat/[slug].js |
+| Public routes / assets | public/_headers, public/_redirects, public/robots.txt, public/sitemap.xml, public/assets/brand-logo.webp, public/assets/bulk-deals-reference.webp, public/assets/producer-profile-reference.webp, public/assets/producer-street.webp, and public/assets/icons/instagram.svg, paypal.svg, tiktok.svg, whatsapp.svg, youtube.svg |
+| Frontend | src/config.js, src/main.js, src/styles.css, src/lib/api.js, src/lib/documents.js, src/lib/format.js, src/lib/player.js, src/lib/supabase.js, src/lib/toast.js |
+| SQL migrations | supabase/migrations/0001_wemabeatz.sql, 20261226171632_wema_genre_security_policy_hardening.sql, 20261226172235_wema_align_live_admin_rls_and_public_settings.sql, 20261226224105_wema_health_monitor_worker_permissions.sql, 20261227010000_wemabeatz263_full_schema.sql, 20261227020000_wemabeatz263_approval_digest_qualification.sql, 20261227030000_wemabeatz263_policy_refinement.sql, 20261227040000_wemabeatz263_profile_request_guard.sql, 20261227050000_wemabeatz263_profile_contacts_and_terms_alignment.sql, 20261227060000_wemabeatz263_public_role_policy_execute.sql, 20261227070000_wemabeatz263_youtube_store_queue.sql, 20261227080000_wemabeatz263_manual_proof_and_approval.sql, 20261227090000_wemabeatz263_manual_payment_submission.sql, 20261227100000_wemabeatz263_manual_payment_contract_fixes.sql, 20261227110000_wemabeatz263_atomic_manual_approval.sql, 20261227120000_wemabeatz263_payment_proof_object_and_instructions.sql |
+| Tests / YouTube Worker | tests/platform.test.js, youtube-sync-worker/src/index.js, youtube-sync-worker/wrangler.toml |
 
-All tracked text/source/configuration files were fetched and statically searched. Binary artwork and the bundled ZIP were inventoried by type and size; the ZIP is a legacy distribution artifact and was not treated as executable source. A browser-driven click-through, third-party OAuth consent test, real email delivery test, and real purchase were not performed during this audit.
+WEMABEATZ-NEW-PLATFORM.zip is a legacy archive, not a current deployment source. No large audio/stem files were found in the inspected static asset tree. No browser session, Google consent screen, real email, physical device, or real paid checkout was executed during this Phase 0 audit.
 
-### Verified findings
+### 0.2 Live GitHub / Cloudflare / Supabase state
 
-| Area | Finding | Status |
+| System | Live evidence | Audit result |
 |---|---|---|
-| GitHub tree | 55 tracked files; current multi-file source is present | Audited |
-| GitHub Actions | Latest visible run #69, commit `fadb39c17707df9aa519c75ed5b236220c800d9d`, completed successfully | Healthy |
-| Cloudflare Pages | `main`, `npm run build`, output `dist`; latest inspected deployment for the OAuth flag is successful | Healthy |
-| SPA routing | `public/_redirects` contains `/* /index.html 200` | Present |
-| Security headers | nosniff, HSTS, Referrer-Policy, X-Frame-Options, Permissions-Policy present; no CSP | Incomplete |
-| Google OAuth | Supabase Auth settings reported Google enabled; Pages production `VITE_GOOGLE_OAUTH_ENABLED=true` after the previous setting change and successful deployment | Configured, not end-to-end tested |
-| OAuth callback | Client redirects to `/account`; no dedicated `/auth/callback` implementation or callback route handler | Missing |
-| Admin route | `/admin` route and a limited admin panel exist; no Admin Studio link in desktop or mobile navigation | Incomplete/discoverability defect |
-| Admin role source | Frontend reads `public.user_roles`; `public.profiles` has no role column; roles are `admin/customer` rather than `user/admin/super_admin` | Conflicts with target design |
-| Admin server API | `functions/_shared/supabase.js` expects `SUPABASE_SERVICE_ROLE_KEY`; Pages production config has a `SUPABASE_SECRET_KEY` name instead. `/api/admin/youtube-sync` also expects `YOUTUBE_SYNC_URL` and `YOUTUBE_SYNC_SECRET`, which were not present in the inspected Pages production variables | Misconfigured server API contract |
-| Profile immutability | Account form edits full name, country and phone; RLS permits owner profile update; no immutable-field trigger/change-request table | Critical gap |
-| Storefront | `public.beats` contains 0 rows and 0 published rows; `youtube_imports` contains 170 public videos | No purchasable catalogue; video previews imported |
-| Catalogue API | Ten-minute health-check records repeatedly report `/api/catalog` HTTP 502; Pages Function masks the underlying exception with a generic response | Critical, root exception not yet exposed |
-| YouTube Worker | Cron is `*/10 * * * *`; its code runs health checks every tick and YouTube import at minute 0; required Worker secret binding names are present; latest DB sync observed at `2026-12-26T23:00:13Z` | Worker operating; imported data exists |
-| Paynow | Active checkout option, Pages routes, webhook, helper, SQL provider constraint/RPC references, tests, env examples and documentation remain | Not removed |
-| Storage | Existing buckets: `avatars` (private, 5 MiB), `beat-covers` (public, 8 MiB), `beat-previews` (public, 35 MiB), `beat-masters` (private, 50 MiB), `payment-proofs` (private, 12 MiB) | No `beat-stems` or `documents`; current master limit cannot meet 100MB+ requirement |
-| Upload transport | Current admin upload uses standard Supabase Storage upload, hard-limited to 50 MiB masters; no TUS/resumable flow | Incomplete |
-| Account business card | Existing card is a single-sided preview and single canvas PNG export; no 3D flip, QR, vCard, or two-face PDF export | Incomplete |
-| Schema | Existing app schema is already deployed across four migrations and has legacy/current parallel tables | Must extend/reconcile; do not replay the initial schema |
-| Email | Email/password reset/signup code exists; actual sender delivery has not been demonstrated; no SMTP delivery acceptance test is recorded | Unverified |
-| Runtime UX | Catalogue has skeleton/empty-state code and YouTube embed player; storefront runtime currently fails at the API boundary | Critical path blocked |
+| GitHub | main at 1d718b9e2dc883e2719af954fbac6b50b0f924c4; latest visible CI run #120 completed success at this SHA | CI healthy; does not prove browser journeys |
+| Cloudflare Pages | Project wemabeatz263; production branch main; build npm run build; output dist; latest observed successful deployment e7d10d52-bf3e-4eaa-ac78-87ad1b350dcf for audited SHA | Deploy healthy |
+| Pages production variables | SITE_URL, SUPABASE_URL, SUPABASE_ANON_KEY present; secret binding names include SUPABASE_SECRET_KEY, SYNC_SECRET, YOUTUBE_API_KEY; a stray secret binding is named SUPABASE_URL. | Binding names only: Cloudflare does not return secret contents; no secret values were read |
+| Pages Google build flag | VITE_GOOGLE_OAUTH_ENABLED absent from production environment readback while present in Preview as true; src/config.js defaults it to false when absent | Direct source/config root cause for BUG-01 in production build configuration |
+| Pages YouTube sync variables | Production lacks YOUTUBE_SYNC_URL and YOUTUBE_SYNC_SECRET, which functions/api/admin/youtube-sync.js expects; SYNC_SECRET is a different binding name | Direct environment-name mismatch for manual Admin sync |
+| Supabase | Project ykryezwminmmwhjmexjy, PostgreSQL 17.12, region eu-west-3, status ACTIVE_HEALTHY | Database service healthy |
+| Production monitor | Latest check 2026-12-27 02:30:11.742+00 UTC: homepage HTTP 200, catalogue HTTP 200 (beats 0, youtube_previews 170), Google provider setting true, YouTube DB access healthy, GitHub CI probe healthy | Infrastructure healthy; storefront has previews but no canonical saleable beats |
+| YouTube Worker | Deployed Worker wemabeatz-youtube-sync; 10-minute cron configured; source invokes health checks every cron tick and actual YouTube import only at UTC minute 00; workers.dev disabled | Scheduled import/monitor design present; no public/manual workers.dev entry point |
+| Supabase Auth config | Health Worker reads /auth/v1/settings and sees Google enabled | Provider enabled; redirect allowlist and actual OAuth round-trip cannot be inspected/proved with current connected tools |
 
-### Important infrastructure mismatches
+### 0.3 Live database inventory
 
-1. Pages Functions use the legacy `SUPABASE_SERVICE_ROLE_KEY` name while inspected Pages production settings store `SUPABASE_SECRET_KEY`. Admin server calls that rely on the default key in `sbRest()` can fail even though the Worker itself supports the newer secret key.
-2. Pages admin YouTube route expects `YOUTUBE_SYNC_URL` and `YOUTUBE_SYNC_SECRET`; the Worker’s `SYNC_SECRET` is not automatically a substitute.
-3. Pages production settings contain an anomalous `SUPABASE_URL.` secret variable. It is not referenced by the source.
-4. The YouTube Worker successfully imports 170 videos, but `/api/catalog` returns 502. The current catch block suppresses the underlying exception, so the exact failing REST subrequest still requires runtime diagnostics.
-5. The database has 0 manual beats and 0 published beats. The 170 imported YouTube records are previews only and do not grant resale rights.
-6. The existing profile/auth schema, roles, payment statuses, storage buckets and legacy tables do not match the requested target schema. The next migration must be additive and preserve all existing IDs, orders and licensed files.
+Core row counts at audit time:
 
-## R1–R12 delivery tracker
+| Table / entity | Rows | Meaning |
+|---|---:|---|
+| profiles | 2 | One administrator profile and one normal-user profile exist |
+| user_roles | 3 | Legacy role mapping remains; profiles.role is intended current frontend authority |
+| beats | 0 | No canonical manual or hybrid beat records exist |
+| beat_licenses | 0 | No canonical saleable beat license rows exist |
+| youtube_imports | 170 | All 170 current channel imports are public |
+| youtube_store_queue | 0 | No manually staged YouTube metadata drafts |
+| bulk_packages | 5 | Static package records exist |
+| license_templates | 3 | Existing Basic/Premium/Exclusive templates |
+| license_tiers | 5 | Added tier configuration rows exist |
+| orders, order_items, payments | 0 / 0 / 0 | No actual customer purchase/payment data yet |
+| receipts, license_agreements, license_documents | 0 / 0 / 0 | No official customer documents yet |
+| favorites, beat_favourites, likes, beat_likes | 0 | No saved or liked beat data yet |
+| beat_events, beat_play_visitors | 0 / 0 | No stored playback telemetry yet |
+| notifications, profile_change_requests, audit_logs | 0 / 0 / 0 | Schema exists; no customer actions recorded |
+| youtube_view_snapshots | 680 | Four snapshots per video at query time |
+| platform_health_checks | 21 | Ten-minute health history |
+| collaboration_requests | 1 | One existing enquiry |
 
-| Requirement | State | Evidence / remaining work |
+Important catalogue consequence: the 170 YouTube rows live in youtube_imports; the public renderer creates synthetic client keys such as yt-{video_id}. They are not rows in public.beats, have no beat_licenses, no authorized master files and no canonical /beat/:slug destination. The current Store therefore has 170 promotional previews and zero priced saleable beats. No migration or code should silently convert a video URL into a paid master product without WemaBeatz confirming the source audio/rights and supplying the authorized sale files.
+
+Live storage buckets:
+
+| Bucket | Public | Current file limit | Current allowed media |
+|---|---|---:|---|
+| avatars | No | 5 MiB | JPEG/PNG/WEBP |
+| beat-artwork | Yes | 8 MiB | JPEG/PNG/WEBP |
+| beat-covers | Yes | 8 MiB | JPEG/PNG/WEBP |
+| beat-masters | No | 50 MiB | MP3/WAV |
+| beat-previews | Yes | 36 MiB | MP3/WAV/MP4 |
+| beat-stems | No | 100 MiB | ZIP |
+| documents | No | 20 MiB | PDF |
+| payment-proofs | No | 20 MiB | JPEG/PNG/WEBP/PDF |
+
+The stems bucket already has a nominal 100 MiB bucket limit, but no resumable TUS uploader, progress/speed/ETA/cancel/retry client, entitlement-checked signed-download service, or 100MB+ end-to-end test has been proven. A 100 MiB bucket setting alone is not proof of a resumable upload workflow.
+
+### 0.4 Effective migration history
+
+There are 16 migrations recorded in Supabase migration history:
+
+1. 20261226134343 — wemabeatz263_platform_schema
+2. 20261226171632 — wema_genre_security_policy_hardening
+3. 20261226172235 — wema_align_live_admin_rls_and_public_settings
+4. 20261226224105 — wema_health_monitor_worker_permissions
+5. 20261226235859 — wemabeatz263_full_schema
+6. 20261227000041 — wemabeatz263_approval_digest_qualification
+7. 20261227000135 — wemabeatz263_policy_refinement
+8. 20261227000331 — wemabeatz263_profile_request_guard
+9. 20261227000424 — wemabeatz263_profile_contacts_and_terms_alignment
+10. 20261227001544 — wemabeatz263_public_role_policy_execute
+11. 20261227001906 — wemabeatz263_youtube_store_queue
+12. 20261227002938 — wemabeatz263_manual_proof_and_approval
+13. 20261227003012 — wemabeatz263_manual_payment_submission
+14. 20261227003152 — wemabeatz263_manual_payment_contract_fixes
+15. 20261227003445 — wemabeatz263_atomic_manual_approval
+16. 20261227003711 — wemabeatz263_payment_proof_object_and_instructions
+
+The production project has an additive, already-applied schema history; do not replace it with a destructive clean install. The requested 001_wemabeatz263_full_schema.sql should be a clean, idempotent source-of-truth export/snapshot after reconciliation, while production changes must be additive migrations. The 119 KB 20261227010000 migration repeats several CREATE OR REPLACE FUNCTION, trigger and policy blocks in two sections; its current live execution succeeded, but the repeated definitions should be consolidated in the exported canonical schema after dependency review.
+
+### 0.5 RLS / function security audit
+
+RLS is enabled on the main current and legacy tables, but this is not yet a complete security pass. Current Supabase advisor reports:
+- 2 exposed SECURITY DEFINER functions callable by anon: public.record_beat_event(...) and public.record_beat_play(...).
+- 13 SECURITY DEFINER functions executable by authenticated, including admin mutation/review functions, create_order, approve_order_atomic, approve_profile_change_atomic, submit_manual_payment_proof, the role helper and telemetry. Each must be audited for its own admin/owner guard; the advisory warning alone does not prove exploitability.
+- 22 multiple-permissive-policy findings on current/legacy tables and storage objects, including profiles, beats, beat_licenses, orders, licenses and multiple legacy objects.
+- Leaked-password protection is disabled in Supabase Auth.
+- private.has_role(text) is executable by anon because public-read RLS policies call it; a prior anon catalogue request produced PostgREST 42501 until this permission was granted. The helper returns only a boolean for the current request; the permissions and all dependent RLS policies must be tested together.
+- profiles has an owner UPDATE policy plus an admin ALL policy. The immutable-field trigger protects several fields, but created_at, some role/identity metadata and field-specific one-time unlock are not all covered by the requested final workflow.
+- Payment proof bucket is private; owner/admin read policies exist. beat-masters, beat-stems and documents are private; customer delivery must be through a server-side approved-order entitlement check and expiring signed URLs, not public storage reads.
+
+### 0.6 Paynow residue and payment-flow audit
+
+Paynow remains active in all of the following:
+- src/main.js: checkout still offers paynow and calls /api/payments/paynow, then navigates to the returned redirect URL (checkout/payment flow around lines 872–895).
+- functions/api/payments/paynow.js, functions/api/payments/status.js, functions/api/webhooks/paynow.js, functions/_shared/paynow.js.
+- supabase/migrations/0001_wemabeatz.sql: payments.provider includes paynow; defines apply_paynow_status(...) and provider status transitions.
+- tests/platform.test.js: Paynow hash/field/destination tests and SQL assertions remain.
+- .env.example, wrangler.toml, DEPLOYMENT-START-HERE.md, README.md and old release docs retain Paynow variable/setup language.
+- Admin Settings panel (src/main.js around line 485) exposes the Paynow webhook endpoint in its notice.
+- public/contact page still mentions PayPal and instant online checkout is coming soon; checkout UI has manual methods but the primary Paynow option remains.
+The manual/free replacement must be integrated into order creation, terms snapshot, payment selection, proof upload, atomic approval/rejection, receipt/license delivery and buyer inbox before deleting these active Paynow paths. No Paynow code was removed in Phase 0.
+
+### 0.7 Root-cause matrix: BUG-01 through BUG-26
+
+Statuses distinguish source-confirmed defects from screenshot observations that still need physical-browser reproduction. Lines refer to audited commit 1d718b9e....
+
+| Bug | Source/root cause found | Files and exact anchors | Phase 0 status |
+|---|---|---|---|
+| BUG-01 Google button absent | Production Pages environment did not include VITE_GOOGLE_OAUTH_ENABLED; src/config.js defaults the flag to false; openAuth() only renders the Google button when the flag is true. Supabase health API says provider is enabled, a separate setting. | src/config.js Google flag; src/main.js:646-666; Pages production env readback | Source/config root cause confirmed; actual prod bundle/browser visibility still requires test |
+| BUG-02 Server key error | functions/_shared/supabase.js throws the exact error when neither server-key value is present. Production has a SUPABASE_SECRET_KEY binding name but secret values are hidden by Cloudflare; do not assume its value is present/correct. Admin YouTube sync also expects YOUTUBE_SYNC_URL + YOUTUBE_SYNC_SECRET, while Pages exposes SYNC_SECRET and no matching URL binding. | functions/_shared/supabase.js; functions/api/admin/youtube-sync.js; Cloudflare production variable names | Contract mismatch confirmed; exact live thrown value needs request-level runtime log |
+| BUG-03 Dead View licences route | /beat/:slug searches only canonical state.catalog.beats by slug; YouTube preview imports have synthetic IDs and no canonical beats row. | src/main.js:157-180, src/main.js:384; functions/beat/[slug].js | Source root cause confirmed |
+| BUG-04 No licence CTA on 170 imports | trackCard() deliberately treats source==='youtube' && !beat_id as videoOnly, prints YouTube preview and links offsite; no price or license CTA is rendered. | src/main.js:182-201 | Source root cause confirmed |
+| BUG-05 Store/Bulk not unified | Sync Worker only upserts youtube_imports; never creates canonical beats or prices. Bulk selection filters state.catalog.beats only; zero canonical beats = zero selection options. | youtube-sync-worker/src/index.js; src/main.js:157-180, 265-269, 970-995; DB counts | Source/data-model root cause confirmed |
+| BUG-06 File disappearance / upload reliability | Admin form keeps File objects only in live DOM inputs; no dedicated file refs/preview card. Any app render can replace #app and destroy the selected input. Upload uses ordinary .upload() calls with no progress, cancel, retry or TUS; master cap is 50 MiB and preview cap is 35 MiB. No device session was used to reproduce the reported disappearance itself. | src/main.js:479 upload form; src/main.js:1080-1142 adminUpload; src/styles.css form rules; bucket limits | Missing robustness confirmed; exact disappearance trigger requires browser reproduction |
+| BUG-07 Paynow present | Active checkout/API/webhook/helper/SQL provider and tests/docs still contain Paynow. | src/main.js:879-892, functions/api/payments/paynow.js, functions/api/webhooks/paynow.js, functions/_shared/paynow.js, supabase/migrations/0001_wemabeatz.sql:195-198,705-789, tests/env/docs | Confirmed |
+| BUG-08 Admin role & catalogue controls | Client resolves profiles.role before render and server helpers use profiles.role; existing baseline is present. However admin UI inventory queries beats only, and YouTube imports are only draft/preview cards; no delete/suppression or full control over all 170 source videos. Server actions still depend on a valid secret key. | src/main.js:745-774, 798-817, 1038-1080; functions/_shared/supabase.js; youtube-sync-worker/src/index.js | RBAC baseline present; full YouTube-admin control incomplete |
+| BUG-09 Mutable signup details | UI hides name/email/phone editing and SQL has protect_immutable_profile_fields(). Owner RLS still allows profile UPDATE generally; trigger protects selected fields, not the complete requested immutable field set (created_at, all approved metadata, one-time unlock workflow), and no one-time unlock grant implementation exists. | src/main.js account profile panel; supabase/migrations/20261227010000_wemabeatz263_full_schema.sql immutable trigger; profiles_update_own policy | Partial; DB trigger exists, full field set and unlock workflow incomplete |
+| BUG-10 Duplicate Song + Video engines | Expanded player renders its YouTube slot and artwork/audio controls together; player engine has audio and YouTube iframe elements but no explicit mutually exclusive segmented Song/Video UI or IFrame API timer sync. | src/main.js:523 playerMarkup; src/lib/player.js; src/styles.css:15 and player overrides | Source root cause confirmed; browser overlap needs visual test |
+| BUG-11 Mini-player layout/exit | Mini bar has no complete-stop X; expand button and progress are separate grid areas, mobile CSS assigns progress to its own row. No mini-player dismissal action clears the track. | src/main.js:523; src/styles.css:15,128-149,171-228; src/lib/player.js | Source root cause confirmed |
+| BUG-12 Hero contrast/seam | Hero uses a hard-coded dark overlay/background in .hero:before and theme-invariant dark image treatment; white theme contrast has not been computed/rendered. The hero background has a strong 90-degree transition and no feather mask. | src/styles.css:6; src/main.js:226; src/config.js:17-18 | Reported visual defect plausible from source; contrast ratios and seam need rendered screenshot tests |
+| BUG-13 Mobile header clipping | Header places theme, notification, cart, Admin Studio, account/sign-in and hamburger actions in one flex row; Admin Studio remains visible at mobile widths. CSS hides some but not all actions and does not fully move theme/admin into mobile drawer. | src/main.js:120-135; src/styles.css:5,21-23,176-236,508-575 | Source layout risk confirmed; physical 360px reproduction required |
+| BUG-14 Modal/background scroll bleed | showModal() only adds body.modal-open; CSS uses overflow:hidden rather than fixed-position scroll preservation/inert background. Drawer and mobile menu use independent classes and no shared reference-counted manager. Escape handler closes multiple overlay types. | src/main.js:626-641, 948-968, 1496-1509 and keyboard handler; src/styles.css:3,17 | Source root cause confirmed |
+| BUG-15 Single-sided business card | A two-sided interactive card, QR, vCard, canvas PNG and print CSS have since been committed. Wider Executive account tabs, Realtime Inbox, live contact settings and real device export checks remain absent. | src/main.js:1223-1384; src/styles.css:650-730; accountPage() | Core card partly implemented; full account requirement incomplete |
+| BUG-16 Duplicate View licences text | Card price fallback itself is View licences; footer button also says View licences. This duplicates when a beat has no min_price_cents or price_cents. | src/main.js:187-199 | Source root cause confirmed |
+| BUG-17 Duplicate YouTube links | For video-only cards, image and title both link to YouTube and footer displays another Watch link; price field also says Watch on YouTube. | src/main.js:189-199 | Source root cause confirmed |
+| BUG-18 Titles/thumbnail crop | currentCatalogue() passes raw YouTube title; trackCard() uses square .track-art image container with object-fit:cover; no channel title-cleaning parser on public card. | src/main.js:172-178,182-201; src/styles.css:8 | Source root cause confirmed |
+| BUG-19 Duplicate stat strip | Home page renders hero-meta values inside hero and then a second stat-strip immediately beneath it with repeated 2019/Traphall stats. | src/main.js:226-227; src/styles.css:7 | Confirmed |
+| BUG-20 Auth modal copy / links | Google button is below the email form rather than at top; when flag false the Sign in with email below hint renders under the form on both tabs; signup T&C text is not linked to /terms or privacy content. | src/main.js:646-666 | Source root cause confirmed |
+| BUG-21 Bell logged out | Notification action routes logged-out visitors directly to openAuth('login') without explanatory notification context. | src/main.js click handler; header() lines 120-133 | Source root cause confirmed |
+| BUG-22 iOS zoom | Base body font is 15px; form input/select/textarea inherits 15px and there is no mobile min-16px override. | src/styles.css:3,13,22-23 | Source root cause confirmed |
+| BUG-23 Admin tabs / count mismatch | Tabs render as vertical .admin-side buttons in a two-column admin layout; YouTube tab queries youtube_store_queue only and labels zero queued drafts, while overview counts 170 catalog.youtube imports. | src/main.js:472-520,798-810; src/styles.css:18,21-23 | Source root cause confirmed |
+| BUG-24 Afro/Afrobeats duplicate | Genre list contains Afro and Afrobeats; availableGenres() only deduplicates case-insensitively, not synonym aliases. | src/config.js BEAT_GENRES; src/main.js:59 | Confirmed |
+| BUG-25 Live polish | Sitemap/robots use old wemabeatz.pages.dev domain; placement cards for MADBOSS and 1 LETHAL have empty country fields; About/home portrait framing and reveal timing need browser comparison. | public/robots.txt, public/sitemap.xml, src/main.js:311-315, src/main.js:230, src/styles.css:432-449 | Domain and subtitle data defects confirmed; padding/fade report needs browser comparison |
+| BUG-26 Cross-device | CSS includes breakpoints to 360/370/390/430/760/1000/1100 widths but no 4K max-width tests, no device lab runs, and body overflow-x:hidden can conceal rather than resolve overflow. | src/styles.css:3,21-23,176-236,504-575 | Unverified on physical devices/4K |
+
+Theme rule: keep existing WEMABEATZ dark/gold and white/gold styles. Do not redesign the color palette, typography or brand identity. Fix only contrast, clipping, spacing, player interaction and requested missing features.
+
+### 0.8 Requirement tracker — REQ-01 to REQ-14
+
+| Requirement | Current status | Phase 0 audit conclusion / next work |
 |---|---|---|
-| R1 Repository, plugin and infrastructure audit | [x] Baseline audit performed | Tree, source/configuration, four migrations, live DB metadata, storage buckets, Pages configuration, Worker schedule/bindings and latest CI/deployment inspected. Dynamic flows and inaccessible third-party settings still require dedicated tests. |
-| R2 Google and email authentication | [~] | OAuth flag is enabled and provider is reported enabled; implement `/auth/callback`, use exact callback redirect, validate session exchange, ensure Google profile provisioning and verify actual consent/return. Verify SMTP with delivered signup/reset email. |
-| R3 Admin RBAC and Admin Studio | [~] | Migrate to authoritative profile role, update all RPC/API/RLS checks, show Admin Studio in nav, complete tabs, fix Pages secret names and test IDOR/unauthenticated access. |
-| R4 Public store and YouTube | [~] | Repair 502 catalogue API; verify all published rows; implement admin paste-URL import, RSS/Data API fallback, draft queue, YouTube player cards, hybrid audio and tested search/filter behaviour. |
-| R5 Executive account and digital card | [ ] | Implement account tabs, two-sided responsive card, QR, vCard, PNG export and two-side print/PDF. |
-| R6 Immutable identity and change requests | [~] | Add DB trigger, request table, owner insert/read and admin-only review, atomic approve/reject, notifications and audit. |
-| R7 Remove Paynow and manual approval lifecycle | [ ] | Remove Paynow code/routes/config/UI/tests/docs, migrate payment checks safely, implement manual/free workflow, accepted terms snapshots, receipts and approval-triggered delivery. |
-| R8 Real analytics and event telemetry | [ ] | Add rate-limited beat events, admin-only analytics views, KPIs/charts/CSV and verify all values against DB records. |
-| R9 Database/RLS/storage architecture | [~] | Additive, ordered, idempotent schema upgrade; roles; requests; tier/agreement/receipt/event/settings tables; functions; RLS; storage policies/buckets; preserve existing schema. |
-| R10 Security/privacy/performance/mobile | [ ] | Add CSP, test 360/768/1440 widths, XSS/IDOR/CORS/RLS attacks, signed URLs, accessibility and error handling. |
-| R11 Deployment and operations docs | [ ] | Update README, ledger, deployment checklist, environment contract, OAuth/YouTube/SMTP instructions and promotion SQL. |
-| R12 Acceptance matrix | [ ] | Run all 20 acceptance tests with explicit PASS/FAIL/MANUAL-CONFIG-REQUIRED evidence after implementation. |
+| REQ-01 Google signup/signin & callback | PARTIAL | Provider enabled and callback code exists; production Vite flag absent, button below email form, no Terms/Privacy links, exact allowed redirect not verified |
+| REQ-02 Server keys and role-safe APIs | PARTIAL | Server helper supports two key names but throws if no injected value; Admin sync secret/url names mismatch; runtime secret values cannot be read |
+| REQ-03 Unified catalog and Bulk | NOT COMPLETE | 170 preview imports do not map to beats/beat_licenses; Bulk selector reads canonical beats only |
+| REQ-04 Upload/collaborators | NOT COMPLETE | Standard upload, 50 MiB masters, no TUS progress/cancel/retry, no selected-file preview state, no collaborators/suppression |
+| REQ-05 Unified Song/Video player | NOT COMPLETE | No single-source switch, duplicate artwork/iframe presentation, YouTube timer not synchronized, mini-player cannot dismiss all playback |
+| REQ-06 Global ModalLockManager | NOT COMPLETE | Independent overlays, body overflow only, no inert background, no ref-counted nested scroll restoration |
+| REQ-07 Paynow removal and manual order/docs | PARTIAL | Manual proof DB foundations exist but Paynow checkout remains; manual order path and receipt/license/inbox delivery not fully end-to-end |
+| REQ-08 Notification/broadcast/favorites | PARTIAL | Favorites and user notifications exist; no Realtime, admin broadcast, progress toast or guest bell explanation |
+| REQ-09 Account/business card/immutable identity | PARTIAL | Interactive digital card and identity request workflow present; missing full account tabs, inbox, one-time unlock, verified identity email sync and signed audio downloads |
+| REQ-10 Theme/mobile/accessibility | NOT COMPLETE | Some mobile breakpoints/focus styles exist; 16px control font, contrast measurements, 4K and device tests incomplete |
+| REQ-11 Analytics/business intelligence | NOT COMPLETE | Telemetry schema/RPC exists but no data yet; no analytics console/charts/CSV/export evidence |
+| REQ-12 Canonical schema/RLS/storage | PARTIAL | 16 migrations already applied; canonical schema export, complete role matrix, collaborators/suppression/inbox tables/functions and advisor cleanup remain |
+| REQ-13 Deployment hygiene/docs | PARTIAL | SPA redirect exists; CSP absent; env/docs outdated; robots/sitemap use stale domain; deployment checklist and owner promotion procedure need refresh |
+| REQ-14 30-point acceptance | NOT RUN | Only health checks, CI and selected rollback SQL tests have been run; no full browser/device/purchase suite |
 
-## Mandatory acceptance test matrix
+### 0.9 Required environment contract (values never displayed)
 
-A test is not PASS merely because source code contains a function or setting.
+Pages public/runtime values: SUPABASE_URL, SUPABASE_ANON_KEY, SITE_URL. Client Vite values: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_SITE_URL, VITE_GOOGLE_OAUTH_ENABLED, VITE_YOUTUBE_CHANNEL_URL, VITE_YOUTUBE_CHANNEL_HANDLE.
 
-| # | Acceptance test | Current result |
-|---:|---|---|
-| 1 | Guest storefront and published beats/clean empty state | FAIL — production catalogue API health check returns HTTP 502; database has 0 published beats |
-| 2 | Google button visible on sign-in and sign-up | MANUAL-CONFIG-REQUIRED — flag and provider are enabled; browser render not verified |
-| 3 | Google redirect and callback without loop/404 | FAIL — no dedicated `/auth/callback`; redirect currently targets `/account` |
-| 4 | Signup auto-provisions normal profile | PARTIAL — current trigger creates profile + customer role; target role/verified/avatar semantics not present |
-| 5 | Admin sees Admin Studio immediately | PARTIAL — `/admin` route exists but no nav entry; role comes from `user_roles`; limited tabs |
-| 6 | Non-admin blocked by route, RPC, REST and RLS | PARTIAL — current role policies/RPC guards exist; full adversarial IDOR matrix not run |
-| 7 | Direct upload + published store listing | FAIL — source supports simple cover/preview/master upload; no published beat exists and catalogue API is failing |
-| 8 | 50–100MB+ resumable stem upload | FAIL — no stems bucket/TUS flow; masters capped at 50 MiB |
-| 9 | Paste YouTube URL, parse metadata and publish | FAIL — current UI accepts only a video ID on manual upload; no paste-URL metadata backend |
-| 10 | Idempotent YouTube batch channel sync | PARTIAL — Worker has playlist pagination/upsert; 170 imported; end-to-end admin button route has missing Pages env contract |
-| 11 | Store search/filter/player, no internal metadata | PARTIAL — static code contains catalogue and player; public API currently 502; full UX/security pass not run |
-| 12 | Executive account + two-sided digital card | FAIL — single-sided logo/name card only; no flip/QR/vCard/two-sided print PDF |
-| 13 | Immutable fields blocked by DB trigger | FAIL — profile form and owner update policy permit edits; no trigger exists |
-| 14 | Profile change request and atomic approval | FAIL — table/workflow absent |
-| 15 | No Paynow references or active flow | FAIL — Paynow remains in UI, API, SQL, tests, docs and env example |
-| 16 | Free non-profit auto-approval, receipt, licence | FAIL — no free-tier lifecycle, receipt table or generated certificate flow |
-| 17 | Paid manual proof, approval, receipt and signed file | PARTIAL — private payment-proof bucket and manual review exist; complete new receipt/agreement flow not implemented |
-| 18 | Exclusive approval atomically blocks resale | PARTIAL — existing schema has exclusive-related status logic, but requested approval flow and acceptance test not demonstrated |
-| 19 | Other users cannot access receipts/proofs/masters | PARTIAL — private master/payment-proof buckets and owner/admin policies exist; receipts/documents bucket and full IDOR test absent |
-| 20 | Admin analytics, telemetry, CSV exports | FAIL — current overview is basic counts; no complete event analytics or exports |
+Pages server-only secrets: standardize to one SUPABASE_SERVICE_ROLE_KEY or modern SUPABASE_SECRET_KEY contract (never browser-bundle either); YOUTUBE_API_KEY; YOUTUBE_SYNC_SECRET only if the Pages function is used to invoke the scheduled Worker; RESEND_API_KEY optional. The current Pages project contains a SUPABASE_SECRET_KEY binding name, but its value cannot be viewed or validated by the connector. No secret value has been copied into this ledger.
+
+Worker-only secrets: YOUTUBE_API_KEY, SUPABASE_SECRET_KEY, SYNC_SECRET; public vars SUPABASE_URL, YOUTUBE_CHANNEL_HANDLE. Worker cron is every 10 minutes; actual YouTube import is hourly. workers.dev is disabled.
+
+Manual dashboard verification still needed: Supabase Auth Site URL and Redirect URLs (must include https://wemabeatz263.pages.dev/auth/callback and relevant localhost callback); Google Cloud OAuth Authorized JS origin https://wemabeatz263.pages.dev; Google Cloud OAuth redirect URI https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback; verify secret values are present in Pages Production and Preview without sending them to chat.
+
+### 0.10 Phase 0 exit gate
+
+- [x] Current GitHub file tree and source/config/text files inventoried.
+- [x] Supabase live tables, applied migrations, RLS policy summary, function execute grants, buckets, row counts and advisor findings inspected.
+- [x] Cloudflare Pages project/build/branch/env variable names/deployments inspected.
+- [x] YouTube Worker source/config/deployed architecture checked.
+- [x] BUG-01..BUG-26 root-cause matrix created.
+- [x] REQ-01..REQ-14 tracker created.
+- [x] 30-point acceptance matrix replaces the obsolete v1 20-point matrix.
+- [ ] Browser/mobile/Google consent/SMTP/live payment acceptance not claimed; those tests remain assigned to later phases.
+
+## 30-point acceptance matrix (v2)
+
+FAIL means current source/data contradicts required behaviour. MANUAL-DASHBOARD-STEP means external settings or physical browser/device action is needed. NOT RUN means no valid test evidence yet.
+
+| # | Acceptance test | Phase 0 result | Evidence / blocker |
+|---:|---|---|---|
+| 1 | White & Gold theme hero contrast ≥4.5:1; no seam or duplicate stats | FAIL / visual retest | Hero and duplicate stat strip source at src/main.js:226-227; hardcoded overlay at src/styles.css:6; no screenshot contrast measurement |
+| 2 | 360px header no clipping/overlap | NOT RUN / likely FAIL | Header keeps theme, bell, cart, Admin pill, account/sign-in and hamburger in one row; physical device not tested |
+| 3 | All form controls ≥16px on mobile | FAIL | Base 15px and controls inherit; no mobile 16px override |
+| 4 | Login and signup both show Google at top | FAIL in production build configuration | Production Pages missing VITE_GOOGLE_OAUTH_ENABLED; button is after form |
+| 5 | Auth hint removed and clickable Terms/Privacy links | FAIL | Hint in src/main.js:662-666; signup terms are plain text at line 658 |
+| 6 | Google OAuth callback works and no redirect loop/404 | NOT RUN | Callback code exists; actual redirect allowlist/Google consent round-trip untested |
+| 7 | Signed-out notification bell explains sign-in need | FAIL | Bell routes to login with no explanatory prompt |
+| 8 | Every modal/drawer/menu/player locks background interaction | FAIL | No single lock manager/inert background; separate body classes |
+| 9 | Closing overlay restores exact scroll and Escape closes topmost only | FAIL | No saved scroll restoration/reference counter; global Escape closes several layers |
+| 10 | Admin resolves immediately and full Admin Studio appears | PARTIAL | Profile role fetched before render; only limited tabs and manual-beat inventory |
+| 11 | Server-key error permanently resolved | NOT VERIFIED | Secret binding name exists, value hidden; Pages Function env contract remains inconsistent |
+| 12 | Normal user cannot open Admin or invoke privileged mutations | PARTIAL / SECURITY TEST REQUIRED | RLS/admin RPC guards present; complete per-function negative RPC/IDOR tests not run |
+| 13 | Store shows all published canonical beats and priced YouTube products | FAIL | 0 canonical beats, 170 preview imports, no linked license rows |
+| 14 | Every card has one price and one View licences CTA | FAIL | YouTube preview cards have no View licences; missing-price fallback duplicates text/button |
+| 15 | Any beat View licences link opens canonical detail | FAIL | /beat/:slug only searches canonical beats; none exist |
+| 16 | Bulk selector includes all saleable channel beats | FAIL | chooseBulk() queries state.catalog.beats only; there are zero |
+| 17 | YouTube URL import creates priced/publishable product | PARTIAL | Admin metadata lookup saves private drafts; no canonical pricing/publish conversion |
+| 18 | Direct upload retains files and TUS supports 100MB+ | FAIL | No progress/TUS; 50 MiB master limit; no dedicated file state or preview |
+| 19 | Collaborator public credits/private royalty split | NOT IMPLEMENTED | No beat_collaborators table or split privacy workflow |
+| 20 | Admin CRUD both manual/YouTube and suppression | FAIL | CRUD limited to canonical beats; no suppression table or imported-video CRUD |
+| 21 | Player Song/Video segmented mutual exclusion | FAIL | No segmented toggle; expanded view shows YouTube slot and artwork/audio controls together |
+| 22 | Playback timer/scrubber/prev/next accurate for both engines | FAIL | HTMLAudio-only time state; no YouTube IFrame API timer/control synchronization |
+| 23 | Single-row mini-player with full exit X | FAIL | No close/remove action on mini bar; mobile progress is separate row |
+| 24 | Zero Paynow references/routes/tests/env/docs | FAIL | Active checkout, functions, SQL provider/RPC, tests and docs remain |
+| 25 | Manual payment + terms + proof + atomic confirm + Inbox + PDFs + signed download + Realtime | PARTIAL | Manual proof and approval DB foundations exist; checkout still offers Paynow; no full delivery/inbox/realtime test |
+| 26 | Realtime notifications, toast, broadcast, favorites | PARTIAL | Favorites, basic toast and notifications exist; no Realtime/broadcast/progress UX |
+| 27 | Executive account + two-sided card exports | PARTIAL | Card flip, QR, vCard, PNG and print source exists; full account tabs and device export QA absent |
+| 28 | Immutable signup details and approve-change path | PARTIAL | Trigger and request RPC exist; full immutable field coverage and browser IDOR test remain |
+| 29 | Live admin analytics and CSV | FAIL | Telemetry tables exist but 0 rows; no admin BI dashboard/CSV |
+| 30 | Android/iPhone/iPad/PC/4K layout and polish | NOT RUN / partial source | Responsive CSS exists but no physical/device matrix; old site domain in sitemap/robots; placements and service animation polish incomplete |
+
+## Phase 1 — next ordered task
+
+Do not replace the live database with a second fresh schema. First reconcile the existing 16 applied migrations into a canonical ordered supabase/migrations/001_wemabeatz263_full_schema.sql source export and additive migrations. Phase 1 must focus on missing entities (beat_collaborators, suppressed_youtube_ids, inbox_messages), missing RPCs (confirm_order_payment_atomic, reject_order_atomic, generate_doc_code, send_broadcast_notice), provider semantics, profile-field completeness and strict RLS. Before changing any live policy or SECURITY DEFINER grant, test the affected authenticated-user/other-user/admin/anon cases inside rollback-only transactions.
+
+## Historical implementation notes (v1 work; not v2 acceptance)
 
 ## Phase 1 — Database migration plan
 
