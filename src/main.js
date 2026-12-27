@@ -1062,9 +1062,29 @@ async function loadAdminTab() {
     if(host) host.innerHTML = error ? 'Unable to load beat inventory.' : (data||[]).map(beat=>`<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>${esc(beat.title)}</strong><p class="small muted">${esc(beat.slug)} · ${esc(beat.genre)} · ${esc(beat.status)}</p><p class="small muted">${(beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>`${esc(l.license_code)} ${money(l.price_cents)}`).join(' · ') || 'No active licences'}</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="${esc(beat.id)}">Edit details</button>${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="${esc(beat.id)}" data-featured="${beat.is_featured?'true':'false'}">${beat.is_featured?'Remove feature':'Feature'}</button>`:''}${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="false">Unpublish</button>`:beat.status==='unpublished'?`<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="true">Republish</button>`:''}</div></div></article>`).join('') || '<p class="muted">No manual beats have been uploaded yet.</p>';
   }
   if (state.adminTab === 'orders') {
-    const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,payments(id,provider,status,amount_cents,customer_reference,proof_path,created_at,review_note)').order('created_at',{ascending:false}).limit(80);
+    const { data, error } = await supabase.from('orders')
+      .select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,payments(id,provider,payment_method,status,amount_cents,customer_reference,proof_path,created_at,review_note)')
+      .order('created_at',{ascending:false}).limit(80);
     const host = $('#admin-orders');
-    if (host) host.innerHTML = error ? 'Unable to load orders.' : (data||[]).map(o=>`<div class="order-card"><strong>${esc(o.order_code)}</strong><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)} · ${esc(o.status)} · ${esc(o.buyer_name || 'Customer')}</p><span class="small">${esc(o.payment_method || 'Payment method pending')}</span>${o.ticket_code?`<p class="small gold">Ticket ${esc(o.ticket_code)}</p>`:''}${(o.payments||[]).map(pay=>`<div class="notice" style="margin-top:10px"><strong>${esc(pay.provider)} · ${esc(pay.status)}</strong><p class="small">${money(pay.amount_cents)} · Ref: ${esc(pay.customer_reference || 'Not supplied')}</p>${pay.proof_path?`<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="${esc(pay.id)}">View proof</button>`:''}${pay.status==='manual_review'?`<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-payment="${esc(pay.id)}" data-approve="true">Approve verified payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-payment="${esc(pay.id)}" data-approve="false">Reject proof</button></div>`:''}${pay.review_note?`<p class="small muted">${esc(pay.review_note)}</p>`:''}</div>`).join('')}</div>`).join('') || '<p class="muted">No orders have been placed.</p>';
+    if (host) host.innerHTML = error
+      ? 'Unable to load orders.'
+      : (data||[]).map(o =>
+        '<div class="order-card"><strong>' + esc(o.order_code) + '</strong>' +
+        '<p class="small muted">' + date(o.created_at) + ' · ' + money(o.total_cents) + ' · ' + esc(o.status) + ' · ' + esc(o.buyer_name || 'Customer') + '</p>' +
+        '<span class="small">' + esc(o.payment_method || 'Payment method pending') + '</span>' +
+        (o.ticket_code ? '<p class="small gold">Ticket ' + esc(o.ticket_code) + '</p>' : '') +
+        (o.payments||[]).map(pay =>
+          '<div class="notice" style="margin-top:10px"><strong>' + esc(pay.payment_method || o.payment_method || 'Manual payment') + ' · ' + esc(pay.status) + '</strong>' +
+          '<p class="small">' + money(pay.amount_cents) + ' · Ref: ' + esc(pay.customer_reference || 'Not supplied') + '</p>' +
+          (pay.proof_path ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="' + esc(pay.id) + '">View proof</button>' : '') +
+          (pay.status === 'manual_review'
+            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="' + esc(o.id) + '" data-approve="true">Confirm Payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="' + esc(o.id) + '" data-approve="false">Reject proof</button></div>'
+            : '') +
+          (pay.review_note ? '<p class="small muted">' + esc(pay.review_note) + '</p>' : '') +
+          '</div>'
+        ).join('') +
+        '</div>'
+      ).join('') || '<p class="muted">No orders have been placed.</p>';
   }
   if (state.adminTab === 'identity') {
     const { data, error } = await supabase.from('profile_change_requests')
@@ -1299,13 +1319,20 @@ async function submitManualProof(form) {
     throw error;
   }
 }
-async function reviewManualPayment(paymentId, approve) {
+async function reviewManualPayment(orderId, approve) {
   if (!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
-  const note = approve ? 'Payment proof reviewed and verified against the merchant account.' : (window.prompt('Reason for rejecting this proof:', 'Payment could not be verified. Please contact support.') || 'Payment could not be verified.');
-  const { error } = await supabase.rpc('admin_review_manual_payment',{p_payment_id:paymentId,p_approve:approve,p_note:note});
-  if (error) throw error;
+  if (!orderId) throw new Error('The order reference is missing.');
+  if (approve) {
+    const result = await supabase.rpc('confirm_order_payment_atomic',{p_order_id:orderId});
+    if (result.error) throw result.error;
+  } else {
+    const note = window.prompt('Reason for rejecting this proof (at least 5 characters):','Payment could not be verified. Please contact support.');
+    if (!note || note.trim().length < 5) throw new Error('A clear rejection reason of at least five characters is required.');
+    const result = await supabase.rpc('reject_order_atomic',{p_order_id:orderId,p_reason:note.trim()});
+    if (result.error) throw result.error;
+  }
   await loadAdminTab();
-  toast(approve ? 'Manual payment approved. The purchase ticket and licence have been issued.' : 'Payment proof rejected.','success');
+  toast(approve ? 'Payment confirmed. The official receipt and licence have been issued.' : 'Payment proof rejected.','success');
 }
 
 async function openAdminProof(paymentId) {
@@ -2018,7 +2045,7 @@ document.addEventListener('click', async event => {
     else if(action==='print-business-card') printBusinessCard();
     else if(action==='download-license') await downloadAgreement(button.dataset.license);
     else if(action==='refresh-payment') await refreshPaymentReturn();
-    else if(action==='admin-review-payment') await reviewManualPayment(button.dataset.payment,button.dataset.approve==='true');
+    else if(action==='admin-review-payment') await reviewManualPayment(button.dataset.order,button.dataset.approve==='true');
     else if(action==='admin-payment-proof') await openAdminProof(button.dataset.payment);
     else if(action==='download-file') { const session=await currentSession(); const response=await fetch(`/api/download?order_item=${encodeURIComponent(button.dataset.item)}&type=${encodeURIComponent(button.dataset.type)}`,{headers:{Authorization:`Bearer ${session?.access_token||''}`}}); const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error||'Download is unavailable.'); if(!data.signed_url) throw new Error('Secure download link was not returned.'); location.href=data.signed_url; }
     else if(action==='notifications') {
