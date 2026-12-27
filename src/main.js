@@ -1230,11 +1230,21 @@ async function openCheckout() {
     esc(item.title) + '</strong><span>' + esc(item.license_name) + '</span></div><strong>' +
     money(item.price_cents) + '</strong></div>'
   ).join('');
-  const termsMarkup = state.cart.map(item =>
-    '<details class="checkout-license-terms"><summary>' + esc(item.title) + ' — ' + esc(item.license_name) + ' rights and restrictions</summary><p>' +
-    esc(item.license_terms || 'The specific order licence terms will be stored in the signed agreement.') +
-    '</p><p class="small muted"><strong>Numeric stream, video and distribution caps:</strong> Not specified in the current database template. Check the signed beat-specific agreement for any additional limits.</p></details>'
-  ).join('');
+  const termsMarkup = state.cart.map(item => {
+    const beat = (state.catalog.beats || []).find(candidate => String(candidate.id) === String(item.beat_id));
+    const liveLicense = (beat?.licenses || []).find(candidate => String(candidate.id) === String(item.license_id));
+    const terms = item.license_terms || liveLicense?.terms || '';
+    if (!terms) console.error('[WEMABEATZ] No licence terms were found for cart item:',{beatId:item.beat_id,licenseId:item.license_id});
+    return '<details class="checkout-license-terms" open><summary>' + esc(item.title) + ' — ' + esc(item.license_name) + ' rights and restrictions</summary><p>' +
+      esc(terms || 'The current licence terms are temporarily unavailable. Checkout is blocked until the licence can be loaded.') +
+      '</p><p class="small muted"><strong>Numeric stream, video and distribution caps:</strong> Not specified in the current database template. Check the signed beat-specific agreement for any additional limits.</p></details>';
+  }).join('');
+  const missingLicenseTerms = state.cart.some(item => {
+    const beat = (state.catalog.beats || []).find(candidate => String(candidate.id) === String(item.beat_id));
+    const liveLicense = (beat?.licenses || []).find(candidate => String(candidate.id) === String(item.license_id));
+    return !(item.license_terms || liveLicense?.terms);
+  });
+  if (missingLicenseTerms) throw new Error('The full licence terms could not be loaded for one or more cart items. Refresh the catalogue and try again.');
   const packCode = storageGet('wb-cart-pack');
   const total = packCode
     ? (BULK_PACKS.find(pack => pack.id === packCode)?.price || state.cart.reduce((sum,item)=>sum+Number(item.price_cents||0),0))
