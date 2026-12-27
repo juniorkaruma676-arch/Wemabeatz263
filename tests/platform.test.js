@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
 import { parsePaynow, paynowHash, verifyPaynow, isSafePollUrl, isSafeCheckoutUrl } from '../functions/_shared/paynow.js';
 import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
+import { extractVideoId, durationSeconds, cleanTitle, parseBpm, parseKey, parseArtists } from '../functions/api/admin/youtube-lookup.js';
 
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -54,6 +55,49 @@ test('Paynow form fields preserve value order and verify the provider hash', asy
   assert.equal(await verifyPaynow(parsed, key), true);
   parsed.reference = 'WBZ-TAMPERED';
   assert.equal(await verifyPaynow(parsed, key), false);
+});
+
+test('YouTube URL parser accepts watch, short, shorts, music and raw IDs but rejects other hosts', () => {
+  const id = 'dQw4w9WgXcQ';
+  assert.equal(extractVideoId(id), id);
+  assert.equal(extractVideoId('https://youtu.be/' + id), id);
+  assert.equal(extractVideoId('https://www.youtube.com/watch?v=' + id), id);
+  assert.equal(extractVideoId('https://www.youtube.com/shorts/' + id), id);
+  assert.equal(extractVideoId('https://music.youtube.com/watch?v=' + id), id);
+  assert.equal(extractVideoId('https://youtube.com/embed/' + id), id);
+  assert.throws(() => extractVideoId('https://example.com/watch?v=' + id), /Only YouTube/);
+  assert.throws(() => extractVideoId('https://youtube.com/watch?v=bad'), /valid video ID/);
+});
+
+test('YouTube metadata parser extracts duration, BPM, key, artist tags and a clean title', () => {
+  assert.equal(durationSeconds('PT2M58S'), 178);
+  assert.equal(durationSeconds('PT1H2M3S'), 3723);
+  assert.equal(durationSeconds('invalid'), null);
+  const title = '[FREE] 2026 Night Ride | Skippa x Feloni19 Type Beat | BPM: 103 | Key: E minor';
+  assert.equal(cleanTitle(title), 'Night Ride');
+  assert.equal(parseBpm(title), 103);
+  assert.equal(parseKey(title), 'E minor');
+  assert.deepEqual(parseArtists(title), ['Skippa','Feloni19']);
+  assert.equal(parseBpm('Beat tempo 39 BPM'), null);
+});
+
+test('YouTube catalogue REST request does not retain the previous 100-video cap', async () => {
+  const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
+  assert.match(catalog, /youtube_imports\?privacy_status=eq\.public[\s\S]*?limit=1000/);
+  assert.doesNotMatch(catalog, /youtube_imports\?privacy_status=eq\.public[\s\S]*?limit=100(?:&|'|`)/);
+});
+
+test('YouTube URL lookup and draft persistence are administrator-only server functions', async () => {
+  const lookup = await readFile(join(root, 'functions/api/admin/youtube-lookup.js'), 'utf8');
+  const save = await readFile(join(root, 'functions/api/admin/youtube-save-draft.js'), 'utf8');
+  const migration = await readFile(join(root, 'supabase/migrations/20261227070000_wemabeatz263_youtube_store_queue.sql'), 'utf8');
+  assert.match(lookup, /await requireAdmin\(request, env\)/);
+  assert.match(lookup, /env\.YOUTUBE_API_KEY/);
+  assert.match(lookup, /fetchFromOembed/);
+  assert.match(save, /await requireAdmin\(request, env\)/);
+  assert.match(save, /status: 'draft'/);
+  assert.match(migration, /create policy youtube_store_queue_admin_manage[\s\S]*?public\.is_admin\(\)/);
+  assert.doesNotMatch(migration, /to anon[\s\S]*?youtube_store_queue/);
 });
 
 test('public YouTube Atom feed parsing returns real preview metadata only', () => {
