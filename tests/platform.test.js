@@ -87,6 +87,21 @@ test('YouTube catalogue REST request does not retain the previous 100-video cap'
   assert.doesNotMatch(catalog, /youtube_imports\?privacy_status=eq\.public[\s\S]*?limit=100(?:&|'|`)/);
 });
 
+test('My Account digital business card supports both faces, QR, vCard, PNG and print', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(main, /function businessCardMarkup\(/);
+  assert.match(main, /business-card-front/);
+  assert.match(main, /business-card-back/);
+  assert.match(main, /api\.qrserver\.com\/v1\/create-qr-code/);
+  assert.match(main, /VERSION:3\.0/);
+  assert.match(main, /BEGIN:VCARD/);
+  assert.match(main, /canvas\.toBlob/);
+  assert.match(main, /window\.print\(\)/);
+  assert.match(styles, /business-card-inner\.flipped/);
+  assert.match(styles, /@media print/);
+});
+
 test('YouTube URL lookup and draft persistence are administrator-only server functions', async () => {
   const lookup = await readFile(join(root, 'functions/api/admin/youtube-lookup.js'), 'utf8');
   const save = await readFile(join(root, 'functions/api/admin/youtube-save-draft.js'), 'utf8');
