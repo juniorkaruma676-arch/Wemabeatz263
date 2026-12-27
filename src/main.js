@@ -1,3 +1,4 @@
+import './lib/unified-player.js';
 import './styles.css';
 import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS, BEAT_GENRES } from './config.js';
 import { supabase, authReady, currentSession } from './lib/supabase.js';
@@ -2053,4 +2054,18 @@ async function init() {
     setTimeout(() => $('#app-loader')?.classList.add('done'), 250);
   }
 }
+
+window.addEventListener('wema:player-error',event=>{
+  const message=String(event.detail?.message||'The player could not start. Please try again.');
+  toast(message,'error',6000);
+});
+window.addEventListener('wema:player-stop',()=>{
+  const player=$('#expanded-player');
+  if(player){
+    player.classList.remove('open');
+    player.setAttribute('aria-hidden','true');
+    player.hidden=true;
+  }
+});
+
 init();
