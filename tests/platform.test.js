@@ -329,6 +329,45 @@ test('Google OAuth uses the exact app callback URL and routes admins by profile 
   assert.match(main, /state\.isAdmin = \['admin','super_admin'\]/);
 });
 
+test('successful OAuth callback routes by the resolved PostgreSQL profile role', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /let callbackCompleted = false/);
+  assert.match(main, /callbackDestination = await completeAuthCallback\(\);\s*callbackCompleted = true/);
+  assert.match(main, /if \(callbackCompleted\) \{\s*const desiredDestination = callbackDestination \|\| \(state\.isAdmin \? '\/admin' : '\/account'\)/);
+  assert.doesNotMatch(main, /if \(callbackDestination !== null\)/);
+});
+
+test('ModalLockManager reference-counts overlays, freezes/restores scroll and inerts background', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(main, /const ModalLockManager = \(\(\) => \{/);
+  assert.match(main, /const owners = \[\]/);
+  assert.match(main, /savedScrollY = Math\.max\(0, window\.scrollY/);
+  assert.match(main, /document\.body\.style\.setProperty\('position','fixed'\)/);
+  assert.match(main, /element\.inert = true/);
+  assert.match(main, /window\.scrollTo\(0, previousScroll\)/);
+  assert.match(main, /ModalLockManager\.lock\('modal'\)/);
+  assert.match(main, /ModalLockManager\.lock\('drawer'\)/);
+  assert.match(main, /ModalLockManager\.lock\('mobile'\)/);
+  assert.match(main, /ModalLockManager\.lock\('player'\)/);
+  assert.match(styles, /overlay-background-inert/);
+  assert.match(styles, /-webkit-overflow-scrolling:touch/);
+});
+
+test('Escape closes only the topmost locked overlay', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const start = main.indexOf("document.addEventListener('keydown'");
+  const end = main.indexOf('\\n});', start);
+  assert.ok(start >= 0 && end > start);
+  const handler = main.slice(start, end);
+  assert.match(handler, /const top = ModalLockManager\.top\(\)/);
+  assert.match(handler, /if \(top === 'modal'\) \{ closeModal\(\)/);
+  assert.match(handler, /if \(top === 'drawer'\) \{ closeDrawer\(\)/);
+  assert.match(handler, /if \(top === 'mobile'\) \{ mobileMenu\(false\)/);
+  assert.match(handler, /if \(top === 'player'\) \{ closeExpandedPlayer\(\)/);
+  assert.doesNotMatch(handler, /closeModal\(\);closeDrawer\(\)/);
+});
+
 test('notification bell auth prompt explains account sign-in requirement', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   assert.match(main, /Sign in to view your notifications, receipts, and Account Inbox/);
