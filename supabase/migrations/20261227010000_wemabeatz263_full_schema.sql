@@ -1011,7 +1011,7 @@ begin
     public.generate_sequence_code('LIC'),
     ld.terms_version,
     ld.terms_snapshot,
-    encode(digest(convert_to(ld.terms_snapshot, 'UTF8'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to(ld.terms_snapshot, 'UTF8'), 'sha256'), 'hex'),
     ld.buyer_name,
     'approved'
   from public.license_documents ld
