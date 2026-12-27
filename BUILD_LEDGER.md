@@ -65,11 +65,11 @@ All tracked text/source/configuration files were fetched and statically searched
 | Requirement | State | Evidence / remaining work |
 |---|---|---|
 | R1 Repository, plugin and infrastructure audit | [x] Baseline audit performed | Tree, source/configuration, four migrations, live DB metadata, storage buckets, Pages configuration, Worker schedule/bindings and latest CI/deployment inspected. Dynamic flows and inaccessible third-party settings still require dedicated tests. |
-| R2 Google and email authentication | [ ] | OAuth flag is enabled and provider is reported enabled; implement `/auth/callback`, use exact callback redirect, validate session exchange, ensure Google profile provisioning and verify actual consent/return. Verify SMTP with delivered signup/reset email. |
-| R3 Admin RBAC and Admin Studio | [ ] | Migrate to authoritative profile role, update all RPC/API/RLS checks, show Admin Studio in nav, complete tabs, fix Pages secret names and test IDOR/unauthenticated access. |
+| R2 Google and email authentication | [~] | OAuth flag is enabled and provider is reported enabled; implement `/auth/callback`, use exact callback redirect, validate session exchange, ensure Google profile provisioning and verify actual consent/return. Verify SMTP with delivered signup/reset email. |
+| R3 Admin RBAC and Admin Studio | [~] | Migrate to authoritative profile role, update all RPC/API/RLS checks, show Admin Studio in nav, complete tabs, fix Pages secret names and test IDOR/unauthenticated access. |
 | R4 Public store and YouTube | [ ] | Repair 502 catalogue API; verify all published rows; implement admin paste-URL import, RSS/Data API fallback, draft queue, YouTube player cards, hybrid audio and tested search/filter behaviour. |
 | R5 Executive account and digital card | [ ] | Implement account tabs, two-sided responsive card, QR, vCard, PNG export and two-side print/PDF. |
-| R6 Immutable identity and change requests | [ ] | Add DB trigger, request table, owner insert/read and admin-only review, atomic approve/reject, notifications and audit. |
+| R6 Immutable identity and change requests | [~] | Add DB trigger, request table, owner insert/read and admin-only review, atomic approve/reject, notifications and audit. |
 | R7 Remove Paynow and manual approval lifecycle | [ ] | Remove Paynow code/routes/config/UI/tests/docs, migrate payment checks safely, implement manual/free workflow, accepted terms snapshots, receipts and approval-triggered delivery. |
 | R8 Real analytics and event telemetry | [ ] | Add rate-limited beat events, admin-only analytics views, KPIs/charts/CSV and verify all values against DB records. |
 | R9 Database/RLS/storage architecture | [~] | Additive, ordered, idempotent schema upgrade; roles; requests; tier/agreement/receipt/event/settings tables; functions; RLS; storage policies/buckets; preserve existing schema. |
@@ -196,3 +196,49 @@ No test order, test beat, test profile change or receipt was retained in product
 - Manual/current beats: 0; published manual beats: 0.
 - Latest GitHub Actions run visible: #79 succeeded at commit 5e2229049699794d85b5101f08688c09f6d264ee.
 
+
+## Phase 2 — authentication, role resolution and identity portal implementation
+
+### Source changes committed
+
+- `src/lib/supabase.js`: disabled implicit URL parsing so the dedicated application callback controls PKCE/hash processing; persistent sessions, refresh and PKCE remain enabled.
+- `src/main.js`: email signup, Google OAuth and password reset now redirect to `/auth/callback`. Added PKCE code exchange, implicit hash-token fallback, safe internal destination validation, password-recovery handling, loading state and human-readable callback errors.
+- `src/main.js`: `refreshUser()` loads the full profile before initial render and derives administrator access only from `profiles.role` (`admin` or `super_admin`) and the suspension flag.
+- `src/main.js`: Admin Studio is conditionally exposed in desktop navigation, mobile navigation and My Account for administrator profiles.
+- `src/main.js`: My Account displays name, email, phone, username/artist name and member code as locked identity details. The profile form only updates country preference. Customers can submit field-specific identity requests.
+- `src/main.js`: Admin Studio has an Identity Requests tab with review actions calling `approve_profile_change_atomic`. PostgreSQL captures prior values rather than trusting browser-submitted data.
+- `src/styles.css`: added locked-identity, request-review, callback, Admin Studio navigation and high-contrast Google button styling, including mobile and reduced-motion rules.
+- `functions/_shared/supabase.js`: server actions prefer `SUPABASE_SECRET_KEY`, support the legacy service-role JWT, correctly send modern `sb_secret_` keys as `apikey` only, and resolve admins from active `profiles.role`.
+- `functions/api/admin/payment-proof.js`: payment-proof signed URL creation supports the current Supabase secret-key name and legacy key name.
+
+### Deployment and CI
+
+- Latest GitHub Actions run #91 succeeded on commit `909453d817fe92766caaae6a046f6e67c9b46ff2`.
+- Latest inspected Pages production deployment `74b53a09-272a-4c54-84c5-fd116f54f6e9` completed successfully for that commit.
+- Cloudflare Pages production and preview `VITE_GOOGLE_OAUTH_ENABLED` were restored to `true` and read back successfully.
+
+### Phase 2 verification
+
+| Test | Result |
+|---|---|
+| JavaScript syntax and automated tests | PASS — latest CI run #91 |
+| Cloudflare Pages production build/deploy | PASS — deployment `74b53a09-272a-4c54-84c5-fd116f54f6e9` |
+| Google OAuth production flag readback | PASS — `true` in production and preview |
+| Frontend admin-role source | PASS — `profiles.role` only |
+| Desktop/mobile Admin Studio visibility conditions | PASS — statically inspected |
+| Admin Studio link inside My Account | PASS — statically inspected |
+| `/auth/callback` SPA route | PASS — existing SPA catch-all serves the app shell |
+| PKCE exchange, hash fallback and safe destination code | PASS — source and syntax verified; actual provider round-trip remains manual |
+| Password-reset callback code | PASS — source and syntax verified; actual email round-trip remains manual |
+| Google button visible/clickable in physical mobile and desktop browsers | MANUAL-CONFIG-REQUIRED — rendered browser test not available |
+| Supabase Auth Redirect URL allowlist includes `https://wemabeatz263.pages.dev/auth/callback` | MANUAL-CONFIG-REQUIRED — not readable through connected project tools; verify in Supabase Auth URL Configuration |
+| Signup verification and password-reset email delivery | MANUAL-CONFIG-REQUIRED — SMTP delivery has not been tested |
+| Database identity trigger and request approval paths | PASS in rollback-only SQL tests from Phase 1 |
+| Actual browser-based customer request and admin review | MANUAL-CONFIG-REQUIRED — code is deployed but browser interaction not run |
+
+### Phase 2 remaining work
+
+- Email requests are not exposed in the customer form. The database RPC refuses profile-only email changes so `profiles.email` cannot diverge from `auth.users.email`. A server-side Auth Admin API update with compensation handling is still needed.
+- Add and verify `https://wemabeatz263.pages.dev/auth/callback` in Supabase Auth Redirect URLs. The Google Cloud authorized redirect remains `https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback`; these are different OAuth hops.
+- Actual Google consent/return, browser rendering, and actual SMTP delivery remain untested.
+- Admin Studio is still a limited console plus identity-request review; full uploads, payment approvals, user management, settings and analytics remain later phases.
