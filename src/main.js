@@ -606,6 +606,24 @@ function royaltiesPage() {
     <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement.</div></section>`;
 }
 
+function beatShareMarkup(beat) {
+  const url = CONFIG.siteUrl.replace(/\/$/,'') + '/beat/' + encodeURIComponent(beat.slug);
+  const title = String(beat.title || 'WEMABEATZ beat');
+  const caption = 'Listen to ' + title + ' by Prod.WemaBeatz. ' + url;
+  const encodedUrl = encodeURIComponent(url);
+  const encodedCaption = encodeURIComponent(caption);
+  const encodedTitle = encodeURIComponent(title + ' — Prod.WemaBeatz');
+  return '<div class="beat-share-panel"><span class="eyebrow">Share this production</span><div class="beat-share-links">' +
+    '<a href="https://wa.me/?text=' + encodedCaption + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' +
+    '<a href="https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl + '" target="_blank" rel="noopener noreferrer">Facebook</a>' +
+    '<a href="https://twitter.com/intent/tweet?url=' + encodedUrl + '&text=' + encodedTitle + '" target="_blank" rel="noopener noreferrer">X</a>' +
+    '<a href="https://t.me/share/url?url=' + encodedUrl + '&text=' + encodedTitle + '" target="_blank" rel="noopener noreferrer">Telegram</a>' +
+    '<a href="https://www.youtube.com/upload" target="_blank" rel="noopener noreferrer">YouTube Studio</a>' +
+    '<a href="' + esc(CONFIG.contacts.instagram) + '" target="_blank" rel="noopener noreferrer">Instagram</a>' +
+    '<a href="' + esc(CONFIG.contacts.tiktok) + '" target="_blank" rel="noopener noreferrer">TikTok</a>' +
+    '</div><p class="small muted">Copy the beat link or open a platform to add it to your post.</p></div>';
+}
+
 function beatPage(slugOrId) {
   let lookup = String(slugOrId || '');
   try { lookup = decodeURIComponent(lookup); } catch {}
@@ -616,7 +634,7 @@ function beatPage(slugOrId) {
   }
   if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
   const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('');
-  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
+  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}</div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
 
