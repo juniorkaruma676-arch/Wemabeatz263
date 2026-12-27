@@ -3,6 +3,7 @@ const API_STATE = { loading: null, ready: false, previousCallback: null };
 const PLAYER_STATE = {
   mode: 'song',
   videoId: null,
+  activeTrackKey: null,
   youtube: null,
   sourceAudio: null,
   suspendedAudios: [],
@@ -41,12 +42,12 @@ function extractVideoId(value) {
 }
 
 function currentVideoId() {
-  if (PLAYER_STATE.videoId) return PLAYER_STATE.videoId;
   const iframe = document.querySelector('#youtube-preview-slot iframe, #expanded-player iframe');
   if (iframe) {
     const id = extractVideoId(iframe.src);
     if (id) return id;
   }
+  if (PLAYER_STATE.videoId) return PLAYER_STATE.videoId;
   const host = document.querySelector('#expanded-player [data-youtube-video-id], #player-bar [data-youtube-video-id]');
   if (host) {
     const id = extractVideoId(host.getAttribute('data-youtube-video-id'));
@@ -150,6 +151,16 @@ function suspendAudioNode(audio) {
   audio.querySelectorAll('source').forEach(source=>source.removeAttribute('src'));
   try { audio.load(); } catch {}
   audio.remove();
+}
+
+function discardSuspendedAudio() {
+  PLAYER_STATE.suspendedAudios.forEach(record=>{
+    try { record.audio.pause(); } catch {}
+    record.audio.removeAttribute('src');
+    record.sources.forEach(source=>source.element.removeAttribute('src'));
+    try { record.audio.load(); } catch {}
+  });
+  PLAYER_STATE.suspendedAudios.length=0;
 }
 
 function pauseAndSuspendAudio() {
@@ -409,6 +420,7 @@ function stopAll() {
   });
   PLAYER_STATE.suspendedAudios.length=0;
   PLAYER_STATE.videoId = null;
+  PLAYER_STATE.activeTrackKey = null;
   PLAYER_STATE.mode = 'song';
   document.documentElement.dataset.wemaPlayerMode = '';
   const root = document.querySelector('#expanded-player');
@@ -503,6 +515,19 @@ function syncPlayerDom() {
 function initUnifiedPlayer() {
   if (PLAYER_STATE.observer) return;
   syncPlayerDom();
+
+  document.addEventListener('click',event=>{
+    const trackButton=event.target.closest('[data-action="play-track"]');
+    if(trackButton){
+      const nextKey=String(trackButton.dataset.track||'');
+      if(nextKey && PLAYER_STATE.activeTrackKey && nextKey!==PLAYER_STATE.activeTrackKey){
+        discardSuspendedAudio();
+        destroyYouTube();
+        PLAYER_STATE.videoId=null;
+      }
+      if(nextKey) PLAYER_STATE.activeTrackKey=nextKey;
+    }
+  },true);
 
   document.addEventListener('click',event=>{
     const action=event.target.closest('[data-wema-player-action]');
