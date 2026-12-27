@@ -510,6 +510,14 @@ test('unified player enforces one active Song or Video source', async () => {
   assert.doesNotMatch(player, /new Audio\(/);
 });
 
+test('Video mode detaches the audio element and Song mode restores the same source', async () => {
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  assert.match(player, /function suspendAudioNode\(audio\)[\s\S]*?audio\.remove\(\)/);
+  assert.match(player, /function restoreSongAudio\(\)[\s\S]*?parent\.insertBefore\(audio,nextSibling\)/);
+  assert.match(player, /if \(PLAYER_STATE\.mode === 'video'\) suspendAudioNode\(audio\)/);
+  assert.match(player, /PLAYER_STATE\.suspendedAudios\.length=0/);
+});
+
 test('unified player uses the active source clock and routes seek and volume to that source', async () => {
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
   assert.match(player, /getCurrentTime\?\.\(\)/);
