@@ -11,5 +11,4 @@ SITE_URL = "https://wemabeatz263.pages.dev"
 
 # Add these as secrets in Cloudflare Pages > Settings > Variables and Secrets:
 # SUPABASE_SERVICE_ROLE_KEY
-# PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY
 # YOUTUBE_SYNC_URL, YOUTUBE_SYNC_SECRET
