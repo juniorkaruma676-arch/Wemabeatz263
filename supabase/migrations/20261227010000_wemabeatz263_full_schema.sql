@@ -913,6 +913,8 @@ declare
   v_receipt_number text;
   v_lines jsonb;
   v_agreement_count integer := 0;
+  v_existing_receipt public.receipts%rowtype;
+  v_payment_method text;
 begin
   if not coalesce((select public.is_admin()), false) then
     raise exception 'Administrator access required' using errcode = '42501';
@@ -927,8 +929,34 @@ begin
     raise exception 'Order not found';
   end if;
 
+  -- Idempotent retries must not issue additional receipts, agreements,
+  -- notifications or audit records.
+  if v_order.status = 'paid' then
+    select * into v_existing_receipt
+    from public.receipts
+    where order_id = p_order_id;
+    if found then
+      return jsonb_build_object(
+        'order_id', p_order_id,
+        'status', 'paid',
+        'receipt_number', v_existing_receipt.receipt_number,
+        'agreements_created', (
+          select count(*) from public.license_agreements
+          where order_id = p_order_id
+        ),
+        'already_approved', true
+      );
+    end if;
+  end if;
+
   if v_order.status not in ('pending','pending_payment_review','awaiting_customer_payment','processing','approved','auto_approved','paid') then
     raise exception 'This order is not eligible for approval';
+  end if;
+
+  if v_order.total_cents = 0 then
+    v_payment_method := 'free_tier';
+  else
+    v_payment_method := coalesce(v_order.payment_method, 'manual_offline');
   end if;
 
   -- The existing paid-order trigger issues the immutable ticket and licence
@@ -936,7 +964,7 @@ begin
   if v_order.status <> 'paid' then
     update public.orders
     set status = 'paid',
-        payment_method = coalesce(payment_method, 'manual_offline'),
+        payment_method = v_payment_method,
         paid_at = coalesce(paid_at, now()),
         updated_at = now()
     where id = p_order_id
@@ -975,7 +1003,7 @@ begin
     v_order.order_code,
     v_order.total_cents,
     v_order.currency,
-    coalesce(v_order.payment_method, 'manual_offline'),
+    v_payment_method,
     case when v_order.total_cents = 0 then 'free_non_profit_approved' else 'paid_approved' end,
     v_order.buyer_name,
     jsonb_build_object(
@@ -985,7 +1013,7 @@ begin
       'buyer_signature_name', v_order.buyer_signature_name,
       'amount_cents', v_order.total_cents,
       'currency', v_order.currency,
-      'payment_method', coalesce(v_order.payment_method, 'manual_offline'),
+      'payment_method', v_payment_method,
       'paid_at', v_order.paid_at,
       'items', v_lines
     )
@@ -1021,8 +1049,8 @@ begin
 
   get diagnostics v_agreement_count = row_count;
 
-  -- Exclusive status is applied only after the order is approved and only to a
-  -- current beat row. Legacy beat IDs remain historical and are not guessed.
+  -- Exclusive status is applied only after approval. A legacy beat id is
+  -- not guessed or converted; the update applies only to current beat rows.
   update public.beats b
   set status = 'sold_exclusive',
       exclusive_sold_at = now(),
@@ -1058,14 +1086,14 @@ begin
     'order_id', p_order_id,
     'status', 'paid',
     'receipt_number', (select r.receipt_number from public.receipts r where r.order_id = p_order_id),
-    'agreements_created', v_agreement_count
+    'agreements_created', v_agreement_count,
+    'already_approved', false
   );
 end;
 $function$;
 
 revoke all on function public.approve_order_atomic(uuid) from public, anon;
 grant execute on function public.approve_order_atomic(uuid) to authenticated;
-
 -- ---------------------------------------------------------------------------
 -- 8. Storage buckets and private access model
 -- ---------------------------------------------------------------------------
