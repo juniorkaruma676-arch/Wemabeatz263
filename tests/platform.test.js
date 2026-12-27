@@ -365,7 +365,7 @@ test('overlay unlock preserves each overlay closed aria-hidden state', async () 
 test('Escape closes only the topmost locked overlay', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const start = main.indexOf("document.addEventListener('keydown'");
-  const end = main.indexOf('\\n});', start);
+  const end = main.indexOf("function safeAuthDestination", start);
   assert.ok(start >= 0 && end > start);
   const handler = main.slice(start, end);
   assert.match(handler, /const top = ModalLockManager\.top\(\)/);
