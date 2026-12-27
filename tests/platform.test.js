@@ -734,3 +734,75 @@ test('same-tab reload does not replay the full-screen splash every time', async 
   assert.match(styles,/html\.wema-loader-seen #app-loader\{display:none!important\}/);
 });
 
+
+
+test('catalogue exposes active versioned licence terms from PostgreSQL', async () => {
+  const catalog = await readFile(join(root,'functions/api/catalog.js'),'utf8');
+  assert.match(catalog,/license_templates\?is_active=eq\.true/);
+  assert.match(catalog,/select=code,name,description,terms,price_cents,version,is_exclusive,is_active/);
+  assert.match(catalog,/terms: x\.license_templates\.terms/);
+  assert.match(catalog,/license_templates: licenseTemplates/);
+});
+
+test('beat detail and royalties pages display database-backed rights without inventing usage caps', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const start = main.indexOf('function beatPage(slugOrId)');
+  const end = main.indexOf('\nfunction ',start+20);
+  assert.ok(start>=0 && end>start);
+  const beat = main.slice(start,end);
+  assert.match(beat,/esc\(l\.terms/);
+  assert.match(beat,/Numeric usage caps:[\s\S]*?Not specified/);
+  assert.match(beat,/Exclusive Rights/);
+  assert.match(beat,/Quote required/);
+  const royaltyStart=main.indexOf('function royaltiesPage()');
+  const royaltyEnd=main.indexOf('\nfunction ',royaltyStart+20);
+  const royalties=main.slice(royaltyStart,royaltyEnd);
+  assert.match(royalties,/state\.catalog\?\.license_templates/);
+  assert.match(royalties,/esc\(terms\)/);
+  assert.match(royalties,/Numeric stream, video and distribution caps:[\s\S]*?Not specified/);
+  assert.match(royalties,/Exclusive Rights/);
+});
+
+test('checkout presents full accepted licence terms and refuses missing terms snapshots', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const start = main.indexOf('async function openCheckout()');
+  const end = main.indexOf('\nasync function handleCheckout(',start);
+  assert.ok(start>=0 && end>start);
+  const checkout=main.slice(start,end);
+  assert.match(checkout,/item\.license_terms \|\| liveLicense\?\.terms/);
+  assert.match(checkout,/license_templates|candidate\.licenses/);
+  assert.match(checkout,/missingLicenseTerms/);
+  assert.match(checkout,/Checkout is blocked until the licence can be loaded/);
+  assert.match(checkout,/<input name="accept" type="checkbox" required>/);
+  assert.match(checkout,/buyer_signature_name|checkout-signature/);
+});
+
+test('cart snapshots the selected versioned licence terms', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const start = main.indexOf('function addToCart(');
+  const end = main.indexOf('\nasync function openCheckout(',start);
+  assert.ok(start>=0 && end>start);
+  const add = main.slice(start,end);
+  assert.match(add,/license_terms: license\.terms \|\| ''/);
+  assert.match(add,/terms_version: license\.terms_version \|\| ''/);
+});
+
+test('official social share links and accessible icon names are present', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  assert.match(main,/wa\.me\/\?text=/);
+  assert.match(main,/facebook\.com\/sharer\/sharer\.php/);
+  assert.match(main,/twitter\.com\/intent\/tweet/);
+  assert.match(main,/t\.me\/share\/url/);
+  assert.match(main,/youtube\.com\/upload/);
+  assert.match(main,/alt="\$\{esc\(label\)\}"/);
+  assert.match(main,/data-action="share-beat"/);
+});
+
+test('YouTube description sanitizer preserves title and removes raw promotional SEO content from the public beat record', async () => {
+  const migration = await readFile(join(root,'supabase/migrations/20261228120000_wemabeatz263_clean_public_beat_metadata.sql'),'utf8');
+  assert.match(migration,/clean_youtube_beat_title/);
+  assert.match(migration,/description=concat\(/);
+  assert.match(migration,/Original /);
+  assert.match(migration,/Listen to the official YouTube preview/);
+  assert.match(migration,/where y\.video_id=b\.youtube_video_id/);
+});
