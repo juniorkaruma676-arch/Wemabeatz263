@@ -1265,7 +1265,7 @@ function saveBusinessCardVCard() {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast('WEMABEATZ contact card saved.', 'success');
 }
 
@@ -1298,7 +1298,8 @@ async function downloadMemberCard() {
     ctx.fillStyle = color;
     let output = String(text || '');
     while (maxWidth && ctx.measureText(output).width > maxWidth && output.length > 3) output = output.slice(0,-2) + '…';
-    ctx.fillText(output, x, y, maxWidth || undefined);
+    if (maxWidth) ctx.fillText(output, x, y, maxWidth);
+    else ctx.fillText(output, x, y);
   };
   const drawPanel = x => {
     const gradient = ctx.createLinearGradient(x, 0, x + 1120, 700);
@@ -1378,7 +1379,7 @@ async function downloadMemberCard() {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
   toast('Both sides of your WEMABEATZ business card were exported.', 'success');
 }
 
