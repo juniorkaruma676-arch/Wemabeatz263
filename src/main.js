@@ -225,8 +225,22 @@ function loadCart() {
   } catch { return []; }
 }
 function saveCart() { storageSet('wb-cart',JSON.stringify(state.cart)); updateCartCount(); updateCartDrawerState(); }
+function cartSubtotalCents() {
+  const packCode=storageGet('wb-cart-pack');
+  const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
+  if(pack) return Number(pack.price||0);
+  return state.cart.reduce((sum,item)=>sum+Math.max(0,Number(item.price_cents)||0),0);
+}
+function updateCartTotals() {
+  const packCode=storageGet('wb-cart-pack');
+  const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
+  const label=$('#cart-subtotal-label');
+  const value=$('#cart-subtotal');
+  if(label) label.textContent=pack ? 'Pack total' : 'Subtotal';
+  if(value) value.textContent=money(cartSubtotalCents());
+}
 function updateCartCount() { const count=$('#cart-count'); if(count){count.textContent=String(state.cart.length);count.setAttribute('aria-label',`${state.cart.length} item${state.cart.length===1?'':'s'} in cart`);} }
-function updateCartDrawerState() { const empty=state.cart.length===0; ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); }
+function updateCartDrawerState() { const empty=state.cart.length===0; ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); updateCartTotals(); }
 function applyTheme(theme) { state.theme=safeTheme(theme); document.documentElement.dataset.theme=state.theme; storageSet('wb-theme',state.theme); }
 function availableGenres() { const map=new Map(); [...BEAT_GENRES,...currentCatalogue().map(t=>t.genre).filter(Boolean)].forEach(v=>{const label=String(v).trim(),key=label.toLocaleLowerCase();if(label&&!map.has(key))map.set(key,label);});return [...map.values()]; }
 applyTheme(state.theme);
@@ -722,13 +736,23 @@ function drawerMarkup() {
   return `<div id="cart-drawer" class="drawer-layer" aria-hidden="true"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabindex="-1">
     <div class="modal-head"><h2 id="cart-title">Your cart</h2><button type="button" class="modal-close" data-action="close-cart" aria-label="Close cart">×</button></div>
     <div id="cart-items">${renderCartItems()}</div>
+    <div class="cart-total-row"><span id="cart-subtotal-label">Subtotal</span><strong id="cart-subtotal">${money(cartSubtotalCents())}</strong></div>
     <div class="hero-ctas" style="flex-direction:column">
       <button type="button" class="btn btn-primary btn-block" data-action="checkout" ${empty ? 'disabled aria-disabled="true"' : ''}>Continue to checkout</button>
       <button type="button" class="btn btn-ghost btn-block" data-action="clear-cart" ${empty ? 'disabled aria-disabled="true"' : ''}>Clear cart</button>
     </div><p class="small muted">An order is not paid until the payment provider confirms it. Exclusive rights are subject to availability.</p>
   </aside></div>`;
 }
-function renderCartItems() { return state.cart.length ? state.cart.map((item,index)=>`<div class="cart-row"><img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt=""><div><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span></div><button class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove item">${icon('close',14)}</button></div>`).join('') : '<div class="track-empty"><strong>Your cart is empty.</strong>Choose a beat and a licence to begin.</div>'; }
+function renderCartItems() {
+  if (!state.cart.length) return '<div class="track-empty"><strong>Your cart is empty.</strong>Choose a beat and a licence to begin.</div>';
+  const packCode=storageGet('wb-cart-pack');
+  const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
+  return state.cart.map((item,index)=>`<div class="cart-row">
+    <img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt="">
+    <div class="cart-row-copy"><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span><span class="cart-line-price">${pack ? 'Included in '+esc(pack.name) : money(item.price_cents)}</span></div>
+    <button class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove ${esc(item.title)}">${icon('close',14)}</button>
+  </div>`).join('');
+}
 
 function renderPage() {
   let path = state.route;
