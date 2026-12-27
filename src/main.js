@@ -36,7 +36,10 @@ const state = {
   adminTab: 'overview',
   adminBeats: [],
   selectedBulkPack: null,
-  pendingManualOrder: null
+  pendingManualOrder: null,
+  authCallbackError: null,
+  pendingPasswordRecovery: false,
+  accountSuspended: false
 };
 
 function loadCart() {
@@ -116,12 +119,13 @@ function header() {
   const unreadNotifications = Array.isArray(state.notifications) ? state.notifications.filter(item => !item.read_at && !item.read && !item.is_read).length : 0;
   return `<header class="site-header"><div class="container nav-wrap">
     <a class="brand" href="/" data-link aria-label="WEMABEATZ home"><img src="/assets/brand-logo.webp" alt="WEMABEATZ logo"><span class="brand-copy"><strong>WEMABEATZ</strong><span>BEATS THAT HIT DIFFERENT</span></span></a>
-    <nav class="nav-links" aria-label="Main navigation">${navItems.map(([label, href]) => `<a href="${href}" data-link class="${active === href || (href !== '/' && active.startsWith(href)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
+    <nav class="nav-links" aria-label="Main navigation">${[...navItems, ...(state.user && state.isAdmin ? [['Admin Studio','/admin']] : [])].map(([label, href]) => `<a href="${href}" data-link class="${active === href || (href !== '/' && active.startsWith(href)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <div class="nav-actions">
       <button type="button" class="icon-btn search-top" data-action="focus-search" aria-label="Search beats">${icon('search')}</button>
       <div class="theme-wrap"><button type="button" class="icon-btn" data-action="theme-menu" aria-label="Choose theme" aria-haspopup="true" aria-expanded="false">${icon('palette')}</button><div id="theme-menu" class="panel hidden theme-menu" role="menu" aria-label="Website themes">${THEME_OPTIONS.map(theme=>`<button type="button" role="menuitemradio" aria-checked="${state.theme===theme.id}" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}">${theme.label}</button>`).join('')}</div></div>
       <button type="button" class="icon-btn notification-btn" data-action="notifications" aria-label="${unreadNotifications ? `Notifications, ${unreadNotifications} unread` : 'Notifications'}">${icon('bell')}${unreadNotifications > 0 ? `<span class="pill-count notification-count">${unreadNotifications > 9 ? '9+' : unreadNotifications}</span>` : ''}</button>
       <button type="button" class="icon-btn cart-btn" data-action="cart" aria-label="Open cart"><span class="header-action-icon">${icon('cart')}</span><span class="pill-count cart-count" id="cart-count">${state.cart.length}</span></button>
+      ${state.user && state.isAdmin ? `<a class="btn btn-sm btn-admin-studio" href="/admin" data-link>Admin Studio</a>` : ''}
       ${state.user ? `<a class="btn btn-sm btn-ghost login-btn" href="/account" data-link>My Account</a>` : `<button class="btn btn-sm btn-primary login-btn" data-action="auth">Sign In</button>`}
       <button type="button" class="icon-btn mobile-menu-btn" data-action="mobile-menu" aria-label="Open menu" aria-controls="mobile-nav" aria-expanded="false">${icon('menu')}</button>
     </div>
@@ -415,7 +419,7 @@ function playerMarkup() {
   return `<div id="player-bar" class="player-bar"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
   <div id="expanded-player" class="player-expanded"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
-function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${navItems.map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
+function mobileMenuMarkup() { return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${[...navItems, ...(state.user && state.isAdmin ? [['Admin Studio','/admin']] : [])].map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div></div></div>`; }
 function drawerMarkup() {
   const empty = state.cart.length === 0;
   return `<div id="cart-drawer" class="drawer-layer" aria-hidden="true"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabindex="-1">
@@ -446,6 +450,7 @@ function renderPage() {
   else if (path === '/royalties') content = royaltiesPage();
   else if (path === '/account' || path === '/tickets') content = accountPage();
   else if (path === '/payment-return') content = paymentReturnPage();
+  else if (path === '/auth/callback') content = authCallbackPage();
   else if (path === '/admin') content = adminPage();
   else if (path.startsWith('/beat/')) content = beatPage(path.split('/')[2]);
   else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
@@ -579,7 +584,7 @@ async function handleAuthSubmit(form) {
         password,
         options: {
           data: { full_name: fullName, country, phone },
-          emailRedirectTo: new URL('/account', CONFIG.siteUrl).toString()
+          emailRedirectTo: new URL('/auth/callback?next=%2Faccount', window.location.origin).toString()
         }
       });
       if (error) {
@@ -626,24 +631,41 @@ async function handlePasswordUpdate(form) {
 }
 async function handleReset(form) {
   const email = new FormData(form).get('email');
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${CONFIG.siteUrl}/account?reset=1` });
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/callback?next=%2Faccount&flow=recovery` });
   if (error) throw error;
   $('#reset-status').textContent = 'If the address is registered, a password reset email has been sent.';
   toast('Password reset email requested.', 'success');
 }
 
 async function refreshUser() {
-  if (!supabase) { state.user = null; state.isAdmin = false; return; }
+  state.user = null;
+  state.profile = null;
+  state.isAdmin = false;
+  state.accountSuspended = false;
+  if (!supabase) return;
   const { data: { session }, error } = await supabase.auth.getSession();
   if (error) throw error;
-  state.user = session?.user || null; state.profile = null; state.isAdmin = false;
-  if (state.user) {
-    const { data: profile, error: profileError } = await supabase.from('profiles').select('id,full_name,country,phone,avatar_path').eq('id', state.user.id).maybeSingle();
-    if (!profileError) state.profile = profile;
-    const { data: roles } = await supabase.from('user_roles').select('role').eq('user_id', state.user.id);
-    state.isAdmin = Boolean(roles?.some(r => r.role === 'admin'));
-    await loadEngagement();
+  state.user = session?.user || null;
+  if (!state.user) return;
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('id,full_name,email,country,phone,avatar_path,avatar_url,username,artist_name,member_code,role,is_verified,is_suspended')
+    .eq('id', state.user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    state.profile = null;
+    throw new Error('Your account profile could not be verified. Please refresh or contact WEMABEATZ support.');
   }
+  if (!profile) {
+    throw new Error('Your WEMABEATZ profile is still being prepared. Please sign out and sign in again.');
+  }
+
+  state.profile = profile;
+  state.isAdmin = ['admin','super_admin'].includes(profile.role) && profile.is_suspended !== true;
+  state.accountSuspended = profile.is_suspended === true;
+  await loadEngagement();
 }
 
 async function loadEngagement() {
@@ -1161,13 +1183,13 @@ document.addEventListener('click', async event => {
     else if(action==='google-login') {
       if (!CONFIG.googleOAuthEnabled) throw new Error('Sign in with your email address and password below.');
       if (!supabase) throw new Error('Email sign-in is available below.');
-      const redirectTo = new URL('/account', CONFIG.siteUrl).toString();
+      const redirectTo = new URL('/auth/callback?next=%2Faccount', window.location.origin).toString();
       const { error } = await supabase.auth.signInWithOAuth({ provider:'google', options:{ redirectTo } });
       if (error) throw error;
     }
     else if(action==='forgot-password') forgotPassword();
     else if(action==='resend-otp') { const {error}=await supabase.auth.resend({type:'signup',email:button.dataset.email}); if(error) throw error; toast('Verification email requested again.','success'); }
-    else if(action==='password-reset') { const email=state.user?.email; if(!email) return openAuth(); const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${CONFIG.siteUrl}/account?reset=1`}); if(error) throw error; toast('Password reset email sent.','success'); }
+    else if(action==='password-reset') { const email=state.user?.email; if(!email) return openAuth(); const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${window.location.origin}/auth/callback?next=%2Faccount&flow=recovery`}); if(error) throw error; toast('Password reset email sent.','success'); }
     else if(action==='logout') { const {error}=await supabase.auth.signOut(); if(error) throw error; state.user=null;state.isAdmin=false;renderPage();toast('You have signed out.','success'); }
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
@@ -1267,28 +1289,121 @@ document.addEventListener('keydown',event=>{
   }
 });
 
-async function init() {
-  try {
-    const app=$('#app');
-    if (!app) throw new Error('Application mount element is missing.');
-    await refreshUser().catch(error=>console.warn('[WEMABEATZ] Auth is not ready:',error));
-    await refreshCatalog();
-    state.route=location.pathname;
-    renderPage();
-    if (supabase) {
-      supabase.auth.onAuthStateChange(async (_event,session)=>{
-        if (_event === 'PASSWORD_RECOVERY') { showModal('Set a new password', `<form id="password-update-form"><div class="form-field"><label>New password</label><input name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-field"><label>Confirm password</label><input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button></form>`); }
-        state.user=session?.user||null;
-        await refreshUser().catch(() => toast('Your session could not be refreshed. Please sign in again.', 'warning', 5500));
-        if (!['TOKEN_REFRESHED'].includes(_event)) renderPage();
-      });
-    }
-  } catch {
-    $('#app').innerHTML=`<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>The website could not finish loading. The rest of the site is still available after refreshing.</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
-    toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.','error',6500);
-  } finally {
-    setTimeout(()=>$('#app-loader')?.classList.add('done'),250);
-  }
+function safeAuthDestination(value, isAdmin) {
+  const candidate = typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') ? value : '/account';
+  if (candidate === '/admin' && !isAdmin) return '/account';
+  if (!/^\/(?:account|admin|)$/.test(candidate)) return '/account';
+  return candidate;
 }
 
+async function completeAuthCallback() {
+  const url = new URL(window.location.href);
+  const params = url.searchParams;
+  if (params.has('error') || params.has('error_description')) {
+    throw new Error('Google or email verification could not complete. Please start sign-in again.');
+  }
+  if (!supabase) throw new Error('Account services are unavailable. Please contact WEMABEATZ support.');
+  const destination = params.get('next') || '/account';
+  const flow = params.get('flow') || '';
+  const code = params.get('code');
+
+  if (code) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (error) throw error;
+    if (!data.session) throw new Error('The sign-in code was accepted, but no secure session was returned.');
+  } else {
+    const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+    const accessToken = hash.get('access_token');
+    const refreshToken = hash.get('refresh_token');
+    if (accessToken && refreshToken) {
+      const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+      if (error) throw error;
+      if (!data.session) throw new Error('The identity provider did not return a valid account session.');
+    } else {
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (!data.session) throw new Error('No sign-in session was returned. Please start again.');
+    }
+  }
+
+  state.pendingPasswordRecovery = flow === 'recovery';
+  history.replaceState({}, '', '/auth/callback');
+  return destination;
+}
+
+function authCallbackPage() {
+  if (state.authCallbackError) return `<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Sign-in could not be completed.</h1><p>Your account was not changed. Please start again using the secure sign-in option.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="notice" role="alert">${esc(state.authCallbackError)}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="auth">Try sign in again</button><a class="btn btn-ghost" href="/" data-link>Return home</a></div></div></section>`;
+  return `<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Completing your sign-in.</h1><p>WEMABEATZ is securely confirming your account with the identity provider.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="auth-callback-loading" role="status"><span class="auth-callback-spinner" aria-hidden="true"></span><p>Verifying your secure account session…</p></div></div></section>`;
+}
+
+function showPasswordRecoveryForm() {
+  showModal('Set a new password', `<form id="password-update-form"><div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button><p class="form-help">Choose at least eight characters. Your new password will be saved to your WEMABEATZ account.</p></form>`);
+}
+
+async function init() {
+  const app = $('#app');
+  try {
+    if (!app) throw new Error('Application mount element is missing.');
+    let callbackDestination = null;
+    if (location.pathname === '/auth/callback') {
+      app.innerHTML = `<main class="auth-callback-screen"><div class="auth-callback-card"><img src="/assets/brand-logo.webp" alt="WEMABEATZ"><strong>SECURE ACCOUNT ACCESS</strong><p>Confirming your sign-in…</p><span class="auth-callback-spinner" aria-hidden="true"></span></div></main>`;
+      try {
+        callbackDestination = await completeAuthCallback();
+      } catch (error) {
+        state.authCallbackError = error.message || 'Sign-in could not be completed. Please try again.';
+        state.route = '/auth/callback';
+      }
+    }
+
+    try {
+      await refreshUser();
+    } catch (error) {
+      state.user = null;
+      state.profile = null;
+      state.isAdmin = false;
+      console.warn('[WEMABEATZ] Account profile could not be verified:', error.message || error);
+    }
+
+    if (callbackDestination) {
+      const target = safeAuthDestination(callbackDestination, state.isAdmin);
+      state.route = target;
+      history.replaceState({}, '', target);
+      if (callbackDestination === '/admin' && target !== '/admin') {
+        toast('This account does not have administrator access.', 'warning');
+      } else if (state.user) {
+        toast('Your WEMABEATZ account is connected.', 'success');
+      }
+    } else {
+      state.route = location.pathname;
+    }
+
+    await refreshCatalog();
+    renderPage();
+
+    if (state.pendingPasswordRecovery) {
+      state.pendingPasswordRecovery = false;
+      showPasswordRecoveryForm();
+    }
+
+    if (supabase) {
+      supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (_event === 'PASSWORD_RECOVERY') showPasswordRecoveryForm();
+        state.user = session?.user || null;
+        try {
+          await refreshUser();
+        } catch (error) {
+          state.profile = null;
+          state.isAdmin = false;
+          toast(error.message || 'Your account profile could not be verified.', 'warning', 5500);
+        }
+        if (_event !== 'TOKEN_REFRESHED') renderPage();
+      });
+    }
+  } catch (error) {
+    if (app) app.innerHTML = `<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>${esc(error.message || 'The website could not finish loading.')}</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
+    toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.', 'error', 6500);
+  } finally {
+    setTimeout(() => $('#app-loader')?.classList.add('done'), 250);
+  }
+}
 init();
