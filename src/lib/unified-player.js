@@ -163,6 +163,16 @@ function discardSuspendedAudio() {
   PLAYER_STATE.suspendedAudios.length=0;
 }
 
+function clearConnectedAudioForTrackChange() {
+  allAudio().forEach(audio=>{
+    try { audio.pause(); } catch {}
+    audio.removeAttribute('src');
+    audio.querySelectorAll('source').forEach(source=>source.removeAttribute('src'));
+    try { audio.load(); } catch {}
+  });
+  discardSuspendedAudio();
+}
+
 function pauseAndSuspendAudio() {
   allAudio().forEach(suspendAudioNode);
 }
@@ -521,7 +531,7 @@ function initUnifiedPlayer() {
     if(trackButton){
       const nextKey=String(trackButton.dataset.track||'');
       if(nextKey && PLAYER_STATE.activeTrackKey && nextKey!==PLAYER_STATE.activeTrackKey){
-        discardSuspendedAudio();
+        clearConnectedAudioForTrackChange();
         destroyYouTube();
         PLAYER_STATE.videoId=null;
       }
