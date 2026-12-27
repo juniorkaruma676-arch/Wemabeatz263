@@ -69,7 +69,9 @@ export async function playTrack(track) {
         await unifiedPlayer()?.prepareTrack(String(track.id),validYoutubeId?track.youtube_video_id:null,'song');
         await a.play();
         current = { ...current, source, playing: true, error: null };
-      } catch { current = { ...current, playing: false, error: 'Tap play again to allow audio playback.' }; }
+      } catch {
+        current = { ...current, playing: false, error: 'Tap play again to allow audio playback.' };
+      }
       onChange(current);
       return;
     }
@@ -149,6 +151,16 @@ window.addEventListener('wema:player-mode',event=>{
     current={...current,source:'youtube',playing:true,error:null};
   } else if(mode==='song' && current.preview_url) {
     current={...current,source:'audio',playing:Boolean(audio && !audio.paused),error:null};
+  }
+  onChange(current);
+});
+
+window.addEventListener('wema:player-state',event=>{
+  if(!current) return;
+  if(event.detail?.mode==='video' && current.youtube_video_id) {
+    current={...current,source:'youtube',playing:Boolean(event.detail.playing)};
+  } else if(event.detail?.mode==='song') {
+    current={...current,playing:Boolean(event.detail.playing)};
   }
   onChange(current);
 });
