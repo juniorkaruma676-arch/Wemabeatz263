@@ -19,6 +19,8 @@ test('production security headers allow required WEMABEATZ media and identity or
   assert.ok(csp, 'Content-Security-Policy must be present');
   assert.match(csp, /frame-src[^;]*youtube-nocookie\.com/i);
   assert.match(csp, /script-src[^;]*accounts\.google\.com/i);
+  assert.match(csp, /connect-src[^;]*oauth2\.googleapis\.com/i);
+  assert.match(csp, /img-src[^;]*googleusercontent\.com/i);
   assert.match(csp, /connect-src[^;]*supabase\.co/i);
   assert.match(csp, /connect-src[^;]*r2\.dev/i);
   assert.match(csp, /font-src[^;]*fonts\.gstatic\.com/i);
