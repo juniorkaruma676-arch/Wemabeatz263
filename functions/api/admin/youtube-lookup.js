@@ -186,16 +186,26 @@ export async function onRequestPost({ request, env }) {
     await requireAdmin(request, env);
     const body = await request.json().catch(() => ({}));
     const id = extractVideoId(body.url || body.video_id);
+    const attempts = [
+      ['YouTube Data API', () => fetchFromYouTubeApi(env, id)],
+      ['saved YouTube catalogue', () => fetchFromImportedDatabase(env, id)],
+      ['YouTube oEmbed', () => fetchFromOembed(id)]
+    ];
     let video = null;
-    try { video = await fetchFromYouTubeApi(env, id); } catch {}
-    if (!video) {
-      try { video = await fetchFromImportedDatabase(env, id); } catch {}
+    const failures = [];
+    for (const [source, load] of attempts) {
+      if (video) break;
+      try {
+        video = await load();
+      } catch (sourceError) {
+        const message = sourceError instanceof Error ? sourceError.message : 'Unknown metadata error';
+        failures.push(source);
+        console.warn('[WEMABEATZ] ' + source + ' metadata lookup failed; trying the next source.', { videoId:id, message });
+      }
     }
     if (!video) {
-      try { video = await fetchFromOembed(id); } catch {}
-    }
-    if (!video) {
-      return errorJson('This video could not be read. Confirm that it is public and try again.', 404);
+      console.error('[WEMABEATZ] No YouTube metadata source returned this public video.', { videoId:id, failedSources:failures });
+      return errorJson('Could not read this video from YouTube. Confirm it is public, check the YouTube API and server configuration, then retry.', 502);
     }
     return json({ video }, 200, { 'cache-control': 'no-store' });
   } catch (error) {

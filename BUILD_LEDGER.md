@@ -2,8 +2,10 @@
 
 Last audited: 2026-12-28 (Africa/Harare; database/CI timestamps shown in UTC)
 Repository: https://github.com/juniorkaruma676-arch/Wemabeatz263
-Branch: main
-Audited commit: 9e0db8305fdbea212179821c8255e23dbf240cca
+Baseline branch: main
+Working branch: fix/critical-interactions-auth-player-cart-20261228
+Baseline commit: 6e89fa1c5e1a8ed4ed0f573b496d793a62f5fdf9
+Patch commit before ledger update: 519a197ba8d148e0e7c255a8f9d6874121c2b055
 Production: https://wemabeatz263.pages.dev
 Cloudflare Pages project: wemabeatz263
 Supabase project: ykryezwminmmwhjmexjy
@@ -15,7 +17,7 @@ Official business email: wemabeatz263@gmail.com
 
 ### 0.1 Repository inventory
 
-GitHub recursive tree audit: **71 text/source/config files** on main (plus binary assets/archive). All text/source/configuration files relevant to runtime, auth, payments, catalogue, player, upload, tests, worker and SQL migrations were fetched and inspected. Seven image/SVG assets and the legacy ZIP were inventoried but not visually reviewed as rendered images or executed as an archive.
+GitHub recursive tree audit: **74 non-image/archive source, configuration, documentation, migration and test files** on main (84 blobs total including assets/archive). All text/source/configuration files relevant to runtime, auth, payments, catalogue, player, upload, tests, worker and SQL migrations were fetched and inspected. Seven image/SVG assets and the legacy ZIP were inventoried but not visually reviewed as rendered images or executed as an archive.
 
 | Area | Files inspected |
 |---|---|
@@ -1019,3 +1021,73 @@ The live migration history now contains 19 versions.
 8. Notification/inbox/favourite frontend Realtime completion, broadcast UI and admin analytics/CSV exports.
 9. Complete whole-repository link/API/storage/CSS reference cross-check and all 30 acceptance tests.
 10. Run an external customer EcoCash transaction only after separately verifying the actual merchant recipient and test with admin approval; current SQL tests were rollback-only and did not debit real funds.
+
+---
+
+## 2026-12-28 — Critical interaction repair pass (working branch)
+
+**Baseline production commit:** `6e89fa1c5e1a8ed4ed0f573b496d793a62f5fdf9`  
+**Working branch:** `fix/critical-interactions-auth-player-cart-20261228`  
+**Current patch commit before this ledger update:** `519a197ba8d148e0e7c255a8f9d6874121c2b055`  
+**Production deployment at baseline:** `44830a4d-1d74-495b-b7a7-35c4e6b81b75` (Cloudflare Pages status: success).  
+**Important:** this repair branch has not been merged or deployed to production. Do not treat the following source changes as a production fix until PR CI, preview/browser testing and production deployment are completed.
+
+### Confirmed live database facts (read-only queries)
+
+- Published catalogue: 170 rows in `public.beats`; all 170 have active licence rows.
+- `public.youtube_imports`: 170 rows.
+- Active Basic tier: 2,999 cents (USD $29.99), mapped to 170 published beats.
+- Active Premium tier: 4,999 cents (USD $49.99), mapped to 170 published beats.
+- Exclusive Rights template exists as quote-only/inactive in the live configuration; no fixed price was inferred.
+- Profiles: 2 rows (one `admin`, one `user`); orders: 0.
+- No schema migration was applied. The connected project already has the ordered migration history and the active catalogue/checkout tables; applying the requested initial full-schema migration again would be unsafe.
+
+### Critical bugs — root cause and code response
+
+| Bug / issue | Root cause established from current source | Patch and verification status |
+|---|---|---|
+| Search / auth-tab / checkout interaction crash | A definite modal keyboard trap defect was found: the `$` helper returns one Element, but the Tab trap called `.filter()` on that single result. The correct collection helper is `$$`. This is a confirmed runtime exception in the shared modal path, but the exact reported minified message has not yet been reproduced in a live browser; do not attribute every click-path failure to this one line without browser evidence. | `src/main.js`: focus trap now uses `$$`; delegated click handling now validates that the target is an Element before calling `.closest()`. A regression test asserts both guards. Browser replay of search, both auth tabs, add-to-cart and checkout remains pending. |
+| Persistent background scroll lock | The lock manager retained owner names when `shell()` replaced the cart/player/mobile overlay DOM during an SPA re-render. A removed overlay could therefore leave an owner in the lock stack with no live close control to call `unlock()`. Close routines also skipped unlock when their overlay element was already absent. | `src/main.js`: added owner reconciliation after shell render; stale owners are removed, newly rendered background nodes receive fresh inert snapshots, and the original `modal-open` class state is restored. Modal, drawer and player close paths now call idempotent unlock even when the overlay element is missing. Regression test added; real scroll/touch restoration still requires device/browser testing. |
+| Expanded audio player close and duplicated open events | The expanded player close button previously only hid the overlay; it did not stop the YouTube iframe or HTML audio engine. The player library also dispatched its own expansion event while `unified-player.js` dispatched the same event when mounting YouTube, creating duplicate open requests. The current source contained one expanded close control; the separately reported `.wema-player-exit` selector was not present in the JavaScript markup at the audited baseline. | `src/main.js`: expanded X now invokes the full stop action and closes the overlay through the stop event. `src/lib/player.js`: removed duplicate expansion dispatches and logs actionable audio-start failures. `src/lib/unified-player.js` remains the single owner of the YouTube mount/open event. Regression test asserts one expansion event in the engine module and none in the wrapper. Browser playback/timer/iframe teardown remains pending. |
+| Cart item prices / subtotal / empty-cart buttons | The current source already contained a line-item price, a subtotal, disabled empty-cart buttons and a totals updater. The live database confirms all 170 published beats have active Basic and Premium pricing. No missing-price row or omitted subtotal was reproduced from source/database evidence. | `src/main.js`: licence price is validated before cart insertion; cart rows are re-rendered whenever the shared drawer state is updated; subtotal and empty-state guards remain active. Regression test covers the rendered price, total and disabled state. The user's exact live-browser symptom still needs to be replayed against the branch build before calling it resolved. |
+
+### Authentication / returning URLs / branded email status
+
+- Both sign-in and create-account tabs already render the Google OAuth button above the email form in `openAuth()`.
+- The production build flag `VITE_GOOGLE_OAUTH_ENABLED=true` is present. The client uses Supabase Auth PKCE; Google login redirects to `/auth/callback`; the callback exchanges `?code=` or accepts returned hash tokens and resolves the profile role before selecting `/admin` or `/account`.
+- `public/_redirects` contains `/* /index.html 200`, so the callback route is routed to the SPA.
+- Six branded email template source files and `docs/SUPABASE-AUTH-EMAIL-SETUP.md` already exist. They are **not yet installed in the live Supabase Auth dashboard**. Custom SMTP sender identity, DNS verification (SPF/DKIM/DMARC), template activation and test-mail delivery remain manual dashboard/provider tasks.
+- Supabase Google provider enablement, Google Cloud authorized origin/redirect URI, and Supabase Site URL/redirect allowlist have not been proven by a completed external Google sign-in. No credential or secret values were copied into the client.
+
+### Source / CI / deployment evidence
+
+- Patch files: `src/main.js`, `src/lib/player.js`, `tests/platform.test.js`, and this ledger.
+- New regression coverage: modal focus trap and orphaned lock reconciliation; player stop/duplicate event; cart price/state; PKCE OAuth callback and Pages rewrite.
+- The baseline main branch had a successful CI run #253. The workflow runs on `main`/ `master` pushes and pull requests; this feature branch requires a PR event to trigger the same checks.
+- Production Cloudflare Pages still serves the baseline main commit until the patch passes PR CI, preview/browser QA and is merged/deployed.
+- Cloudflare secret values were not readable from the environment listing (they are masked); only variable names/types were checked. Do not copy or expose secret values in this ledger.
+
+### Acceptance status for this pass
+
+- **Source patch written:** yes.
+- **Regression tests written:** yes.
+- **Branch CI:** pending PR-triggered run.
+- **Preview/browser interaction replay:** pending.
+- **Physical 360px Android / iPhone Safari test:** pending.
+- **Real Google OAuth and custom-email delivery:** manual dashboard + external mailbox pending.
+- **Production deploy of this patch:** not done.
+- **30-point acceptance matrix:** not signed off; all items remain open until their individual evidence is recorded.
+
+### Follow-up verification — 2026-12-28 (latest PR head)
+
+- Latest tested branch commit: `73c70b1d9fb460de691836c01c760ba0c8f74947`.
+- GitHub Actions PR run #256: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52233522306
+- Workflow job `test-and-build`: **PASS**. Automated tests: **72 passed, 0 failed**. Cloudflare Pages build: **PASS**.
+- Matching Cloudflare Pages preview deployment: `9a4c6a0c-0a64-44d0-97d0-71b4dc917745`, status `active`, URL: https://9a4c6a0c.wemabeatz263.pages.dev.
+- Source check after the passing run: modal focus trap now uses the `$$()` collection helper before filtering focusable nodes. This removes the confirmed `Element.filter is not a function` exception in the Tab trap.
+- The first failed PR checks were corrected; the final 72-test run contains no failures.
+- PR #1 remains open and unmerged. Production still serves baseline `main`; this patch has not been deployed to `wemabeatz263.pages.dev`.
+- Browser-level search → results, Sign In/Create Account tab switching, add-to-cart → checkout, player stop, scroll restoration and mobile touch behavior remain **not manually verified**. The available preview session could be built and deployed by Cloudflare, but no interactive browser automation session was available for this pass.
+- External Google sign-in, provider credential validation, Supabase redirect allowlist, SMTP sender DNS validation and real mailbox delivery remain **MANUAL-DASHBOARD-STEP**.
+- No database migration or production secret change was applied in this pass.
+
