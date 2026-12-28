@@ -1368,8 +1368,7 @@ async function loadAdminTab() {
     if (host) host.innerHTML = loadError
       ? 'Unable to load D1 orders: ' + esc(loadError.message)
       : orders.map(order => {
-          const items = order.items || [];
-          const itemMarkup = items.map(item =>
+          const itemMarkup = (order.items || []).map(item =>
             '<div class="purchased-item"><strong>' + esc(item.beat_title) + ' · ' + esc(item.license_name) + '</strong></div>'
           ).join('');
           const proof = order.proof_object_key
@@ -1394,12 +1393,12 @@ async function loadAdminTab() {
     const host = $('#admin-identity-requests');
     if (host) host.innerHTML = error ? 'Unable to load identity requests: ' + esc(error.message) : (data || []).map(item => {
       const requestId = esc(item.id);
-      const accountRef = esc(item.user_id.slice(0,8));
+      const accountRef = esc(item.user_id.slice(0, 8));
       const values = '<div class="identity-request-values"><div><span>Previous details</span><pre>' + esc(JSON.stringify(item.old_values || {}, null, 2)) + '</pre></div><div><span>Proposed details</span><pre>' + esc(JSON.stringify(item.proposed_values || {}, null, 2)) + '</pre></div></div>';
       const controls = item.status === 'pending'
         ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-profile-change" data-request="' + requestId + '" data-approve="true">Approve &amp; apply</button><button class="btn btn-sm btn-ghost" data-action="admin-review-profile-change" data-request="' + requestId + '" data-approve="false">Reject</button></div>'
         : '';
-      return '<article class="order-card"><div class="identity-request-heading"><strong>Request ' + esc(item.id.slice(0,8).toUpperCase()) + '</strong><span class="status-pill">' + esc(item.status) + '</span></div><p class="small muted">Account reference: ' + accountRef + ' · ' + date(item.created_at) + '</p><p class="small"><strong>Fields:</strong> ' + esc((item.requested_fields || []).join(', ')) + '</p>' + values + '<p class="small muted">' + esc(item.reason) + '</p>' + controls + (item.review_note ? '<p class="small muted">' + esc(item.review_note) + '</p>' : '') + '</article>';
+      return '<article class="order-card"><div class="identity-request-heading"><strong>Request ' + esc(item.id.slice(0, 8).toUpperCase()) + '</strong><span class="status-pill">' + esc(item.status) + '</span></div><p class="small muted">Account reference: ' + accountRef + ' · ' + date(item.created_at) + '</p><p class="small"><strong>Fields:</strong> ' + esc((item.requested_fields || []).join(', ')) + '</p>' + values + '<p class="small muted">' + esc(item.reason) + '</p>' + controls + (item.review_note ? '<p class="small muted">' + esc(item.review_note) + '</p>' : '') + '</article>';
     }).join('') || '<p class="muted">No identity change requests have been submitted.</p>';
   }
   if (state.adminTab === 'collabs') {
@@ -1425,10 +1424,6 @@ async function loadAdminTab() {
     if (host) host.innerHTML = error ? 'Unable to load D1 licence data: ' + esc(error.message) : (data || []).map(license =>
       '<div class="order-card"><strong>' + esc(license.name) + '</strong><p class="small muted">' + esc(license.code) + ' · ' + esc(license.version) + ' · ' + (license.is_active ? 'Active' : 'Inactive') + ' · ' + money(license.price_cents) + '</p><p class="small">' + esc(license.terms).slice(0, 260) + '…</p></div>'
     ).join('') || '<p class="muted">No D1 licence records are available.</p>';
-  }
-} = await supabase.from('license_templates').select('id,code,name,price_cents,version,is_active,terms').order('name');
-    const host=$('#admin-licenses');
-    if(host) host.innerHTML = error ? 'Unable to load licence templates.' : (data||[]).map(l=>`<div class="order-card"><strong>${esc(l.name)}</strong><p class="small muted">${esc(l.code)} · v${esc(l.version)} · ${l.is_active?'Active':'Inactive'} · ${money(l.price_cents)}</p><p class="small">${esc(l.terms).slice(0,260)}…</p></div>`).join('') || '<p class="muted">No templates configured.</p>';
   }
 }
 
@@ -2088,7 +2083,7 @@ async function lookupYoutubeVideo(form) {
   const url = String(new FormData(form).get('url') || '').trim();
   if (!url) throw new Error('Paste a public YouTube video link or video ID.');
   const session = await currentSession();
-  if (!session?.access_token) throw new Error('Your administrator session has expired. Sign in again.');
+  if (!session?.user) throw new Error('Your administrator session has expired. Sign in again.');
   const submit = form.querySelector('[type="submit"]');
   if (submit) { submit.disabled = true; submit.textContent = 'Fetching metadata…'; }
   state.youtubeDraftError = null;
