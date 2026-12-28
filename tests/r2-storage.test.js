@@ -9,11 +9,12 @@ test('R2 storage has private prefixes, public prefixes and real presigned multip
   for (const value of [
     'beat-masters', 'beat-stems', 'payment-proofs', 'wema-documents',
     'beat-artwork', 'beat-previews', 'createMultipartUpload',
-    'resumeMultipartUpload', 'presignedUrl(env, \'PUT\'', 'partNumber',
+    'resumeMultipartUpload', 'presignedUrl(env, \'PUT\'', 'partNumber', 'signPaymentProof',
     '.complete(parts)', '.abort()', 'X-Amz-Signature', 'R2_NOT_ENABLED'
   ]) assert.ok(source.includes(value), 'Missing storage contract: ' + value);
   assert.match(source, /expires_in:\s*PRIVATE_TTL/);
   assert.match(source, /row\.status !== 'approved'/);
+  assert.match(source, /\/api\/storage\/admin\/sign-proof/);
   assert.match(source, /row\.user_id !== user\.id && !isAdmin\(user\)/);
   assert.match(source, /getD1User\(request, env\)/);
   assert.match(source, /sha256Hex/);
