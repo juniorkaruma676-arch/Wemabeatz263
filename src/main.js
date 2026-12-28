@@ -1232,14 +1232,17 @@ async function loadEngagement() {
     return;
   }
   try {
-    const data = await api('/api/commerce/orders');
-    state.notifications = data.notifications || [];
-    state.favourites = new Set();
-    state.likes = new Set();
+    const [engagement, orders] = await Promise.all([
+      api('/api/engagement'),
+      api('/api/commerce/orders')
+    ]);
+    state.favourites = new Set(engagement.favorites || []);
+    state.likes = new Set(engagement.likes || []);
+    state.notifications = orders.notifications || [];
   } catch (error) {
-    state.notifications = [];
     state.favourites = new Set();
     state.likes = new Set();
+    state.notifications = [];
     if (![401, 403].includes(Number(error.status))) {
       console.warn('[WEMABEATZ] D1 account engagement could not be loaded:', error.message || error);
     }
@@ -1377,11 +1380,14 @@ async function loadAdminTab() {
     }).join('')||'<p class="muted">No orders have been placed.</p>';
   }
   if (state.adminTab === 'identity') {
-    const { data, error } = await supabase.from('profile_change_requests')
-      .select('id,user_id,requested_fields,old_values,proposed_values,reason,status,review_note,created_at')
-      .order('created_at',{ascending:false}).limit(100);
+    let data = [];
+    let error = null;
+    try {
+      const response = await api('/api/auth/profile-change-requests');
+      data = response.requests || [];
+    } catch (caught) { error = caught; }
     const host = $('#admin-identity-requests');
-    if (host) host.innerHTML = error ? 'Unable to load identity requests.' : (data || []).map(item => {
+    if (host) host.innerHTML = error ? 'Unable to load identity requests: ' + esc(error.message) : (data || []).map(item => {
       const requestId = esc(item.id);
       const accountRef = esc(item.user_id.slice(0,8));
       const values = '<div class="identity-request-values"><div><span>Previous details</span><pre>' + esc(JSON.stringify(item.old_values || {}, null, 2)) + '</pre></div><div><span>Proposed details</span><pre>' + esc(JSON.stringify(item.proposed_values || {}, null, 2)) + '</pre></div></div>';
@@ -1721,15 +1727,18 @@ async function recordBeatPlay(beatId) {
 }
 
 async function toggleEngagement(kind, beatId) {
-  if(!state.user) return openAuth('login');
-  if(!supabase) return toast('Account services are not configured.', 'error');
-  const table=kind==='favorite'?'beat_favourites':'beat_likes';
-  const set=kind==='favorite'?state.favourites:state.likes;
-  const present=set.has(beatId);
-  const result=present?await supabase.from(table).delete().eq('user_id',state.user.id).eq('beat_id',beatId):await supabase.from(table).insert({user_id:state.user.id,beat_id:beatId});
-  if(result.error) return toast(result.error.message,'error');
-  present?set.delete(beatId):set.add(beatId);
-  await refreshCatalog(); renderPage(); toast(present?'Removed from saved beats.':kind==='favorite'?'Beat saved to your account.':'Thanks for supporting the release.','success');
+  if (!state.user) return openAuth('login');
+  const type = kind === 'favorite' ? 'favorite' : 'like';
+  const set = type === 'favorite' ? state.favourites : state.likes;
+  const present = set.has(beatId);
+  const result = await api('/api/engagement', {
+    method: 'POST',
+    body: JSON.stringify({ kind: type, beat_id: beatId, active: !present })
+  });
+  if (result.active) set.add(beatId);
+  else set.delete(beatId);
+  renderPage();
+  toast(present ? 'Removed from saved beats.' : type === 'favorite' ? 'Beat saved to your account.' : 'Thanks for supporting the release.', 'success');
 }
 
 async function submitCollab(form) {
@@ -1789,7 +1798,7 @@ async function adminUpload() {
 }
 
 async function submitProfileChangeRequest(form) {
-  if (!supabase || !state.user) throw new Error('Sign in to request an identity change.');
+  if (!state.user) throw new Error('Sign in to request an identity change.');
   const fields = [...form.querySelectorAll('input[name="fields"]:checked')].map(input => input.value);
   if (!fields.length) throw new Error('Select at least one detail to change.');
   const fd = new FormData(form);
@@ -1804,15 +1813,10 @@ async function submitProfileChangeRequest(form) {
   const submit = form.querySelector('[type="submit"]');
   if (submit) { submit.disabled = true; submit.textContent = 'Submitting request…'; }
   try {
-    const { error } = await supabase.from('profile_change_requests').insert({
-      user_id: state.user.id,
-      requested_fields: fields,
-      old_values: {},
-      proposed_values: proposedValues,
-      reason,
-      status: 'pending'
+    await api('/api/auth/profile-change-requests', {
+      method: 'POST',
+      body: JSON.stringify({ requested_fields: fields, proposed_values: proposedValues, reason })
     });
-    if (error) throw error;
     closeModal();
     toast('Your detail change request has been sent for administrator review.', 'success', 6500);
   } finally {
@@ -1821,22 +1825,15 @@ async function submitProfileChangeRequest(form) {
 }
 
 async function reviewProfileChange(requestId, approve) {
-  if (!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
   const note = approve
     ? 'Approved after administrator review.'
     : (window.prompt('Reason for rejecting this identity change request:', 'The requested change could not be verified.') || '').trim();
   if (!approve && note.length < 5) throw new Error('Enter a clear rejection reason of at least 5 characters.');
-  const { error } = await supabase.rpc('approve_profile_change_atomic', {
-    p_request_id: requestId,
-    p_approve: approve,
-    p_note: note || null
+  await api('/api/auth/profile-change-requests/' + encodeURIComponent(requestId) + '/review', {
+    method: 'POST',
+    body: JSON.stringify({ approve, note })
   });
-  if (error) {
-    if (/Email changes require the verified Supabase Auth/i.test(error.message || '')) {
-      throw new Error('Email changes require the verified account-email process. No login identity was changed.');
-    }
-    throw error;
-  }
   await loadAdminTab();
   toast(approve ? 'Profile details updated and audit logged.' : 'Identity change request rejected and logged.', 'success');
 }
