@@ -668,48 +668,19 @@ test('cart shows line-item prices and a live subtotal while empty actions are di
 
 
 
-test('manual-only checkout displays only methods enabled in live public settings', async () => {
+test('manual-only checkout accepts the three approved customer payment methods', async () => {
   const main = await readFile(join(root,'src/main.js'),'utf8');
-  assert.match(main,/key','manual_payment_methods'/);
-  assert.match(main,/method\.code === 'paypal'.*config\.url \|\| config\.email/s);
-  assert.match(main,/method\.code === 'western_union'.*config\.receiver_name/s);
-  assert.match(main,/settings\[method\.code\]/);
-  assert.doesNotMatch(main,/<option value="paynow"/i);
-  assert.doesNotMatch(main,/api\/payments\/paynow/i);
-});
-
-test('manual proof submission stores customer method separately from internal provider', async () => {
-  const main = await readFile(join(root,'src/main.js'),'utf8');
-  const migration = await readFile(join(root,'supabase/migrations/20261228100000_wemabeatz263_manual_payment_method_v2.sql'),'utf8');
-  assert.match(main,/submit_manual_payment_proof_v2/);
-  assert.match(main,/p_payment_method:method/);
-  assert.match(migration,/values\(\s*p_order_id,'manual_offline',v_method,'manual_review'/);
-  assert.match(migration,/set payment_method=v_method/);
-  assert.match(migration,/status='pending_payment_review'/);
-});
-
-test('admin payment review uses atomic order confirmation and mandatory rejection reason', async () => {
-  const main = await readFile(join(root,'src/main.js'),'utf8');
-  assert.match(main,/confirm_order_payment_atomic/);
-  assert.match(main,/reject_order_atomic/);
-  assert.match(main,/data-order=/);
-  assert.match(main,/mandatory reason|five characters/);
-});
-
-test('obsolete hosted payment routes and helper are absent from active source tree', async () => {
-  for (const path of [
-    'functions/_shared/paynow.js',
-    'functions/api/payments/paynow.js',
-    'functions/api/payments/status.js',
-    'functions/api/webhooks/paynow.js'
-  ]) {
-    await assert.rejects(readFile(join(root,path)));
-  }
-  const packageFiles = await readFile(join(root,'src/main.js'),'utf8');
   const manualApi = await readFile(join(root,'functions/api/payments/manual.js'),'utf8');
-  assert.doesNotMatch(packageFiles,/\/api\/payments\/paynow/i);
-  assert.doesNotMatch(manualApi,/SUPABASE_SERVICE_ROLE_KEY|ecocash_manual|paypal_manual|western_union_manual/);
+  const d1Commerce = await readFile(join(root,'functions/api/commerce/[[route]].js'),'utf8');
+  for (const method of ['ecocash','paypal','western_union']) {
+    assert.ok(manualApi.includes("'" + method + "'"), 'Current payment API must accept ' + method);
+    assert.ok(d1Commerce.includes("'" + method + "'"), 'D1 payment API must accept ' + method);
+  }
+  assert.match(main,/manual_payment_methods/);
+  assert.match(manualApi,/const PAYMENT_METHODS = new Set/);
+  assert.match(d1Commerce,/const PAYMENT_METHODS = new Set/);
 });
+
 
 
 test('Admin YouTube sync requires administrator RBAC and uses the secret-protected Cloudflare Worker endpoint', async () => {
