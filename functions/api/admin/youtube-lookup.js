@@ -185,18 +185,40 @@ async function fetchFromOembed(id) {
 export async function onRequestPost({ request, env }) {
   try {
     const user = await requireAdmin(request, env);
-    const body = await request.json().catch(() => ({}));
+    let body;
+    try {
+      body = await request.json();
+    } catch (parseError) {
+      console.warn('[WEMABEATZ] Admin YouTube lookup received invalid JSON:', parseError instanceof Error ? parseError.message : 'Invalid request body');
+      return errorJson('Provide a valid request with a YouTube URL or video ID.', 400);
+    }
     const id = extractVideoId(body.url || body.video_id);
+    const attempts = [
+      ['YouTube Data API', () => fetchFromYouTubeApi(env, id)],
+      ['Saved YouTube catalogue', () => fetchFromImportedDatabase(env, id, user)],
+      ['YouTube oEmbed', () => fetchFromOembed(id)]
+    ];
+    const failedSources = [];
     let video = null;
-    try { video = await fetchFromYouTubeApi(env, id); } catch (error) { console.warn('[WEMABEATZ] YouTube Data API lookup unavailable; trying the imported catalogue:', error.message); }
-    if (!video) {
-      try { video = await fetchFromImportedDatabase(env, id, user); } catch (error) { console.warn('[WEMABEATZ] Imported YouTube metadata lookup unavailable; trying oEmbed:', error.message); }
+    for (const [source, load] of attempts) {
+      if (video) break;
+      try {
+        video = await load();
+      } catch (sourceError) {
+        const message = sourceError instanceof Error ? sourceError.message : 'Unknown metadata error';
+        failedSources.push(source);
+        console.warn('[WEMABEATZ] ' + source + ' metadata lookup failed; trying the next source.', {
+          videoId:id,
+          message
+        });
+      }
     }
     if (!video) {
-      try { video = await fetchFromOembed(id); } catch {}
-    }
-    if (!video) {
-      return errorJson('This video could not be read. Confirm that it is public and try again.', 404);
+      console.error('[WEMABEATZ] No YouTube metadata source returned this public video.', {
+        videoId:id,
+        failedSources
+      });
+      return errorJson('Could not read this video from YouTube. Confirm it is public, check the YouTube API and server configuration, then retry.', 502);
     }
     return json({ video }, 200, { 'cache-control': 'no-store' });
   } catch (error) {
