@@ -1019,3 +1019,57 @@ The live migration history now contains 19 versions.
 8. Notification/inbox/favourite frontend Realtime completion, broadcast UI and admin analytics/CSV exports.
 9. Complete whole-repository link/API/storage/CSS reference cross-check and all 30 acceptance tests.
 10. Run an external customer EcoCash transaction only after separately verifying the actual merchant recipient and test with admin approval; current SQL tests were rollback-only and did not debit real funds.
+
+
+## 0.11 Live-stack revalidation and critical-flow patch (2026-12-28)
+
+This addendum supersedes earlier Phase 0 statements in this file where they describe a separate 170-item YouTube-import catalogue and zero canonical published beats. Those counts were stale at the time of this re-check.
+
+### Confirmed production topology
+
+- Production Pages project: `wemabeatz263`, serving `https://wemabeatz263.pages.dev`.
+- Source: GitHub repository `juniorkaruma676-arch/Wemabeatz263`, production branch `main`, Pages output directory `dist`, build command `npm run build`.
+- Supabase project ref: `ykryezwminmmwhjmexjy`, active/healthy, Postgres 17.12.
+- The last observed production deployment before this patch used commit `6e89fa1c5e1a8ed4ed0f573b496d793a62f5fdf9` and reported successful build/deployment stages. The matching GitHub Actions run `WEMABEATZ checks` #253 completed successfully.
+
+### Corrected live catalogue evidence
+
+A read-only SQL query against the connected production database returned:
+
+| Check | Observed value |
+|---|---:|
+| Published rows in `public.beats` | 170 |
+| Published rows with `source_type='youtube'` | 170 |
+| Active rows in `public.beat_licenses` | 340 |
+| Active licences joined to published beats and active templates | 340 |
+| Published beats with no slug | 0 |
+| Published beats linked to a YouTube video ID | 170 |
+| Published beats with `bulk_eligible=true` | 170 |
+
+The live database therefore already has canonical published beat rows, slugs, active licence mappings, and bulk eligibility for all 170 YouTube-sourced beats. Do not run a destructive re-seed or replace these rows with synthetic demo records. The current public catalogue function requests canonical `beats` and nested `beat_licenses/license_templates`; the existing FK `beat_licenses_license_code_fkey` supports that nested relationship.
+
+### Production environment caveats
+
+- `VITE_GOOGLE_OAUTH_ENABLED` is set to `true` in the Pages production variable list. The current `openAuth()` source renders Google above the email divider, and `completeAuthCallback()` exchanges PKCE codes or accepts returned session tokens. A real Google consent-screen round trip and Supabase redirect allowlist remain external dashboard checks.
+- The Pages variable list contains `SUPABASE_SECRET_KEY`, but the connector did not provide a verifiable non-empty secret value; `SUPABASE_SERVICE_ROLE_KEY` is not listed. The server helper requires one of those server-only credentials for privileged admin requests. No secret value has been copied to this ledger.
+- `YOUTUBE_API_KEY` and `SYNC_SECRET` were returned without usable configured values. `YOUTUBE_SYNC_URL` is present. Admin YouTube sync/metadata operations therefore still require a verified server-side configuration review.
+- A connector-originated HTTP probe to `/api/catalog`, `/store`, and `/auth/callback` returned 403 at the edge. This does not prove the public site is down; it means this connector context could not perform a browser acceptance test. Do not mark live visual, mobile, Google OAuth or purchase acceptance as passed from that response.
+
+### Critical-flow source changes in this release
+
+| Area | Exact code changes | Evidence standard |
+|---|---|---|
+| Shared overlay/interaction crash candidate | `src/main.js`: normalise `querySelectorAll` with `Array.from`; stop mutating a saved ARIA/inert snapshot during unlock; add reference-manager `reset()` and `refresh()`; preserve the pre-existing body `modal-open` class. | Regression tests added; production click-path still requires browser reproduction. |
+| Stuck scroll lock after SPA transitions | `src/main.js`: close app-owned drawer/mobile/player overlays before the app root is replaced; refresh inert/ARIA background state after the new DOM is inserted; clear any stale modal/drawer/player owner on navigation and `popstate`. | Source-level regression tests added; verify scroll restoration in Safari/Android after deployment. |
+| Cart prices and totals | `src/main.js`: cart state updater now redraws `#cart-items` as well as per-line prices, subtotal, and empty-cart disabled states after every mutation. Existing canonical data has 340 active licence rows. | Static regression test added; confirm a real $29.99 cart item in browser before acceptance. |
+| Player mini-bar and exit | `src/main.js`: hide the empty mini-player initially, expose ARIA visibility state, add a distinct minimize control and full-stop `X` in the expanded player. `src/styles.css`: undo the later `position:relative` override and retain fixed positioning/single-row controls. | Static regression test added; real YouTube iframe and direct-audio playback still require browser testing. |
+
+No production SQL migration, payment operation, environment-secret change, or production data mutation was performed in this patch.
+
+### Current acceptance status after source patch
+
+- The four user-prioritised blockers have code-level changes and added source regression tests.
+- GitHub Actions and the Pages deployment triggered by this release must be checked before describing the patch as built or deployed.
+- Manual-dashboard/browser requirements remain open: Google Cloud OAuth client configuration, Supabase Site URL/redirect allowlist and Auth email templates/SMTP, non-empty server-side Supabase secret, YouTube API key and sync secret, real cart purchase, modal scroll restoration, and Android/iPhone player playback.
+- No BUG or REQ item is marked fully accepted merely because a source patch exists. The 30-point acceptance matrix remains the sign-off gate.
+

@@ -996,7 +996,7 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
   .wema-player-mode-button,.wema-player-transport>button{transition:none!important}
 }
 
-#player-bar{position:relative}
+#player-bar{position:fixed;left:0;right:0;bottom:0;z-index:1200}
 #player-bar .wema-mini-progress{
   position:absolute;
   top:0;
@@ -1184,4 +1184,26 @@ html.wema-loader-seen #app-loader{display:none!important}
 @media(max-width:760px){
   .beat-share-links a{min-height:44px}
   .license-terms,.checkout-license-terms{padding:10px}
+}
+
+
+/* Final runtime safety: keep the mini-player fixed and separate minimize from stop. */
+#player-bar[hidden]{display:none!important}
+#player-bar{position:fixed!important;left:0;right:0;bottom:0;z-index:1200}
+#expanded-player .expanded-top{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0}
+#expanded-player .expanded-player-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto}
+#expanded-player .expanded-player-actions button{width:44px;height:44px;min-width:44px;min-height:44px;display:grid;place-items:center;flex:0 0 44px}
+#expanded-player .expanded-player-minimize{font-size:24px;line-height:1;color:var(--text)}
+#expanded-player .wema-player-exit{position:static;top:auto;right:auto;z-index:2;color:var(--gold-2);font-size:25px;line-height:1}
+#player-bar .player-inner{grid-template-columns:minmax(0,1fr) auto minmax(110px,1fr) auto auto}
+#player-bar .player-track{min-width:0;overflow:hidden}
+#player-bar .player-track>div{min-width:0}
+#player-bar .player-track strong,#player-bar .player-track span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:760px){
+  #player-bar .player-inner{grid-template-columns:minmax(0,1fr) auto auto auto;gap:5px}
+  #player-bar .player-progress{display:none}
+  #player-bar .player-controls .optional{display:none}
+  #player-bar .player-expand{font-size:0}
+  #player-bar .player-expand svg{width:17px;height:17px}
+  #player-bar .wema-mini-close{width:36px;height:36px;flex-basis:36px}
 }

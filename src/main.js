@@ -22,6 +22,7 @@ const ModalLockManager = (() => {
   let savedBodyStyles = null;
   let savedHtmlStyles = null;
   let savedScrollY = 0;
+  let bodyHadModalOpen = false;
 
   const overlaySelectors = {
     modal: '#modal-root',
@@ -95,6 +96,7 @@ const ModalLockManager = (() => {
     savedScrollY = Math.max(0, window.scrollY || window.pageYOffset || 0);
     savedBodyStyles = snapshotStyles(document.body);
     savedHtmlStyles = snapshotStyles(document.documentElement);
+    bodyHadModalOpen = document.body.classList.contains('modal-open');
 
     document.documentElement.style.setProperty('overflow','hidden');
     document.documentElement.style.setProperty('overscroll-behavior','none');
@@ -113,7 +115,9 @@ const ModalLockManager = (() => {
     previousElements.clear();
     if (savedBodyStyles) restoreStyles(document.body, savedBodyStyles);
     if (savedHtmlStyles) restoreStyles(document.documentElement, savedHtmlStyles);
-    document.body.classList.remove('modal-open');
+    if (!bodyHadModalOpen) document.body.classList.remove('modal-open');
+    else document.body.classList.add('modal-open');
+    bodyHadModalOpen = false;
     savedBodyStyles = null;
     savedHtmlStyles = null;
 
@@ -144,17 +148,6 @@ const ModalLockManager = (() => {
     unlock(owner) {
       const index = owners.lastIndexOf(owner);
       if (index < 0) return;
-      const selector = overlaySelectors[owner];
-      if (selector) {
-        for (const element of $$(selector)) {
-          const previous = previousElements.get(element);
-          if (previous) {
-            previous.inert = false;
-            previous.ariaHidden = element.getAttribute('aria-hidden');
-            previous.hadBlockedClass = false;
-          }
-        }
-      }
       owners.splice(index, 1);
       if (owners.length === 0) endLock();
       else {
@@ -166,6 +159,14 @@ const ModalLockManager = (() => {
           throw error;
         }
       }
+    },
+    reset() {
+      if (!owners.length) return;
+      owners.length = 0;
+      endLock();
+    },
+    refresh() {
+      if (owners.length) applyBackgroundState();
     },
     top() {
       return owners[owners.length - 1] || null;
@@ -189,7 +190,7 @@ function storageSet(key,value) { try { localStorage.setItem(key,value); return t
 function storageRemove(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
 function safeTheme(value) { return ['dark','light','white-blue','blue-white'].includes(value)?value:'dark'; }
 const THEME_OPTIONS=[{id:'dark',label:'WEMABEATZ Dark'},{id:'light',label:'White & Gold'},{id:'white-blue',label:'White & Blue'},{id:'blue-white',label:'Blue & White'}];
-const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const $ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const state = {
   route: location.pathname,
   catalog: { beats: [], youtube: [], status: 'loading' },
@@ -242,7 +243,7 @@ function updateCartTotals() {
   if(value) value.textContent=money(cartSubtotalCents());
 }
 function updateCartCount() { const count=$('#cart-count'); if(count){count.textContent=String(state.cart.length);count.setAttribute('aria-label',`${state.cart.length} item${state.cart.length===1?'':'s'} in cart`);} }
-function updateCartDrawerState() { const empty=state.cart.length===0; ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); updateCartTotals(); }
+function updateCartDrawerState() { const empty=state.cart.length===0; const items=$('#cart-items'); if(items) items.innerHTML=renderCartItems(); ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); updateCartTotals(); }
 function applyTheme(theme) { state.theme=safeTheme(theme); document.documentElement.dataset.theme=state.theme; storageSet('wb-theme',state.theme); }
 function availableGenres() { const map=new Map(); [...BEAT_GENRES,...currentCatalogue().map(t=>t.genre).filter(Boolean)].forEach(v=>{const label=String(v).trim(),key=label.toLocaleLowerCase();if(label&&!map.has(key))map.set(key,label);});return [...map.values()]; }
 applyTheme(state.theme);
@@ -333,6 +334,7 @@ function footer() {
 
 function shell(content) {
   $('#app').innerHTML = `${header()}<main id="main-content">${content}</main>${footer()}${playerMarkup()}${mobileMenuMarkup()}${drawerMarkup()}`;
+  ModalLockManager.refresh();
   updateCartCount();
   observeReveals();
   updatePlayerUI(state.currentPlayer || getCurrentTrack());
@@ -777,8 +779,8 @@ function youtubeAdminPanel() {
 }
 
 function playerMarkup() {
-  return `<div id="player-bar" class="player-bar"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button type="button" class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
-  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><button class="icon-btn" data-action="close-player" aria-label="Close player">${icon('close')}</button></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
+  return `<div id="player-bar" class="player-bar" hidden aria-hidden="true"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button type="button" class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
+  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><div class="expanded-player-actions"><button type="button" class="icon-btn expanded-player-minimize" data-action="close-player" aria-label="Minimize player" title="Minimize to the mini-player">⌄</button><button type="button" class="icon-btn wema-player-exit" data-wema-player-action="stop" aria-label="Stop playback and close player" title="Stop playback">×</button></div></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
 function mobileMenuMarkup() {
   return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${[...navItems, ...(state.user && state.isAdmin ? [['Admin Studio','/admin']] : [])].map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div><div class="mobile-theme-options"><span class="eyebrow">Choose theme</span><div>${THEME_OPTIONS.map(theme=>`<button type="button" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}" aria-pressed="${state.theme===theme.id}">${theme.label}</button>`).join('')}</div></div></div></div>`;
@@ -807,6 +809,7 @@ function renderCartItems() {
 }
 
 function renderPage() {
+  preparePageRender();
   let path = state.route;
   if (path === '/lifestyle-mjk-ft-wema') { path = '/beat/lifestyle-mjk-ft-wema'; state.route = path; history.replaceState({}, '', path); }
   let content;
@@ -868,6 +871,7 @@ function updatePlayerUI(track) {
   if (!track) {
     bar.classList.remove('visible');
     bar.hidden = true;
+    bar.setAttribute('aria-hidden','true');
     document.body.classList.remove('has-player');
     $('#player-play').disabled = true;
     $('#expanded-play')?.setAttribute('disabled', '');
@@ -879,6 +883,7 @@ function updatePlayerUI(track) {
     return;
   }
   bar.hidden = false;
+  bar.setAttribute('aria-hidden','false');
   bar.classList.add('visible');
   document.body.classList.add('has-player');
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
@@ -1997,6 +2002,25 @@ function closeExpandedPlayer() {
   if (player) player.hidden = true;
   if (wasOpen) ModalLockManager.unlock('player');
 }
+function closeTransientOverlays() {
+  if ($('#active-modal')) closeModal();
+  if ($('#cart-drawer.open')) closeDrawer();
+  else ModalLockManager.unlock('drawer');
+  if ($('#mobile-nav.open')) mobileMenu(false);
+  else ModalLockManager.unlock('mobile');
+  if ($('#expanded-player.open')) closeExpandedPlayer();
+  else ModalLockManager.unlock('player');
+  ModalLockManager.reset();
+  document.body.classList.remove('drawer-open');
+}
+function preparePageRender() {
+  if ($('#cart-drawer.open')) closeDrawer();
+  else ModalLockManager.unlock('drawer');
+  if ($('#mobile-nav.open')) mobileMenu(false);
+  else ModalLockManager.unlock('mobile');
+  if ($('#expanded-player.open')) closeExpandedPlayer();
+  else ModalLockManager.unlock('player');
+}
 function focusSearch() {
   showModal('Search WEMABEATZ', `<form id="search-form" class="search-modal-form">
     <label for="global-search">Find a beat, artist or genre</label>
@@ -2018,7 +2042,7 @@ function submitSearch(form) {
 function navigate(path, options={}) {
   if(!path.startsWith('/')) path=`/${path}`;
   if(path===state.route) return;
-  if ($('#mobile-nav.open')) mobileMenu(false);
+  closeTransientOverlays();
   clearToasts();
   history.pushState({},'',path);
   state.route=path;
@@ -2044,7 +2068,7 @@ document.addEventListener('click', event => {
     event.preventDefault(); navigate(anchor.getAttribute('href'));
   }
 });
-window.addEventListener('popstate',()=>{clearToasts();state.route=location.pathname;renderPage();});
+window.addEventListener('popstate',()=>{closeTransientOverlays();clearToasts();state.route=location.pathname;renderPage();});
 
 document.addEventListener('click', async event => {
   if (!event.target.closest('.theme-wrap')) {
@@ -2079,7 +2103,7 @@ document.addEventListener('click', async event => {
     else if(action==='remove-cart') {const index=Number(button.dataset.index);if(!Number.isInteger(index)||index<0||index>=state.cart.length)return;state.cart.splice(index,1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
     else if(action==='checkout') await openCheckout();
     else if(action==='theme-menu') {const menu=$('#theme-menu');const open=menu?.classList.toggle('hidden')===false;button.setAttribute('aria-expanded',String(open));if(open)menu?.querySelector('button')?.focus();}
-    else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');renderPage();toast(`${theme.label} applied.`,'success');}
+    else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');if($('#mobile-nav.open'))mobileMenu(false);renderPage();toast(`${theme.label} applied.`,'success');}
     else if(action==='mobile-menu') mobileMenu();
     else if(action==='focus-search') focusSearch();
     else if(action==='play-track') { const track=trackByKey(button.dataset.track); if(!track) throw new Error('This release could not be found.'); const all=currentCatalogue(); const index=all.findIndex(x=>String(x.id)===String(track.id)); setQueue(all,index,updatePlayerUI); await playTrack(track); if(track.source==='manual') recordBeatPlay(track.id); }

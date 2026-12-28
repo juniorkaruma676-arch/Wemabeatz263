@@ -333,7 +333,10 @@ test('ModalLockManager reference-counts overlays, freezes/restores scroll and in
 
 test('overlay unlock preserves each overlay closed aria-hidden state', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /previous\.ariaHidden = element\.getAttribute\('aria-hidden'\)/);
+  assert.doesNotMatch(main, /previous\.ariaHidden = element\.getAttribute\('aria-hidden'\)/);
+  assert.match(main, /reset\(\) \{[\s\S]*?owners\.length = 0;[\s\S]*?endLock\(\)/);
+  assert.match(main, /function closeTransientOverlays\(\)/);
+  assert.match(main, /function preparePageRender\(\)/);
   assert.match(main, /player\?\.setAttribute\('aria-hidden','true'\)/);
   assert.match(main, /player\.setAttribute\('aria-hidden','false'\)/);
   assert.match(main, /wasOpen\) ModalLockManager\.unlock\('player'\)/);
@@ -351,6 +354,40 @@ test('Escape closes only the topmost locked overlay', async () => {
   assert.match(handler, /if \(top === 'mobile'\) \{ mobileMenu\(false\)/);
   assert.match(handler, /if \(top === 'player'\) \{ closeExpandedPlayer\(\)/);
   assert.doesNotMatch(handler, /closeModal\(\);closeDrawer\(\)/);
+});
+
+test('overlay route changes and app re-renders cannot retain a stale drawer/player/menu lock', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /function closeTransientOverlays\(\)[\s\S]*?ModalLockManager\.reset\(\)/);
+  assert.match(main, /function preparePageRender\(\)[\s\S]*?ModalLockManager\.unlock\('player'\)/);
+  assert.match(main, /ModalLockManager\.refresh\(\);\s*updateCartCount\(\)/);
+  assert.match(main, /popstate',[\s\S]*?closeTransientOverlays\(\)/);
+});
+
+test('querySelectorAll results are normalised without relying on NodeList iteration', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /const \$\$ = \(selector, root = document\) => Array\.from\(root\.querySelectorAll\(selector\)\)/);
+  assert.doesNotMatch(main, /const \$\$ = \(selector, root = document\) => \[\.\.\.root\.querySelectorAll/);
+});
+
+test('cart state updates redraw line prices, subtotal and empty-cart disabled states', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /function updateCartDrawerState\(\)[\s\S]*?items\.innerHTML=renderCartItems\(\)/);
+  assert.match(main, /class="cart-line-price"/);
+  assert.match(main, /id="cart-subtotal"/);
+  assert.match(main, /b\.disabled=empty/);
+  assert.match(main, /function cartSubtotalCents\(\)[\s\S]*?state\.cart\.reduce/);
+});
+
+test('expanded player has explicit minimize and full-stop controls; mini bar starts hidden', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  const css = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(main, /id="player-bar" class="player-bar" hidden aria-hidden="true"/);
+  assert.match(main, /aria-label="Minimize player"/);
+  assert.match(main, /class="icon-btn wema-player-exit" data-wema-player-action="stop"/);
+  assert.match(player, /event\.stopImmediatePropagation\(\);\s*stopAll\(\)/);
+  assert.match(css, /#player-bar\{position:fixed!important;left:0;right:0;bottom:0;z-index:1200\}/);
 });
 
 test('notification bell auth prompt explains account sign-in requirement', async () => {
