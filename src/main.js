@@ -2235,7 +2235,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Tab'){
     const modal=ModalLockManager.target();
     if(!modal) return;
-    const focusable=$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
+    const focusable=$$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
     if(!focusable.length){event.preventDefault();modal.focus();return;}
     const first=focusable[0],last=focusable[focusable.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
