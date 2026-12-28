@@ -1210,7 +1210,16 @@ async function refreshUser() {
   state.profile = null;
   state.isAdmin = false;
   state.accountSuspended = false;
-  const identity = await api('/api/auth/me');
+  let identity;
+  try {
+    identity = await api('/api/auth/me');
+  } catch (error) {
+    if (Number(error.status) !== 401) throw error;
+    state.favourites = new Set();
+    state.likes = new Set();
+    state.notifications = [];
+    return;
+  }
   if (!identity?.authenticated || !identity.user) {
     state.favourites = new Set();
     state.likes = new Set();
