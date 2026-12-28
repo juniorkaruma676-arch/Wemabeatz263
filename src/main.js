@@ -2,7 +2,7 @@ import * as tus from 'tus-js-client';
 import './lib/unified-player.js';
 import './styles.css';
 import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS, BEAT_GENRES } from './config.js';
-import { supabase, authReady, currentSession } from './lib/supabase.js';
+import { supabase, currentSession } from './lib/supabase.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
 import { esc, money, compact, date, slugify } from './lib/format.js';
 import { toast, clearToasts } from './lib/toast.js';
@@ -710,7 +710,7 @@ function accountPage() {
   const fullName = state.profile?.full_name || state.user.user_metadata?.full_name || '';
   const memberCode = state.profile?.member_code || ('WBZ-' + String(state.user.id).replaceAll('-', '').slice(0,10).toUpperCase());
   const greeting = 'Welcome, ' + esc(fullName || state.user.email?.split('@')[0] || 'Artist') + '.';
-  const status = state.profile?.is_verified ? 'Verified' : 'Active';
+  const status = state.profile?.is_verified ? 'Verified' : 'Email verification required';
   return pageHeading('Customer dashboard', greeting, 'Your WEMABEATZ purchases, licences, downloads and verified account details.')
     + '<section class="section"><div class="container">'
     + '<div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Tickets issued</span></div><div class="kpi"><strong>' + status + '</strong><span>Account status</span></div></div>'
@@ -1032,135 +1032,177 @@ function googleIcon() {
 }
 function openAuth(tab = 'login', notice = '') {
   tab = tab === 'signup' ? 'signup' : 'login';
-  if (!authReady) {
-    toast('Account access is temporarily unavailable. Please try again later.', 'error', 6000);
-    return;
-  }
-
   const noticeMarkup = notice
     ? '<div class="notice auth-context-notice" role="status">' + esc(notice) + '</div>'
     : '';
-
-  const googleMarkup = CONFIG.googleOAuthEnabled
-    ? '<button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">' + googleIcon() + '</span><span>Continue with Google</span></button>'
-    : '<p class="form-help auth-provider-note">Google sign-in is temporarily unavailable. You can still use your email and password.</p>';
-
+  const googleMarkup = '<button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">' + googleIcon() + '</span><span>Continue with Google</span></button>';
   const signupTerms = tab === 'signup'
-    ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"> <span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer" aria-label="Open WEMABEATZ Terms and Conditions in a new tab">WEMABEATZ Terms &amp; Conditions</a> and have read the <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer" aria-label="Open the WEMABEATZ Privacy information in a new tab">Privacy information</a>.</span></label></div>'
+    ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"><span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and have read the <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy information</a>.</span></label><p class="field-error" data-auth-error="terms" hidden></p></div>'
     : '';
-
+  const fullNameField = tab === 'signup'
+    ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name" aria-describedby="auth-full-name-error"><p class="field-error" id="auth-full-name-error" data-auth-error="full_name" hidden></p></div>'
+    : '';
+  const confirmField = tab === 'signup'
+    ? '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password" aria-describedby="auth-confirm-password-error"><p class="field-error" id="auth-confirm-password-error" data-auth-error="confirm_password" hidden></p></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div>' + signupTerms
+    : '';
   const body = [
     '<div class="feed-tabs auth-tabs" role="tablist" aria-label="Account access">',
     '<button type="button" role="tab" id="auth-tab-login" aria-controls="auth-panel" aria-selected="' + String(tab === 'login') + '" class="chip ' + (tab === 'login' ? 'active' : '') + '" data-action="auth-tab" data-tab="login">Sign in</button>',
     '<button type="button" role="tab" id="auth-tab-signup" aria-controls="auth-panel" aria-selected="' + String(tab === 'signup') + '" class="chip ' + (tab === 'signup' ? 'active' : '') + '" data-action="auth-tab" data-tab="signup">Create account</button>',
     '</div>',
     noticeMarkup,
-    '<div class="auth-provider-first">',
-    googleMarkup,
-    '<div class="divider auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>',
-    '</div>',
+    '<div class="auth-provider-first">' + googleMarkup + '<div class="divider auth-divider"><span>OR CONTINUE WITH EMAIL</span></div></div>',
     '<div id="auth-panel" role="tabpanel" aria-labelledby="auth-tab-' + tab + '">',
-    '<form id="auth-form"><div class="form-grid">',
-    tab === 'signup' ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name"></div>' : '',
-    '<div class="form-field full"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" required maxlength="200" autocomplete="email"></div>',
-    '<div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="8" autocomplete="' + (tab === 'login' ? 'current-password' : 'new-password') + '"></div>',
-    tab === 'signup'
-      ? '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div>' + signupTerms
-      : '',
-    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">' + (tab === 'login' ? 'Sign in' : 'Create account') + '</button></div>',
+    '<form id="auth-form" novalidate><div class="form-grid">',
+    fullNameField,
+    '<div class="form-field full"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" required maxlength="200" autocomplete="email" aria-describedby="auth-email-error"><p class="field-error" id="auth-email-error" data-auth-error="email" hidden></p></div>',
+    '<div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="8" maxlength="256" autocomplete="' + (tab === 'login' ? 'current-password' : 'new-password') + '" aria-describedby="auth-password-error"><p class="field-error" id="auth-password-error" data-auth-error="password" hidden></p></div>',
+    confirmField,
+    '<div class="form-field full"><div class="notice auth-error-box" id="auth-error" role="alert" hidden></div><button class="btn btn-primary btn-block" type="submit">' + (tab === 'login' ? 'Sign in' : 'Create account') + '</button></div>',
     '</div></form></div>',
     tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : '',
-    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Email addresses are not case-sensitive. If your password is not accepted, use Forgot password? to reset your existing account.') + '</p>'
+    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'We will send a WEMABEATZ email verification link after registration.' : 'Email addresses are not case-sensitive. If your password is not accepted, use Forgot password? to reset it.') + '</p>'
   ].join('');
-
   showModal('WEMABEATZ account', body);
 }
+
+function showAuthError(form, message) {
+  const box = form?.querySelector('#auth-error');
+  if (box) {
+    box.textContent = String(message || 'Your account request could not be completed.');
+    box.hidden = false;
+  }
+  const status = $('#auth-status');
+  if (status) status.textContent = String(message || 'Your account request could not be completed.');
+}
+
+function setAuthFieldError(form, field, message) {
+  const input = form.querySelector('[name="' + field + '"]');
+  const error = form.querySelector('[data-auth-error="' + field + '"]');
+  if (error) {
+    error.textContent = message || '';
+    error.hidden = !message;
+  }
+  if (input) {
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+}
+
 async function handleAuthSubmit(form) {
-  if (!supabase || !authReady) throw new Error('Account services are not configured. Please contact WEMABEATZ support.');
   const fd = new FormData(form);
   const email = String(fd.get('email') || '').trim().toLowerCase();
   const password = String(fd.get('password') || '');
-  if (!email || !password) throw new Error('Enter your email address and password.');
+  const isSignup = fd.has('confirm_password');
+  const fullName = String(fd.get('full_name') || '').trim();
+  const confirm = String(fd.get('confirm_password') || '');
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const errors = [];
+  const validate = (field, message) => {
+    setAuthFieldError(form, field, message);
+    if (message) errors.push(field);
+  };
+  validate('full_name', isSignup && (fullName.length < 2 || fullName.length > 120) ? 'Enter your full name (2–120 characters).' : '');
+  validate('email', !emailValid || email.length > 200 ? 'Enter a valid email address.' : '');
+  validate('password', password.length < 8 || password.length > 256 ? 'Your password must contain 8–256 characters.' : '');
+  if (isSignup) {
+    validate('confirm_password', password !== confirm ? 'Your passwords do not match.' : (confirm.length < 8 ? 'Confirm your password (at least 8 characters).' : ''));
+    validate('terms', !fd.has('terms') ? 'Accept the WEMABEATZ terms and privacy information to create an account.' : '');
+  }
+  const errorBox = form.querySelector('#auth-error');
+  if (errorBox) {
+    errorBox.hidden = true;
+    errorBox.textContent = '';
+  }
+  if (errors.length) {
+    form.querySelector('[name="' + errors[0] + '"]')?.focus();
+    throw new Error('Please correct the highlighted fields and try again.');
+  }
   const submit = form.querySelector('[type="submit"]');
-  if (submit) { submit.disabled = true; submit.textContent = 'Please wait…'; }
+  const originalLabel = isSignup ? 'Create account' : 'Sign in';
+  if (submit) {
+    submit.disabled = true;
+    submit.textContent = isSignup ? 'Creating account…' : 'Signing in…';
+  }
   try {
-    if (fd.has('confirm_password')) {
-      const fullName = String(fd.get('full_name') || '').trim();
-      const confirm = String(fd.get('confirm_password') || '');
-      const country = String(fd.get('country') || '').trim();
-      const phone = String(fd.get('phone') || '').trim();
-      if (fullName.length < 2 || fullName.length > 120) throw new Error('Enter your full name (2–120 characters).');
-      if (password.length < 8) throw new Error('Your password must contain at least 8 characters.');
-      if (password !== confirm) throw new Error('Your password and confirmation do not match.');
-      if (!fd.has('terms')) throw new Error('Please accept the WEMABEATZ terms to create your account.');
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: { full_name: fullName, country, phone },
-          emailRedirectTo: new URL('/auth/callback?next=%2Faccount', window.location.origin).toString()
+    const payload = isSignup
+      ? {
+          full_name: fullName,
+          email,
+          password,
+          country: String(fd.get('country') || 'Zimbabwe').trim(),
+          phone: String(fd.get('phone') || '').trim(),
+          terms_accepted: true
         }
-      });
-      if (error) {
-        const message=String(error.message||'');
-        if (/email_address_not_authorized/i.test(message)) throw new Error('We could not send your verification email right now. Please contact WEMABEATZ support for account activation.');
-        if (/over_email_send_rate_limit|rate limit/i.test(message)) throw new Error('The verification email limit has been reached. Please try again later or contact WEMABEATZ support.');
-        throw error;
-      }
-      if (data.session) {
-        await refreshUser();
-        closeModal();
-        renderPage();
-        toast('Your WEMABEATZ account has been created.', 'success');
-      } else {
-        const status = $('#auth-status');
-        if (status) status.textContent = 'Account request received. Check your inbox for the WEMABEATZ confirmation link.';
-        toast('Check your email to confirm your WEMABEATZ account.', 'success', 6500);
-      }
-      return;
+      : { email, password };
+    const result = await api('/api/auth/' + (isSignup ? 'register' : 'login'), {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (result?.ok !== true || !result?.user) {
+      throw new Error('The authentication service did not confirm the account request. Please try again.');
     }
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      const message = String(error.message || '').toLowerCase();
-      if (/invalid login credentials|invalid credentials|email or password/.test(message)) {
-        throw new Error('That email and password were not accepted. Check the email address, or use Forgot password? to reset your existing WEMABEATZ account. Do not create a duplicate account.');
-      }
-      if (/email not confirmed|email_not_confirmed/.test(message)) {
-        throw new Error('This email address still needs confirmation. Open the WEMABEATZ confirmation email, including your spam folder, then sign in again.');
-      }
-      if (/too many requests|rate limit/.test(message)) {
-        throw new Error('There have been too many sign-in attempts. Wait a little before trying again, or reset your password.');
-      }
-      throw error;
-    }
-    if (!data.session) throw new Error('Sign-in did not create a session. Please try again.');
     await refreshUser();
     closeModal();
-    renderPage();
-    toast('Signed in to WEMABEATZ successfully.', 'success');
+    const destination = result.redirect === '/admin' && state.isAdmin ? '/admin' : '/account';
+    toast(isSignup
+      ? (result.verification_email_sent ? 'Account created. Check your inbox to verify your email.' : 'Account created. Email verification is required before account features can be used.')
+      : 'Signed in to WEMABEATZ successfully.', 'success', 6500);
+    window.location.assign(destination);
   } finally {
     if (submit?.isConnected) {
       submit.disabled = false;
-      submit.textContent = fd.has('confirm_password') ? 'Create account' : 'Sign in';
+      submit.textContent = originalLabel;
     }
   }
 }
 
 function forgotPassword() {
-  showModal('Reset your password', `<form id="reset-form"><p class="muted small">We will email a secure password reset link to your account.</p><div class="form-field"><label>Email address</label><input type="email" name="email" required></div><button class="btn btn-primary btn-block" type="submit">Send reset email</button><p class="form-help" id="reset-status"></p></form>`);
+  showModal('Reset your password', '<form id="reset-form" novalidate><p class="muted small">We will email a secure password reset link if the address belongs to a WEMABEATZ account.</p><div class="form-field"><label for="reset-email">Email address</label><input id="reset-email" type="email" name="email" required autocomplete="email"><p class="field-error" data-reset-error hidden></p></div><button class="btn btn-primary btn-block" type="submit">Send reset email</button><p class="form-help" id="reset-status" role="status" aria-live="polite"></p></form>');
 }
+
 async function handlePasswordUpdate(form) {
-  const fd=new FormData(form); const password=String(fd.get('password')||'');
-  if(password.length<8 || password!==fd.get('confirm_password')) throw new Error('Passwords must match and contain at least 8 characters.');
-  const {error}=await supabase.auth.updateUser({password}); if(error) throw error;
-  closeModal(); toast('Your password has been updated.','success');
+  const fd = new FormData(form);
+  const password = String(fd.get('password') || '');
+  const confirm = String(fd.get('confirm_password') || '');
+  const token = String(fd.get('token') || '');
+  if (password.length < 8 || password.length > 256 || password !== confirm) {
+    throw new Error('Passwords must match and contain 8–256 characters.');
+  }
+  if (token.length < 20) throw new Error('This password reset link is missing or expired. Request another reset email.');
+  const button = form.querySelector('[type="submit"]');
+  if (button) { button.disabled = true; button.textContent = 'Updating password…'; }
+  try {
+    await api('/api/auth/reset', {
+      method: 'POST',
+      body: JSON.stringify({ token, password, confirm_password: confirm })
+    });
+    closeModal();
+    toast('Your password has been updated. Sign in with your new password.', 'success', 6500);
+    window.location.assign('/account');
+  } finally {
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Update password'; }
+  }
 }
+
 async function handleReset(form) {
-  const email = new FormData(form).get('email');
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/callback?next=%2Faccount&flow=recovery` });
-  if (error) throw error;
-  $('#reset-status').textContent = 'If the address is registered, a password reset email has been sent.';
-  toast('Password reset email requested.', 'success');
+  const email = String(new FormData(form).get('email') || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const error = form.querySelector('[data-reset-error]');
+    if (error) { error.textContent = 'Enter a valid email address.'; error.hidden = false; }
+    form.querySelector('[name="email"]')?.focus();
+    return;
+  }
+  const button = form.querySelector('[type="submit"]');
+  if (button) { button.disabled = true; button.textContent = 'Sending…'; }
+  try {
+    await api('/api/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) });
+    const status = $('#reset-status');
+    if (status) status.textContent = 'If an account matches that email, a secure password reset link has been sent.';
+    toast('Password reset request received.', 'success');
+  } finally {
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Send reset email'; }
+  }
 }
 
 async function refreshUser() {
@@ -1168,52 +1210,70 @@ async function refreshUser() {
   state.profile = null;
   state.isAdmin = false;
   state.accountSuspended = false;
-  if (!supabase) return;
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  state.user = session?.user || null;
-  if (!state.user) return;
-
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('id,full_name,email,country,phone,avatar_path,avatar_url,username,artist_name,member_code,role,is_verified,is_suspended')
-    .eq('id', state.user.id)
-    .maybeSingle();
-
-  if (profileError) {
-    state.profile = null;
-    throw new Error('Your account profile could not be verified. Please refresh or contact WEMABEATZ support.');
+  const identity = await api('/api/auth/me');
+  if (!identity?.authenticated || !identity.user) {
+    state.favourites = new Set();
+    state.likes = new Set();
+    state.notifications = [];
+    return;
   }
-  if (!profile) {
-    throw new Error('Your WEMABEATZ profile is still being prepared. Please sign out and sign in again.');
-  }
-
-  state.profile = profile;
-  state.isAdmin = ['admin','super_admin'].includes(profile.role) && profile.is_suspended !== true;
-  state.accountSuspended = profile.is_suspended === true;
+  const user = identity.user;
+  state.user = { ...user, user_metadata: { full_name: user.full_name || '' } };
+  state.profile = { ...user, is_verified: Boolean(user.email_verified), is_suspended: false };
+  state.isAdmin = ['admin', 'super_admin'].includes(user.role);
   await loadEngagement();
 }
 
 async function loadEngagement() {
-  if (!supabase || !state.user) return;
-  const [fav, like, notifications] = await Promise.all([
-    supabase.from('beat_favourites').select('beat_id').eq('user_id', state.user.id),
-    supabase.from('beat_likes').select('beat_id').eq('user_id', state.user.id),
-    supabase.from('notifications').select('id,title,body,created_at,read_at').eq('user_id', state.user.id).order('created_at',{ascending:false}).limit(20)
-  ]);
-  if (!fav.error) state.favourites = new Set((fav.data||[]).map(x=>x.beat_id));
-  if (!like.error) state.likes = new Set((like.data||[]).map(x=>x.beat_id));
-  if (!notifications.error) state.notifications = notifications.data || [];
+  if (!state.user) {
+    state.favourites = new Set();
+    state.likes = new Set();
+    state.notifications = [];
+    return;
+  }
+  try {
+    const data = await api('/api/commerce/orders');
+    state.notifications = data.notifications || [];
+    state.favourites = new Set();
+    state.likes = new Set();
+  } catch (error) {
+    state.notifications = [];
+    state.favourites = new Set();
+    state.likes = new Set();
+    if (![401, 403].includes(Number(error.status))) {
+      console.warn('[WEMABEATZ] D1 account engagement could not be loaded:', error.message || error);
+    }
+  }
 }
 
 async function loadAccountData() {
-  if (!supabase || !state.user) return;
-  const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,paid_at,payment_method,order_items(id,beat_id,title,license_name,beats(title,slug,master_mp3_path,master_wav_path,stems_path)),license_documents(id,order_item_id,beat_title,license_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,seller_signature_name,price_cents,signed_at)').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(30);
-  if (error) { const host=$('#account-orders'); if(host) host.textContent = 'Purchase history is temporarily unavailable.'; return; }
-  const orders = data || [];
-  const licensed = orders.filter(o=>['paid','approved','auto_approved'].includes(o.status)).reduce((n,o)=>n+(o.order_items?.length||0),0);
-  const kpis=$('#account-kpis'); if(kpis) kpis.innerHTML = `<div class="kpi"><strong>${licensed}</strong><span>Licensed beats</span></div><div class="kpi"><strong>${orders.length}</strong><span>Orders</span></div><div class="kpi"><strong>${orders.filter(o=>o.ticket_code).length}</strong><span>Tickets issued</span></div><div class="kpi"><strong>${state.profile?.country ? esc(state.profile.country) : 'Active'}</strong><span>Account status</span></div>`;
-  const orderHost=$('#account-orders'); if(orderHost) orderHost.innerHTML = orders.length ? orders.map(o=>`<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(o.order_code)}</strong><span class="status-pill" style="${['paid','approved','auto_approved'].includes(o.status)?'':'background:rgba(216,173,85,.1);color:var(--gold)'}">${esc(o.status)}</span></div><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)}</p>${o.ticket_code?`<p class="small gold">Unique ticket ${esc(o.ticket_code)}</p><button class="btn btn-sm btn-primary" data-action="download-ticket" data-order="${esc(o.id)}">Download purchase ticket PDF</button>`:''}<div class="small muted" style="margin-top:12px">${(o.order_items||[]).map(i=>`<div class="purchased-item"><strong>${esc(i.beats?.title || i.title || 'Beat')} · ${esc(i.license_name)}</strong>${['paid','approved','auto_approved'].includes(o.status)?`<div class="hero-ctas">${i.beats?.master_mp3_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="mp3">Download MP3</button>`:''}${i.beats?.master_wav_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="wav">Download WAV</button>`:''}${i.beats?.stems_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="stems">Download stems ZIP</button>`:''}${(o.license_documents||[]).filter(d=>d.order_item_id===i.id).map(d=>`<button class="btn btn-sm btn-ghost" data-action="download-license" data-license="${esc(d.id)}">Licence PDF</button>`).join('')}</div>`:'<span class="small muted">Downloads unlock after verified payment.</span>'}</div>`).join('')}</div></div>`).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
+  if (!state.user) return;
+  const host = $('#account-orders');
+  try {
+    const data = await api('/api/commerce/orders');
+    const orders = (data.orders || []).map(order => ({
+      ...order,
+      ticket_code: null,
+      order_items: (data.order_items || []).filter(item => item.order_id === order.id).map(item => ({
+        id: item.id,
+        beat_id: item.beat_id,
+        title: item.beat_title,
+        license_name: item.license_name,
+        beats: { title: item.beat_title, slug: item.beat_slug, master_mp3_path: null, master_wav_path: null, stems_path: null }
+      })),
+      license_documents: []
+    }));
+    const licensed = orders.filter(order => order.status === 'approved').reduce((sum, order) => sum + order.order_items.length, 0);
+    const kpis = $('#account-kpis');
+    if (kpis) kpis.innerHTML = '<div class="kpi"><strong>' + licensed + '</strong><span>Licensed beats</span></div><div class="kpi"><strong>' + orders.length + '</strong><span>Orders</span></div><div class="kpi"><strong>' + orders.filter(order => order.receipt_number).length + '</strong><span>Receipts issued</span></div><div class="kpi"><strong>' + (state.profile?.country ? esc(state.profile.country) : 'Active') + '</strong><span>Account status</span></div>';
+    if (host) host.innerHTML = orders.length ? orders.map(order =>
+      '<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>' + esc(order.order_code) + '</strong><span class="status-pill">' + esc(order.status) + '</span></div><p class="small muted">' + date(order.created_at) + ' · ' + money(order.total_cents) + '</p>' +
+      (order.receipt_number ? '<p class="small gold">Receipt ' + esc(order.receipt_number) + '</p>' : '') +
+      '<div class="small muted" style="margin-top:12px">' + order.order_items.map(item => '<div class="purchased-item"><strong>' + esc(item.title) + ' · ' + esc(item.license_name) + '</strong></div>').join('') + '</div></div>'
+    ).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
+  } catch (error) {
+    if (host) host.textContent = error.message || 'Purchase history is temporarily unavailable.';
+  }
 }
 
 async function uploadOrderDeliveryFile(fieldName,bucket,file,beatId,extension){
@@ -1883,14 +1943,14 @@ async function reviewProfileChange(requestId, approve) {
 }
 
 async function updateProfile(form) {
-  if (!supabase || !state.user) throw new Error('Sign in to update your profile.');
+  if (!state.user) throw new Error('Sign in to update your profile.');
   const country = String(new FormData(form).get('country') || '').trim();
   if (country.length > 80) throw new Error('Country must be 80 characters or fewer.');
-  const { error } = await supabase.from('profiles')
-    .update({ country, updated_at: new Date().toISOString() })
-    .eq('id', state.user.id);
-  if (error) throw error;
-  state.profile = { ...(state.profile || {}), country };
+  const result = await api('/api/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify({ country })
+  });
+  state.profile = { ...(state.profile || {}), ...(result.user || {}), is_verified: Boolean(result.user?.email_verified) };
   const status = $('#profile-status');
   if (status) status.textContent = 'Your country preference has been updated. Identity details remain locked.';
   toast('Country preference saved.', 'success');
@@ -2293,27 +2353,28 @@ document.addEventListener('click', async event => {
     else if(action==='close-modal') closeModal();
     else if(action==='auth-tab') openAuth(button.dataset.tab);
     else if(action==='google-login') {
-      if (!supabase || !authReady) throw new Error('Google sign-in is temporarily unavailable. Please try email sign-in or contact support.');
-      const redirectTo = window.location.origin + '/auth/callback';
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo }
-      });
-      if (error) {
-        const message = String(error.message || '');
-        if (/missing OAuth secret|unsupported provider/i.test(message)) {
-          throw new Error('Google sign-in is not configured in Supabase yet. The Google OAuth Client ID and Client Secret must be saved under Authentication → Sign In / Providers → Google. Email sign-in remains available.');
-        }
-        if (/provider.*not enabled/i.test(message)) {
-          throw new Error('Google sign-in is disabled in Supabase. Enable the Google provider under Authentication → Sign In / Providers.');
-        }
-        throw new Error('Google sign-in could not start. Please try again or use email sign-in.');
-      }
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      const nextPath = window.location.pathname + window.location.search;
+      window.location.assign('/api/auth/google?next=' + encodeURIComponent(nextPath));
+      return;
     }
     else if(action==='forgot-password') forgotPassword();
-    else if(action==='resend-otp') { const {error}=await supabase.auth.resend({type:'signup',email:button.dataset.email}); if(error) throw error; toast('Verification email requested again.','success'); }
-    else if(action==='password-reset') { const email=state.user?.email; if(!email) return openAuth(); const {error}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${window.location.origin}/auth/callback?next=%2Faccount&flow=recovery`}); if(error) throw error; toast('Password reset email sent.','success'); }
-    else if(action==='logout') { const {error}=await supabase.auth.signOut(); if(error) throw error; state.user=null;state.isAdmin=false;renderPage();toast('You have signed out.','success'); }
+    else if(action==='resend-otp') {
+      await api('/api/auth/resend-verification', { method: 'POST', body: JSON.stringify({}) });
+      toast('Verification email requested again.','success');
+    }
+    else if(action==='password-reset') {
+      const email=state.user?.email;
+      if(!email) return openAuth();
+      await api('/api/auth/forgot',{method:'POST',body:JSON.stringify({email})});
+      toast('If the account is registered, a password reset email has been sent.','success',6500);
+    }
+    else if(action==='logout') {
+      await api('/api/auth/logout',{method:'POST',body:JSON.stringify({})});
+      state.user=null;state.profile=null;state.isAdmin=false;state.notifications=[];state.favourites=new Set();state.likes=new Set();
+      closeTransientOverlays();renderPage();toast('You have signed out.','success');
+    }
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
     else if(action==='clear-cart') {if(!state.cart.length)return;state.cart=[];storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
@@ -2373,7 +2434,7 @@ document.addEventListener('submit', async event=>{
   const form=event.target;
   try {
     if(form.id==='search-form') {event.preventDefault();submitSearch(form);}
-    if(form.id==='auth-form') {event.preventDefault();if(!form.reportValidity())return;await handleAuthSubmit(form);}
+    if(form.id==='auth-form') {event.preventDefault();await handleAuthSubmit(form);}
     if(form.id==='verify-form') {event.preventDefault();await handleVerify(form);}
     if(form.id==='reset-form') {event.preventDefault();await handleReset(form);}
     if(form.id==='password-update-form') {event.preventDefault();await handlePasswordUpdate(form);}
@@ -2387,7 +2448,14 @@ document.addEventListener('submit', async event=>{
     if(form.id==='profile-change-request-form') {event.preventDefault();if(!form.reportValidity())return;const btn=form.querySelector('[type=submit]');try{await submitProfileChangeRequest(form);}finally{if(btn?.isConnected)btn.disabled=false;}}
     if(form.id==='youtube-lookup-form') {event.preventDefault();if(!form.reportValidity())return;await lookupYoutubeVideo(form);}
     if(form.id==='youtube-save-draft-form') {event.preventDefault();if(!form.reportValidity())return;await saveYoutubeDraft(form);}
-  } catch(error) { toast(error.message||'Your request could not be completed.','error',6500); const status=form.querySelector('.form-help');if(status)status.textContent=error.message; }
+  } catch(error) {
+    if (form.id === 'auth-form') showAuthError(form, error.message || 'Sign-in could not be completed.');
+    else {
+      toast(error.message||'Your request could not be completed.','error',6500);
+      const status=form.querySelector('.form-help') || form.querySelector('#reset-status');
+      if(status)status.textContent=error.message;
+    }
+  }
 });
 
 document.addEventListener('input',event=>{
@@ -2447,51 +2515,25 @@ async function completeAuthCallback() {
   const url = new URL(window.location.href);
   const params = url.searchParams;
   if (params.has('error') || params.has('error_description')) {
-    const providerError = String(params.get('error_description') || params.get('error') || '');
-    if (/missing OAuth secret|unsupported provider/i.test(providerError)) {
-      throw new Error('Google sign-in is not configured in Supabase yet. The Google OAuth Client ID and Client Secret must be saved under Authentication → Sign In / Providers → Google.');
-    }
-    if (/access_denied|user_cancelled/i.test(providerError)) {
-      throw new Error('Google sign-in was cancelled. You can try again or use email and password.');
-    }
-    throw new Error('Google or email verification could not complete. Please start sign-in again.');
+    const providerError = String(params.get('error_description') || params.get('error') || 'Sign-in was cancelled.');
+    throw new Error(/access_denied|user_cancelled/i.test(providerError)
+      ? 'Google sign-in was cancelled. You can try again or use email and password.'
+      : 'Google sign-in could not complete. Please start again.');
   }
-  if (!supabase) throw new Error('Account services are unavailable. Please contact WEMABEATZ support.');
-  const destination = params.get('next') || null;
-  const flow = params.get('flow') || '';
-  const code = params.get('code');
-
-  if (code) {
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) throw error;
-    if (!data.session) throw new Error('The sign-in code was accepted, but no secure session was returned.');
-  } else {
-    const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
-    const accessToken = hash.get('access_token');
-    const refreshToken = hash.get('refresh_token');
-    if (accessToken && refreshToken) {
-      const { data, error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-      if (error) throw error;
-      if (!data.session) throw new Error('The identity provider did not return a valid account session.');
-    } else {
-      const { data, error } = await supabase.auth.getSession();
-      if (error) throw error;
-      if (!data.session) throw new Error('No sign-in session was returned. Please start again.');
-    }
-  }
-
-  state.pendingPasswordRecovery = flow === 'recovery';
+  const identity = await api('/api/auth/me');
+  if (!identity?.authenticated || !identity.user) throw new Error('No WEMABEATZ session was returned. Please sign in again.');
+  const destination = params.get('next') || '/account';
   history.replaceState({}, '', '/auth/callback');
   return destination;
 }
 
 function authCallbackPage() {
-  if (state.authCallbackError) return `<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Sign-in could not be completed.</h1><p>Your account was not changed. Please start again using the secure sign-in option.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="notice" role="alert">${esc(state.authCallbackError)}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="auth">Try sign in again</button><a class="btn btn-ghost" href="/" data-link>Return home</a></div></div></section>`;
-  return `<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Completing your sign-in.</h1><p>WEMABEATZ is securely confirming your account with the identity provider.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="auth-callback-loading" role="status"><span class="auth-callback-spinner" aria-hidden="true"></span><p>Verifying your secure account session…</p></div></div></section>`;
+  if (state.authCallbackError) return '<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Sign-in could not be completed.</h1><p>Your account was not changed. Please start again using the secure sign-in option.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="notice" role="alert">' + esc(state.authCallbackError) + '</div><div class="hero-ctas"><button class="btn btn-primary" data-action="auth">Try sign in again</button><a class="btn btn-ghost" href="/" data-link>Return home</a></div></div></section>';
+  return '<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Completing your sign-in.</h1><p>Your secure WEMABEATZ session is being checked.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="auth-callback-loading" role="status"><span class="auth-callback-spinner" aria-hidden="true"></span><p>Verifying your secure account session…</p></div></div></section>';
 }
 
-function showPasswordRecoveryForm() {
-  showModal('Set a new password', `<form id="password-update-form"><div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="8" autocomplete="new-password" required></div><div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button><p class="form-help">Choose at least eight characters. Your new password will be saved to your WEMABEATZ account.</p></form>`);
+function showPasswordRecoveryForm(token = '') {
+  showModal('Set a new password', '<form id="password-update-form"><input type="hidden" name="token" value="' + esc(token) + '"><div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div><div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button><p class="form-help">Choose at least eight characters. Your password will be saved securely to your WEMABEATZ D1 account.</p></form>');
 }
 
 async function init() {
@@ -2542,19 +2584,8 @@ async function init() {
       showPasswordRecoveryForm();
     }
 
-    if (supabase) {
-      supabase.auth.onAuthStateChange(async (_event, session) => {
-        if (_event === 'PASSWORD_RECOVERY') showPasswordRecoveryForm();
-        state.user = session?.user || null;
-        try {
-          await refreshUser();
-        } catch (error) {
-          state.profile = null;
-          state.isAdmin = false;
-          toast(error.message || 'Your account profile could not be verified.', 'warning', 5500);
-        }
-        if (_event !== 'TOKEN_REFRESHED') renderPage();
-      });
+    if (location.pathname === '/reset-password') {
+      showPasswordRecoveryForm(new URLSearchParams(location.search).get('token') || '');
     }
   } catch (error) {
     if (app) app.innerHTML = `<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>${esc(error.message || 'The website could not finish loading.')}</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
