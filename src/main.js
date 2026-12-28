@@ -1890,7 +1890,8 @@ async function adminUpload(form) {
         description: String(fd.get('description') || '').trim(),
         featured: fd.get('featured') === 'true',
         basic_price_cents: Math.round(basicPrice * 100),
-        premium_price_cents: Math.round(premiumPrice * 100)
+        premium_price_cents: Math.round(premiumPrice * 100),
+        include_premium: Boolean(wav)
       })
     });
     beatId = draft.beat_id;
