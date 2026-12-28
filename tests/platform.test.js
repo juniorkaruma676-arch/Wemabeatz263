@@ -1003,15 +1003,17 @@ test('Google OAuth is wired to the PKCE callback and the application route is re
   assert.match(guide, /Authentication → Email Templates/);
 });
 
-test('download signing uses the same secret-key resolver as the other Pages Functions', async () => {
+test('buyer downloads use the authenticated user's approved-download RPC and Storage RLS', async () => {
   const download = await readFile(join(root,'functions/api/download.js'),'utf8');
   const shared = await readFile(join(root,'functions/_shared/supabase.js'),'utf8');
-  assert.match(shared,/export function serviceKey\(env\)/);
-  assert.match(shared,/env\.SUPABASE_SECRET_KEY \|\| env\.SUPABASE_SERVICE_ROLE_KEY/);
-  assert.match(download,/requireUser, sbRest, serviceKey/);
-  assert.match(download,/const key = serviceKey\(env\)/);
-  assert.match(download,/if \(\/\^eyJ\/\.test\(key\)\)/);
-  assert.doesNotMatch(download,/requiredEnv\(env,\['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY'\]\)/);
+  const migration = await readFile(join(root,'supabase/migrations/20261228140000_wemabeatz263_secure_buyer_downloads.sql'),'utf8');
+  assert.match(download,/requireUser, sbRestAsUser, userRequestHeaders/);
+  assert.match(download,/rpc\/get_approved_download_path/);
+  assert.match(download,/headers:userRequestHeaders\(env,user\)/);
+  assert.match(shared,/export async function sbRestAsUser/);
+  assert.match(migration,/grant execute on function public\.get_approved_download_path/);
+  assert.match(migration,/buyer_download_beat_masters_select/);
+  assert.doesNotMatch(download,/SUPABASE_SERVICE_ROLE_KEY|serviceKey\(/);
 });
 
 test('YouTube metadata fallback chain logs each failure rather than silently discarding it', async () => {
