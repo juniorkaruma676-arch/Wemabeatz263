@@ -20,7 +20,7 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedRelease = "wema-20261228-r10";
+  const expectedRelease = "wema-20261228-r11";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
   let lastRelease = "";
@@ -80,8 +80,18 @@ desktop.on('request', request => {
   }
 });
 desktop.on('pageerror', error => errors.push('pageerror: ' + error.message));
+desktop.on('response', response => {
+  if (response.status() === 401) {
+    const url = response.url();
+    if (!/\/api\/auth\/(?:me|login)$/.test(new URL(url).pathname)) {
+      errors.push('Unexpected HTTP 401: ' + url);
+    }
+  }
+});
 desktop.on('console', message => {
-  if (message.type() === 'error') errors.push('console: ' + message.text());
+  if (message.type() === 'error' && !/server responded with a status of 401/i.test(message.text())) {
+    errors.push('console: ' + message.text());
+  }
 });
 
 try {
