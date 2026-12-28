@@ -1066,13 +1066,27 @@ function openAuth(tab = 'login', notice = '') {
   showModal('WEMABEATZ account', body);
   const form = $('#auth-form');
   if (!form) throw new Error('The WEMABEATZ account form could not be rendered.');
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
+  let authSubmitInFlight = false;
+  const submitAuth = async () => {
+    if (authSubmitInFlight) return;
+    authSubmitInFlight = true;
     try {
       await handleAuthSubmit(form);
     } catch (error) {
       showAuthError(form, error.message || 'Sign-in could not be completed.');
+    } finally {
+      authSubmitInFlight = false;
     }
+  };
+  const submitButton = form.querySelector('button[type="submit"]');
+  if (!submitButton) throw new Error('The WEMABEATZ account submit button could not be rendered.');
+  submitButton.addEventListener('click', event => {
+    event.preventDefault();
+    void submitAuth();
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void submitAuth();
   });
 }
 
