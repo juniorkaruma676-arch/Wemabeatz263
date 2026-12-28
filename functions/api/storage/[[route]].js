@@ -291,6 +291,16 @@ async function completeUpload(request, env, user) {
        ON CONFLICT(beat_id,media_type) DO UPDATE SET object_key=excluded.object_key,
        content_type=excluded.content_type,size_bytes=excluded.size_bytes,uploaded_by=excluded.uploaded_by,created_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`
     ).bind(crypto.randomUUID(), row.beat_id, row.media_type, row.object_key, row.content_type, row.size_bytes, row.user_id).run();
+    if (row.purpose === 'beat-artwork') {
+      const publicUrl = '/api/storage/public?key=' + encodeURIComponent(row.object_key);
+      await env.DB.prepare('UPDATE beats SET cover_url=?,updated_at=? WHERE id=?')
+        .bind(publicUrl, new Date().toISOString(), row.beat_id).run();
+    }
+    if (row.purpose === 'beat-previews') {
+      const publicUrl = '/api/storage/public?key=' + encodeURIComponent(row.object_key);
+      await env.DB.prepare('UPDATE beats SET preview_url=?,updated_at=? WHERE id=?')
+        .bind(publicUrl, new Date().toISOString(), row.beat_id).run();
+    }
   }
   return json({ completed: true, size_bytes: row.size_bytes, etag: object.httpEtag || null });
 }
