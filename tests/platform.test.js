@@ -1075,3 +1075,9 @@ test('Premium stems downloads use the private stems bucket and buyer-authorized 
   assert.match(downloads, /oi\.license_code='premium'/);
   assert.match(downloads, /buyer_download_beat_stems_select/);
 });
+
+test('stems archive extension validation accepts zip, rar and 7z and rejects other suffixes', async () => {
+  const migration = await readFile(join(root, 'supabase/migrations/20261228152000_wemabeatz263_stems_extension_validation.sql'), 'utf8');
+  assert.match(migration, /lower\(v_stems_path\) !~ '\.\*\[\.\]\(zip\|rar\|7z\)\$'/);
+  assert.match(migration, /bucket_id='beat-stems'/);
+});

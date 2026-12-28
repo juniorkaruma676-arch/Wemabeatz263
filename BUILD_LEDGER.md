@@ -1195,3 +1195,7 @@ CI and Pages must pass before this source patch is considered released. A real A
 
 ### CI assertion adjustment for the new TUS dependency
 The first validation run for commit `31f8ae7d6c6f5f2c313c27b48f2f3579ada43a66` passed 85 of 86 tests. The sole failure was a pre-existing import-order assertion requiring `unified-player.js` to be the first import. The upload patch adds the TUS module import before it; the actual player module and its behavior are unchanged. Updated the assertion to check both imports in their required sequence.
+
+## 0.20 Stems archive extension validation hardened (2026-12-28)
+
+The previous generated SQL escaped a literal dot incorrectly. The live publish function is updated using the unambiguous regular-expression character class `.*[.](zip|rar|7z)$`. The new idempotent migration `20261228152000_wemabeatz263_stems_extension_validation.sql` records that rule. Live tests verify `.zip`, `.rar` and `.7z` match while `.exe` does not.
