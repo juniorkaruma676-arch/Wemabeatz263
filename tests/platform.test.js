@@ -196,13 +196,15 @@ test('database migration contains server-authoritative order and immutable ticke
   ]) assert.ok(sql.toLowerCase().includes(token.toLowerCase()), `missing SQL control: ${token}`);
 });
 
-test('download endpoint authorizes approved purchases through the caller JWT and licence-aware RPC', async () => {
-  const source = await readFile(join(root, 'functions/api/download.js'), 'utf8');
-  assert.match(source, /rpc\/get_approved_download_path/);
-  assert.match(source, /sbRestAsUser\(/);
-  assert.match(source, /userRequestHeaders\(env,user\)/);
-  assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|item\.orders\?\.status !== 'paid'/);
-  assert.match(source, /expiresIn:120/);
+test('legacy download route is retired and the D1 R2 storage route checks approved purchase ownership', async () => {
+  const legacy = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+  const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
+  assert.match(legacy, /status: 410/);
+  assert.match(legacy, /POST \/api\/storage\/sign-download/);
+  assert.match(storage, /async function signDownload\(request, env, user\)/);
+  assert.match(storage, /row\.status !== 'approved'/);
+  assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
+  assert.match(storage, /presignedUrl\(env, 'GET', row\.object_key/);
 });
 
 test('health monitor treats GitHub public API rate limiting as a warning', async () => {
@@ -901,17 +903,20 @@ test('mobile menu theme buttons use the delegated set-theme action', async () =>
   assert.match(main,/else if\(action==='set-theme'\)/);
 });
 
-test('admin role checks resolve from D1 HttpOnly sessions instead of Supabase user JWTs', async () => {
+test('admin role checks resolve from D1 HttpOnly sessions and private proof uses the D1 storage route', async () => {
   const helper = await readFile(join(root, 'functions/_shared/supabase.js'), 'utf8');
   const d1 = await readFile(join(root, 'functions/_shared/d1-auth.js'), 'utf8');
   const draft = await readFile(join(root, 'functions/api/admin/youtube-save-draft.js'), 'utf8');
-  const proof = await readFile(join(root, 'functions/api/admin/payment-proof.js'), 'utf8');
+  const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
+  const retiredProof = await readFile(join(root, 'functions/api/admin/payment-proof.js'), 'utf8');
   assert.match(helper, /getD1User, requireD1User, requireD1Admin/);
   assert.match(helper, /return requireD1Admin\(request, env\)/);
   assert.match(d1, /HttpOnly; Secure; SameSite=Lax/);
   assert.match(d1, /requireD1Admin/);
   assert.match(draft, /requireD1Admin\(request, env\)/);
-  assert.match(proof, /requireAdmin\(request, env\)/);
+  assert.match(storage, /async function signPaymentProof\(request, env, user\)/);
+  assert.match(storage, /if \(!isAdmin\(user\)\)/);
+  assert.match(retiredProof, /status: 410/);
   assert.doesNotMatch(helper, /authorization: 'Bearer ' \+ user\.access_token/);
 });
 
@@ -926,14 +931,15 @@ test('admin identity remains admin-only in user_roles and document-code helper i
 });
 
 
-test('approved buyer downloads use the actual approval statuses and caller JWT instead of a service key', async () => {
-  const download = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+test('approved buyer downloads use D1 ownership checks and private R2 presigned URLs', async () => {
+  const legacy = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+  const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
   const migration = await readFile(join(root, 'supabase/migrations/20261228140000_wemabeatz263_secure_buyer_downloads.sql'), 'utf8');
-  assert.match(download, /requiredEnv\(env,\['SUPABASE_URL','SUPABASE_ANON_KEY'\]\)/);
-  assert.match(download, /rpc\/get_approved_download_path/);
-  assert.match(download, /sbRestAsUser\(/);
-  assert.match(download, /headers:userRequestHeaders\(env,user\)/);
-  assert.doesNotMatch(download, /SUPABASE_SERVICE_ROLE_KEY|status !== 'paid'/);
+  assert.match(legacy, /status: 410/);
+  assert.match(storage, /row\.status !== 'approved'/);
+  assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
+  assert.match(storage, /PRIVATE_TTL/);
+  assert.match(storage, /presignedUrl\(env, 'GET', row\.object_key/);
   assert.match(migration, /o\.status in \('approved', 'auto_approved', 'paid'\)/);
   assert.match(migration, /private\.can_download_master_object\(name\)/);
   assert.match(migration, /bucket_id = 'beat-masters'/);
