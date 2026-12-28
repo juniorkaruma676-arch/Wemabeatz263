@@ -280,6 +280,7 @@ async function onVerify(request, env) {
   const tokenHash = await sha256Hex(token);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const now = new Date().toISOString();
+  const claim = now + ':' + randomToken(8);
   const row = await env.DB.prepare(
     `SELECT user_id FROM auth_tokens
       WHERE token_hash = ? AND purpose = 'verify_email' AND consumed_at IS NULL AND expires_at > ? LIMIT 1`
@@ -289,14 +290,14 @@ async function onVerify(request, env) {
     env.DB.prepare(
       `UPDATE auth_tokens SET consumed_at = ?
         WHERE token_hash = ? AND purpose = 'verify_email' AND consumed_at IS NULL AND expires_at > ?`
-    ).bind(now, tokenHash, nowSeconds),
+    ).bind(claim, tokenHash, nowSeconds),
     env.DB.prepare(
       `UPDATE users SET email_verified = 1, updated_at = ?
         WHERE id = ? AND EXISTS (
           SELECT 1 FROM auth_tokens
            WHERE token_hash = ? AND purpose = 'verify_email' AND consumed_at = ?
         )`
-    ).bind(now, row.user_id, tokenHash, now)
+    ).bind(now, row.user_id, tokenHash, claim)
   ]);
   if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
     return redirectResponse(siteOrigin(env) + '/account?verified=expired');
@@ -333,6 +334,7 @@ async function onReset(request, env) {
   const tokenHash = await sha256Hex(token);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const now = new Date().toISOString();
+  const claim = now + ':' + randomToken(8);
   const tokenRow = await env.DB.prepare(
     `SELECT user_id FROM auth_tokens
       WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at IS NULL AND expires_at > ? LIMIT 1`
@@ -343,7 +345,7 @@ async function onReset(request, env) {
     env.DB.prepare(
       `UPDATE auth_tokens SET consumed_at = ?
         WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at IS NULL AND expires_at > ?`
-    ).bind(now, tokenHash, nowSeconds),
+    ).bind(claim, tokenHash, nowSeconds),
     env.DB.prepare(
       `UPDATE users SET password_hash = ?, password_salt = ?, must_reset_password = 0,
         password_changed_at = ?, updated_at = ?
@@ -351,14 +353,14 @@ async function onReset(request, env) {
           SELECT 1 FROM auth_tokens
            WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at = ?
         )`
-    ).bind(passwordData.password_hash, passwordData.password_salt, now, now, tokenRow.user_id, tokenHash, now),
+    ).bind(passwordData.password_hash, passwordData.password_salt, now, now, tokenRow.user_id, tokenHash, claim),
     env.DB.prepare(
       `DELETE FROM sessions WHERE user_id = ?
         AND EXISTS (
           SELECT 1 FROM auth_tokens
            WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at = ?
         )`
-    ).bind(tokenRow.user_id, tokenHash, now)
+    ).bind(tokenRow.user_id, tokenHash, claim)
   ]);
   if (Number(resetResults[0]?.meta?.changes || 0) !== 1 || Number(resetResults[1]?.meta?.changes || 0) !== 1) {
     return errorJson('This password reset link is invalid or expired.', 400);
