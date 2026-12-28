@@ -1359,7 +1359,8 @@ async function loadAdminTab() {
     const host = $('#admin-beat-inventory');
     if (host) host.innerHTML = error ? 'Unable to load D1 beat inventory: ' + esc(error.message) : (data || []).map(beat =>
       '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>' + esc(beat.title) + '</strong><p class="small muted">' + esc(beat.slug) + ' · ' + esc(beat.genre || '') + ' · ' + esc(beat.status) + '</p><p class="small muted">' +
-      (beat.beat_licenses || []).filter(license => license.is_active).map(license => esc(license.license_code) + ' ' + money(license.price_cents)).join(' · ') + '</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="' + esc(beat.id) + '">Edit details</button>' +
+      (beat.beat_licenses || []).filter(license => license.is_active).map(license => esc(license.license_code) + ' ' + money(license.price_cents)).join(' · ') +
+      '</p><p class="small muted">Media: ' + (beat.has_mp3 ? 'MP3 ready' : 'MP3 missing') + ' · ' + (beat.has_wav ? 'WAV ready' : 'WAV missing') + ' · ' + (beat.has_stems ? 'Stems ready' : 'No stems') + '</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="' + esc(beat.id) + '">Edit details</button><button class="btn btn-sm btn-ghost" data-action="attach-beat-media" data-beat="' + esc(beat.id) + '" data-title="' + esc(beat.title) + '" data-has-mp3="' + String(Boolean(beat.has_mp3)) + '" data-has-wav="' + String(Boolean(beat.has_wav)) + '" data-premium="' + String((beat.beat_licenses || []).some(license => license.is_active && license.license_code === 'premium')) + '">Attach / replace media</button>' +
       (beat.status === 'published' ? '<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="' + esc(beat.id) + '" data-featured="' + String(Boolean(beat.is_featured)) + '">' + (beat.is_featured ? 'Remove feature' : 'Feature') + '</button><button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="false">Unpublish</button>' :
       '<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="true">Publish</button>') +
       '</div></div></article>'
@@ -2437,6 +2438,11 @@ document.addEventListener('click', async event => {
     else if(action==='cancel-admin-upload') await cancelAdminUpload();
     else if(action==='admin-attach-order-media') openOrderDeliveryModal(button.dataset.order,button.dataset.beat,button.dataset.license,button.dataset.title,button.dataset.hasMp3==='true',button.dataset.hasWav==='true');
     else if(action==='edit-beat') editBeat(button.dataset.beat);
+    else if(action==='attach-beat-media') {
+      const premium = button.dataset.premium === 'true';
+      openOrderDeliveryModal('', button.dataset.beat, premium ? 'premium' : 'basic', button.dataset.title,
+        button.dataset.hasMp3 === 'true', button.dataset.hasWav === 'true');
+    }
     else if(action==='feature-beat') { if(!state.isAdmin) throw new Error('Administrator access is required.'); await api('/api/admin/beats/' + encodeURIComponent(button.dataset.beat) + '/feature',{method:'POST',body:JSON.stringify({featured:button.dataset.featured!=='true'})}); await refreshCatalog(); await loadAdminTab(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
     else if(action==='sync-youtube') await syncYoutube();
