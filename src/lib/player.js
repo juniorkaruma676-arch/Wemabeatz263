@@ -69,8 +69,9 @@ export async function playTrack(track) {
         await unifiedPlayer()?.prepareTrack(String(track.id),validYoutubeId?track.youtube_video_id:null,'song');
         await a.play();
         current = { ...current, source, playing: true, error: null };
-      } catch {
-        current = { ...current, playing: false, error: 'Tap play again to allow audio playback.' };
+      } catch (error) {
+        console.warn('[WEMABEATZ] Existing audio preview could not resume:', error?.message || error);
+        current = { ...current, playing: false, error: 'Audio preview could not resume. Tap Play to retry or switch to Video mode.' };
       }
       onChange(current);
       return;
@@ -87,9 +88,10 @@ export async function playTrack(track) {
       a.load();
       await a.play();
       current.playing = true;
-    } catch {
+    } catch (error) {
+      console.warn('[WEMABEATZ] Audio preview could not start:', error?.message || error);
       current.playing = false;
-      current.error = 'Tap play again to start the audio preview.';
+      current.error = 'Audio preview could not start. Tap Play to retry or switch to Video mode.';
     }
   } else if (source === 'youtube') {
     try {
@@ -98,7 +100,6 @@ export async function playTrack(track) {
       await engine.prepareTrack(String(track.id),track.youtube_video_id,'video');
       current.source='youtube';
       current.playing = true;
-      window.dispatchEvent(new CustomEvent('wema:player-open-expanded'));
     } catch(error) {
       current.playing = false;
       current.error = error instanceof Error ? error.message : 'The YouTube video could not start. Please retry.';
@@ -109,7 +110,6 @@ export async function playTrack(track) {
   }
 
   onChange(current);
-  if(source==='youtube') window.dispatchEvent(new CustomEvent('wema:player-open-expanded'));
   if ('mediaSession' in navigator && 'MediaMetadata' in window) {
     navigator.mediaSession.metadata = new MediaMetadata({ title: track.title || 'WEMABEATZ', artist: track.producer || 'Prod. WemaBeatz', album: 'WEMABEATZ', artwork: [{ src: track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp', sizes: '512x512', type: 'image/webp' }] });
     navigator.mediaSession.setActionHandler('play', () => playTrack(current));
