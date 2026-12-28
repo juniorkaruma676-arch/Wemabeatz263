@@ -9,7 +9,7 @@ const helperUrl = new URL('../functions/_shared/d1-auth.js', import.meta.url);
 test('D1 auth routes cover registration, verification, login, recovery, sessions and Google PKCE', async () => {
   const source = await readFile(authUrl, 'utf8');
   for (const endpoint of [
-    '/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/profile',
+    '/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/profile', '/api/auth/session',
     '/api/auth/verify', '/api/auth/forgot', '/api/auth/reset',
     '/api/auth/resend-verification', '/api/auth/email-status', '/api/auth/health',
     '/api/auth/google', '/api/auth/callback'
@@ -84,4 +84,14 @@ test('D1 auth contract marks successful register/login and reports explicit auth
   assert.match(source, /}, 401, \{ 'cache-control': 'no-store' \}\)/);
   assert.match(source, /authenticated:\s*true/);
   assert.match(source, /path === '\/api\/auth\/profile' && method === 'PUT'/);
+});
+
+test('browser session state uses a no-store D1 session endpoint while strict me returns 401 when logged out', async () => {
+  const auth = await readFile(authUrl, 'utf8');
+  const client = await readFile(new URL('../src/lib/supabase.js', import.meta.url), 'utf8');
+  assert.match(auth, /path === '\/api\/auth\/session' && method === 'GET'/);
+  assert.match(auth, /async function onSession\(request, env\)/);
+  assert.match(auth, /authenticated:\s*Boolean\(user\)/);
+  assert.match(client, /fetch\('\/api\/auth\/session'/);
+  assert.doesNotMatch(client, /fetch\('\/api\/auth\/me'/);
 });
