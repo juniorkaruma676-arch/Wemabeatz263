@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
 
-import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
+import { parseYouTubeAtomFeed, cleanPublicBeatTitle, sanitizePublicYouTubeVideo } from '../functions/api/catalog.js';
 import { extractVideoId, durationSeconds, cleanTitle, parseBpm, parseKey, parseArtists } from '../functions/api/admin/youtube-lookup.js';
 
 
@@ -936,4 +936,39 @@ test('mini-player stays fixed to the viewport and does not reserve layout space 
   assert.match(styles, /\.player-bar\{position:fixed;bottom:0;left:0;right:0/);
   assert.match(styles, /#player-bar\{position:fixed;left:0;right:0;bottom:0\}/);
   assert.doesNotMatch(styles, /#player-bar\{position:relative\}/);
+});
+
+test('WemaBeatz YouTube titles are cleaned without changing meaningful release names', () => {
+  const examples = [
+    ['[FREE] Trap Dancehall Riddim 2026 "SURRENDER" |Skippa Type Beat', 'SURRENDER'],
+    ['Dancehall Riddim Instrumental 2023 |Valiant Type Beat |DESIGNER', 'DESIGNER'],
+    ['Dancehall Riddim Instrumental 2023 |Alkaline Type Beat |WAVES', 'WAVES'],
+    ['Dancehall Riddim Instrumental 2024 ~ SELF BELIEVE', 'SELF BELIEVE'],
+    ['FREE ZIMDANCEHALL RIDDIM INSTRUMENTAL [PASSION FRUIT] #flmobile', 'PASSION FRUIT'],
+    ['Trap Dancehall Riddim 2026 "NEW WHIP" | Skippa Type Beat', 'NEW WHIP']
+  ];
+  for (const [raw, expected] of examples) assert.equal(cleanPublicBeatTitle(raw), expected, raw);
+});
+
+test('public YouTube catalogue payload never forwards raw imported descriptions', () => {
+  const rawDescription = 'Ignore tags #typebeat; unrelated personal links and old contact details';
+  const video = sanitizePublicYouTubeVideo({
+    video_id:'TPrV3eycl_c',
+    title:'Dancehall Riddim Instrumental 2023 |Valiant Type Beat |DESIGNER',
+    description:rawDescription,
+    thumbnail_url:'https://i.ytimg.com/vi/TPrV3eycl_c/hqdefault.jpg'
+  });
+  assert.equal(video.title,'DESIGNER');
+  assert.notEqual(video.description,rawDescription);
+  assert.doesNotMatch(video.description,/Ignore tags|#typebeat|contact details/i);
+  assert.match(video.description,/licence pricing and terms/i);
+});
+
+test('public catalogue selects internal source type only to normalize YouTube beats and strips it from output', async () => {
+  const source = await readFile(join(root,'functions/api/catalog.js'),'utf8');
+  assert.match(source,/youtube_video_id,source_type,status/);
+  assert.match(source,/const \{ source_type: internalSourceType, \.\.\.publicBeat \} = beat/);
+  assert.match(source,/delete source_type|source_type: internalSourceType/);
+  assert.match(source,/youtube: safeYouTube/);
+  assert.match(source,/description: PUBLIC_PREVIEW_DESCRIPTION/);
 });
