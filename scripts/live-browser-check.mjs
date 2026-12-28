@@ -74,6 +74,11 @@ async function open(page, path) {
 }
 
 const desktop = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 });
+desktop.on('request', request => {
+  if (/supabase\.co\/auth|\/auth\/v1\/(?:authorize|token|user)/i.test(request.url())) {
+    errors.push('Unexpected Supabase Auth request: ' + request.url());
+  }
+});
 desktop.on('pageerror', error => errors.push('pageerror: ' + error.message));
 desktop.on('console', message => {
   if (message.type() === 'error') errors.push('console: ' + message.text());
@@ -162,6 +167,18 @@ try {
   assert.equal(await desktop.locator('.google-login').isVisible(), true);
   assert.equal(await desktop.locator('a.auth-terms-link[href="/terms"]').count(), 1);
   assert.equal(await desktop.locator('a.auth-terms-link[href="/terms#privacy"]').count(), 1);
+
+  await desktop.locator('#auth-tab-login').click();
+  await desktop.locator('#auth-email').fill('wema-live-wrong-' + Date.now() + '@example.invalid');
+  await desktop.locator('#auth-password').fill('WrongPassword123!');
+  await desktop.locator('#auth-form button[type="submit"]').click();
+  await desktop.locator('#auth-error').waitFor({ state: 'visible', timeout: 15000 });
+  assert.match(await desktop.locator('#auth-error').innerText(), /Email or password was not accepted/i);
+  assert.equal(await desktop.locator('#active-modal').isVisible(), true);
+  record('Email login form submit / visible D1 invalid-credentials response', 'PASS');
+
+  await desktop.locator('#auth-tab-signup').click();
+  await desktop.locator('#auth-terms').waitFor({ state: 'visible' });
   await desktop.locator('[data-action="close-modal"]').click();
   await desktop.locator('#active-modal').waitFor({ state: 'detached' });
   await restoredLock(desktop, 'Account modal');
@@ -190,6 +207,7 @@ try {
   const authMe = await desktop.request.get(baseUrl + '/api/auth/me');
   assert.equal(authMe.status(), 200, 'D1 auth/me must be routed to Pages Functions.');
   const authMeBody = await authMe.json();
+  assert.equal(authMeBody.authenticated, false, 'A logged-out D1 session must report unauthenticated.');
   assert.equal(authMeBody.user, null, 'A logged-out request must not return a user.');
   const google = await desktop.request.get(baseUrl + '/api/auth/google', { maxRedirects: 0 });
   assert.ok([302, 503].includes(google.status()), 'Google OAuth should redirect when configured or return explicit 503 while secrets are absent; got ' + google.status());
