@@ -24,14 +24,13 @@ if (CONFIG.supabaseUrl && CONFIG.supabaseAnonKey) {
 export const supabase = client;
 
 export async function currentSession() {
-  const response = await fetch('/api/auth/me', {
+  const response = await fetch('/api/auth/session', {
     method: 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
     headers: { accept: 'application/json' }
   });
   if (!response.ok) {
-    if (response.status === 401) return null;
     throw new Error('Your WEMABEATZ session could not be checked. Refresh the page and try again.');
   }
   const data = await response.json();
