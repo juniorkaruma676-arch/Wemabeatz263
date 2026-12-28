@@ -20,7 +20,7 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedRelease = "wema-20261228-r12";
+  const expectedRelease = "wema-20261228-r13";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
   let lastRelease = "";
@@ -166,10 +166,29 @@ try {
   assert.equal(await desktop.locator('a.auth-terms-link[href="/terms#privacy"]').count(), 1);
 
   await desktop.locator('#auth-tab-login').click();
+  await desktop.locator('#auth-form').waitFor({ state: 'visible' });
   await desktop.locator('#auth-email').fill('wema-live-wrong-' + Date.now() + '@example.invalid');
   await desktop.locator('#auth-password').fill('WrongPassword123!');
+  await desktop.evaluate(() => {
+    document.documentElement.dataset.wemaSubmitCaptured = 'false';
+    document.addEventListener('submit', event => {
+      if (event.target?.id === 'auth-form') document.documentElement.dataset.wemaSubmitCaptured = 'true';
+    }, true);
+  });
+  const loginResponsePromise = desktop.waitForResponse(
+    response => new URL(response.url()).pathname === '/api/auth/login',
+    { timeout: 15000 }
+  ).catch(() => null);
   await desktop.locator('#auth-form button[type="submit"]').click();
-  await desktop.locator('#auth-error').waitFor({ state: 'visible', timeout: 15000 });
+  const loginResponse = await loginResponsePromise;
+  const loginResponseText = loginResponse ? await loginResponse.text() : null;
+  record('Email login request diagnostic', {
+    formSubmitEvent: await desktop.locator('html').getAttribute('data-wema-submit-captured'),
+    responseStatus: loginResponse?.status() || null,
+    responseBody: loginResponseText
+  });
+  if (!loginResponse) throw new Error('Email login submit did not issue POST /api/auth/login.');
+  await desktop.locator('#auth-error').waitFor({ state: 'visible', timeout: 10000 });
   assert.match(await desktop.locator('#auth-error').innerText(), /Email or password was not accepted/i);
   assert.equal(await desktop.locator('#active-modal').isVisible(), true);
   record('Email login form submit / visible D1 invalid-credentials response', 'PASS');
