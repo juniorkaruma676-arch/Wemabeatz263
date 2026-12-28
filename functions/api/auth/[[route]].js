@@ -511,11 +511,34 @@ async function onGoogleCallback(request, env) {
 }
 
 export async function onRequest({ request, env }) {
-  if (!env.DB) return errorJson('Cloudflare D1 identity storage is unavailable.', 503);
   try {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '');
     const method = request.method.toUpperCase();
+
+    if (path === '/api/auth/health' && method === 'GET') {
+      let d1 = 'ok';
+      let status = 200;
+      try {
+        if (!env.DB) throw new Error('D1 binding is missing.');
+        await env.DB.prepare('SELECT 1 AS ok').first();
+      } catch (error) {
+        d1 = 'unavailable';
+        status = 503;
+        console.error('[WEMABEATZ] Auth health D1 probe failed:', {
+          message: String(error?.message || 'D1 health probe failed').slice(0, 160)
+        });
+      }
+      return json({
+        d1,
+        google_client_id_set: Boolean(String(env.GOOGLE_CLIENT_ID || '').trim()),
+        google_client_secret_set: Boolean(String(env.GOOGLE_CLIENT_SECRET || '').trim()),
+        resend_set: Boolean(String(env.RESEND_API_KEY || '').trim()),
+        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim())
+      }, status, { 'cache-control': 'no-store' });
+    }
+
+    if (!env.DB) return errorJson('Cloudflare D1 identity storage is unavailable.', 503);
     if (path === '/api/auth/register' && method === 'POST') return await onRegister(request, env);
     if (path === '/api/auth/login' && method === 'POST') return await onLogin(request, env);
     if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
