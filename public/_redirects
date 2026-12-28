@@ -1,1 +1,2 @@
-/* /index.html 200
+# Cloudflare Pages automatically serves index.html for SPA deep links when no 404.html exists.
+# Keep /api/* routed to Pages Functions; do not add a catch-all rewrite that loops.

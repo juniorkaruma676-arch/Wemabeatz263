@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const redirectsUrl = new URL('../public/_redirects', import.meta.url);
+const headersUrl = new URL('../public/_headers', import.meta.url);
+
+test('Pages SPA fallback does not contain the rejected catch-all rewrite', async () => {
+  const redirects = await readFile(redirectsUrl, 'utf8');
+
+  assert.match(redirects, /Cloudflare Pages automatically serves index\.html/i);
+  assert.doesNotMatch(redirects, /^\s*\/\*\s+\/index\.html\s+200\s*$/m);
+});
+
+test('production security headers allow required WEMABEATZ media and identity origins', async () => {
+  const headers = await readFile(headersUrl, 'utf8');
+  const csp = headers.match(/^\s*Content-Security-Policy:\s*(.+)$/m)?.[1] || '';
+
+  assert.ok(csp, 'Content-Security-Policy must be present');
+  assert.match(csp, /frame-src[^;]*youtube-nocookie\.com/i);
+  assert.match(csp, /script-src[^;]*accounts\.google\.com/i);
+  assert.match(csp, /connect-src[^;]*supabase\.co/i);
+  assert.match(csp, /connect-src[^;]*r2\.dev/i);
+  assert.match(csp, /font-src[^;]*fonts\.gstatic\.com/i);
+  assert.match(csp, /object-src\s+'none'/i);
+});
