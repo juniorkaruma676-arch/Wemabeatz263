@@ -1279,8 +1279,9 @@ async function loadAccountData() {
   }
 }
 
-async function uploadOrderDeliveryFile() {
-  throw new Error('Order delivery files now use Cloudflare R2 private storage. The R2 bucket and MEDIA_BUCKET binding must be activated before these files can be uploaded.');
+async function uploadOrderDeliveryFile(file, purpose, beatId, mediaType) {
+  await uploadD1R2File(file, purpose, mediaType, null, beatId);
+  return true;
 }
 
 function openOrderDeliveryModal(orderId,beatId,licenseCode,title,hasMp3,hasWav){
@@ -1294,35 +1295,42 @@ function openOrderDeliveryModal(orderId,beatId,licenseCode,title,hasMp3,hasWav){
   showModal('Attach delivery files · '+title,body);
 }
 
-async function saveOrderDeliveryMedia(form){
-  if(!supabase||!state.isAdmin)throw new Error('Administrator authentication is required.');
-  const fd=new FormData(form),orderId=String(fd.get('order_id')||''),beatId=String(fd.get('beat_id')||''),licenseCode=String(fd.get('license_code')||'');
-  const hasMp3=fd.get('has_mp3')==='true',hasWav=fd.get('has_wav')==='true',premium=licenseCode==='premium';
-  const mp3=adminFileFor('fulfil_master_mp3',fd),wav=adminFileFor('fulfil_master_wav',fd),stems=adminFileFor('fulfil_stems',fd);
-  if(!mp3?.size&&!wav?.size&&!stems?.size)throw new Error('Choose at least one delivery file to attach.');
-  if(mp3&&(!/\.mp3$/i.test(mp3.name)||mp3.size>100*1024*1024||!['audio/mpeg','audio/mp3'].includes(inferUploadMime(mp3))))throw new Error('Master MP3 must be a valid MP3 file no larger than 100 MiB.');
-  if(wav&&(!/\.wav$/i.test(wav.name)||wav.size>100*1024*1024||!['audio/wav','audio/x-wav'].includes(inferUploadMime(wav))))throw new Error('Master WAV must be a valid WAV file no larger than 100 MiB.');
-  if(stems&&(!/\.(zip|rar|7z)$/i.test(stems.name)||stems.size>100*1024*1024))throw new Error('Stems must be a ZIP, RAR or 7Z archive no larger than 100 MiB.');
-  if(!hasMp3&&!mp3)throw new Error('Upload the original MP3 master before confirming this order.');
-  if(premium&&!hasWav&&!wav)throw new Error('This Premium order also requires the original WAV master.');
-  if(stems&&!(hasWav||wav))throw new Error('Stems can only be attached when a Premium WAV master exists.');
-  adminUploadCancelRequested=false;
-  const uploaded=[];
-  try{
-    const mp3Path=mp3?await uploadOrderDeliveryFile('fulfil_master_mp3','beat-masters',mp3,beatId,'mp3'):null;if(mp3Path)uploaded.push({bucket:'beat-masters',path:mp3Path});
-    const wavPath=wav?await uploadOrderDeliveryFile('fulfil_master_wav','beat-masters',wav,beatId,'wav'):null;if(wavPath)uploaded.push({bucket:'beat-masters',path:wavPath});
-    const ext=stems?stems.name.split('.').pop().toLowerCase():null;
-    const stemsPath=stems?await uploadOrderDeliveryFile('fulfil_stems','beat-stems',stems,beatId,ext):null;if(stemsPath)uploaded.push({bucket:'beat-stems',path:stemsPath});
-    const {error}=await supabase.rpc('admin_attach_beat_media',{p_beat_id:beatId,p_master_mp3_path:mp3Path,p_master_wav_path:wavPath,p_stems_path:stemsPath});
-    if(error)throw error;
-    clearAdminFiles(form);resetAdminUploadProgress('Delivery media attached successfully.');closeModal();await refreshCatalog();await loadAdminTab();
-    toast('Original delivery files attached. The order can now be confirmed after payment verification.','success',6500);
-  }catch(error){
-    if(uploaded.length)await Promise.allSettled(uploaded.map(file=>supabase.storage.from(file.bucket).remove([file.path])));
-    if(error?.name==='AbortError'||adminUploadCancelRequested){resetAdminUploadProgress('Upload cancelled. Your selected files have been kept so you can retry.');return;}
-    throw error;
-  }finally{adminUploadCancelRequested=false;activeTusUploads.clear();}
+async function saveOrderDeliveryMedia(form) {
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  const fd = new FormData(form);
+  const beatId = String(fd.get('beat_id') || '');
+  const licenseCode = String(fd.get('license_code') || '');
+  const hasMp3 = fd.get('has_mp3') === 'true';
+  const hasWav = fd.get('has_wav') === 'true';
+  const premium = licenseCode === 'premium';
+  const mp3 = adminFileFor('fulfil_master_mp3', fd);
+  const wav = adminFileFor('fulfil_master_wav', fd);
+  const stems = adminFileFor('fulfil_stems', fd);
+  if (!mp3?.size && !wav?.size && !stems?.size) throw new Error('Choose at least one delivery file to attach.');
+  if (mp3 && (!/\.mp3$/i.test(mp3.name) || mp3.size > 100 * 1024 * 1024 || !['audio/mpeg', 'audio/mp3'].includes(inferUploadMime(mp3)))) throw new Error('Master MP3 must be a valid MP3 file no larger than 100 MiB.');
+  if (wav && (!/\.wav$/i.test(wav.name) || wav.size > 100 * 1024 * 1024 || !['audio/wav', 'audio/x-wav'].includes(inferUploadMime(wav)))) throw new Error('Master WAV must be a valid WAV file no larger than 100 MiB.');
+  if (stems && (!/\.(zip|rar|7z)$/i.test(stems.name) || stems.size > 100 * 1024 * 1024)) throw new Error('Stems must be a ZIP, RAR or 7Z archive no larger than 100 MiB.');
+  if (!hasMp3 && !mp3) throw new Error('Upload the original MP3 master before confirming this order.');
+  if (premium && !hasWav && !wav) throw new Error('This Premium order also requires the original WAV master.');
+  if (stems && !(hasWav || wav)) throw new Error('Stems can only be attached when a Premium WAV master exists.');
+  const button = form.querySelector('[type="submit"]');
+  if (button) { button.disabled = true; button.textContent = 'Uploading delivery media…'; }
+  try {
+    if (mp3) await uploadOrderDeliveryFile(mp3, 'beat-masters', beatId, 'mp3');
+    if (wav) await uploadOrderDeliveryFile(wav, 'beat-masters', beatId, 'wav');
+    if (stems) await uploadOrderDeliveryFile(stems, 'beat-stems', beatId, 'stems');
+    clearAdminFiles(form);
+    resetAdminUploadProgress('Delivery files are attached in D1/R2.');
+    closeModal();
+    await refreshCatalog();
+    await loadAdminTab();
+    toast('Original delivery files attached. The order can now be reviewed after payment verification.', 'success', 6500);
+  } finally {
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Upload and attach to order'; }
+    adminUploadCancelRequested = false;
+  }
 }
+
 async function loadAdminTab() {
   if (!state.isAdmin) return;
   if (state.adminTab === 'youtube') {
@@ -1564,18 +1572,19 @@ function openManualPayment(order, method) {
   showModal('Complete manual payment', body);
 }
 
-async function uploadD1R2File(file, purpose, mediaType, orderId) {
-  if (!(file instanceof File) || file.size <= 0) throw new Error('Choose a payment proof file.');
+async function uploadD1R2File(file, purpose, mediaType, orderId = null, beatId = null) {
+  if (!(file instanceof File) || file.size <= 0) throw new Error('Choose a valid file before uploading.');
   const session = await currentSession();
-  if (!session) throw new Error('Sign in to upload payment proof.');
+  if (!session) throw new Error('Sign in to upload private media.');
   const start = await api('/api/storage/multipart/start', {
     method: 'POST',
     body: JSON.stringify({
       purpose,
       media_type: mediaType,
-      order_id: orderId,
+      order_id: orderId || undefined,
+      beat_id: beatId || undefined,
       file_name: file.name,
-      content_type: file.type || 'application/octet-stream',
+      content_type: inferUploadMime(file),
       size_bytes: file.size
     })
   });
@@ -1599,7 +1608,7 @@ async function uploadD1R2File(file, purpose, mediaType, orderId) {
       body: JSON.stringify({ upload_id: start.upload_id, part_number: partNumber, etag, size_bytes: chunk.size })
     });
     const status = $('#checkout-status') || $('#manual-proof-form .form-help');
-    if (status) status.textContent = 'Securely uploading proof: ' + Math.round(partNumber / totalParts * 100) + '%';
+    if (status) status.textContent = 'Securely uploading ' + file.name + ': ' + Math.round(partNumber / totalParts * 100) + '%';
   }
   await api('/api/storage/multipart/complete', {
     method: 'POST',
