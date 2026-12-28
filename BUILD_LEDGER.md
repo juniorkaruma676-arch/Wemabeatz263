@@ -1091,3 +1091,16 @@ The live migration history now contains 19 versions.
 - External Google sign-in, provider credential validation, Supabase redirect allowlist, SMTP sender DNS validation and real mailbox delivery remain **MANUAL-DASHBOARD-STEP**.
 - No database migration or production secret change was applied in this pass.
 
+### Additional critical/server/player pass — 2026-12-28
+
+- `functions/_shared/supabase.js`: exported the canonical `serviceKey(env)` resolver. It accepts the currently configured server-side `SUPABASE_SECRET_KEY` and the legacy `SUPABASE_SERVICE_ROLE_KEY`, while retaining the rule that modern secret keys are not sent as JWT Bearer tokens.
+- `functions/api/download.js`: removed the inconsistent hard requirement for only `SUPABASE_SERVICE_ROLE_KEY`; signed storage requests now use the shared resolver. Customer-facing download failures are sanitized; diagnostic context is written to server logs without exposing a key or bucket path.
+- `functions/api/admin/youtube-lookup.js`: replaced three empty catch blocks in the Data API → saved catalogue → oEmbed fallback chain with labelled warning/error logs. Fallback still continues after each source failure.
+- `src/styles.css`: corrected the late `#player-bar{position:relative}` override to `position:fixed;left:0;right:0;bottom:0`. The bar remains a viewport overlay and no longer occupies document flow while translated off-screen.
+- `tests/platform.test.js`: added tests for shared secret resolution, logged YouTube fallback, and fixed mini-player positioning.
+- Latest PR CI run #259: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52234150894 — **75 tests passed, 0 failed; Cloudflare Pages build passed**.
+- Latest preview: https://c38af3d2.wemabeatz263.pages.dev (active deployment for branch head `550dc2e5680b4ee922f888e0e458dea843aa555f`).
+- **BUG-02 status remains partially unverified:** the deployed Pages environment lists `SUPABASE_SECRET_KEY` as a secret and all shared helpers read it, but secret values are masked and the Admin Overview / YouTube pages have not been replayed in a live browser. The download mismatch is fixed; no claim is made that the exact Admin toast is conclusively resolved until a real admin request is observed.
+- **Player status remains partially verified:** markup contains one expanded close button; mode code hides the inactive media surface, and switching to Song destroys the YouTube iframe. The close/stop event, duplicate-open fix and mini-player positioning have source-level regression coverage. Actual playback, audio policy behavior, timer accuracy and iPhone Safari rendering remain manual/browser tests.
+- PR #1 remains unmerged. Production `main` and `https://wemabeatz263.pages.dev` are not changed by this preview deployment.
+
