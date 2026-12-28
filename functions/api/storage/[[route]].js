@@ -121,7 +121,7 @@ function extension(value) {
   return match ? match[1] : 'bin';
 }
 
-function contentTypeFor(purpose, mediaType, contentType) {
+function contentTypeFor(purpose, mediaType, contentType, fileName) {
   const supplied = String(contentType || '').slice(0, 120);
   if (purpose === 'beat-masters' && mediaType === 'mp3' && !/^audio\/(mpeg|mp3)$/i.test(supplied)) {
     throw Object.assign(new Error('The master MP3 must use an audio/mpeg content type.'), { status: 400 });
@@ -129,7 +129,7 @@ function contentTypeFor(purpose, mediaType, contentType) {
   if (purpose === 'beat-masters' && mediaType === 'wav' && !/^audio\/(wav|x-wav)$/i.test(supplied)) {
     throw Object.assign(new Error('The WAV master must use an audio/wav content type.'), { status: 400 });
   }
-  if (purpose === 'beat-stems' && !/\.(zip|rar|7z)$/i.test(String(mediaType || ''))) {
+  if (purpose === 'beat-stems' && !/\.(zip|rar|7z)$/i.test(String(fileName || ''))) {
     throw Object.assign(new Error('The stems archive format is invalid.'), { status: 400 });
   }
   if (purpose === 'beat-artwork' && !/^image\/(jpeg|png|webp)$/i.test(supplied)) {
@@ -197,7 +197,7 @@ async function startUpload(request, env, user) {
   const settings = config(env);
   const filename = safeFilename(body.file_name);
   const ext = extension(filename);
-  const mime = contentTypeFor(purpose, mediaType, body.content_type);
+  const mime = contentTypeFor(purpose, mediaType, body.content_type, filename);
   const uploadRecordId = crypto.randomUUID();
   const objectId = crypto.randomUUID();
   const key = purpose + '/' + (purpose === 'payment-proofs' ? user.id + '/' + orderId + '/' : beatId ? beatId + '/' : '') + objectId + '.' + ext;
