@@ -20,22 +20,22 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedHash = "sha256-5qqYlxIcAw3eXjxIedJLGvjXJ5hhqi6+82/Xee9t+Hs=";
+  const expectedRelease = "wema-20261228-r6";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
-  let lastCsp = "";
+  let lastRelease = "";
   while (Date.now() < deadline) {
     try {
       const response = await fetch(baseUrl, { redirect: 'follow', cache: 'no-store' });
       lastStatus = response.status;
-      lastCsp = response.headers.get('content-security-policy') || '';
-      if (response.ok && lastCsp.includes(expectedHash)) return;
+      lastRelease = response.headers.get('x-wema-release') || '';
+      if (response.ok && lastRelease === expectedRelease) return;
     } catch (error) {
-      lastCsp = error.message || String(error);
+      lastRelease = error.message || String(error);
     }
     await new Promise(resolve => setTimeout(resolve, 5000));
   }
-  throw new Error('Latest Pages deployment did not reach the canonical host before browser verification. HTTP ' + lastStatus + '; CSP check: ' + lastCsp.slice(0, 300));
+  throw new Error('Latest Pages deployment did not reach the canonical host before browser verification. HTTP ' + lastStatus + '; release marker: ' + lastRelease.slice(0, 300));
 }
 
 await waitForLatestDeployment();
