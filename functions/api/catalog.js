@@ -112,6 +112,13 @@ export function cleanPublicBeatTitle(rawTitle) {
   return cleaned.slice(0, 120) || 'WEMABEATZ Production';
 }
 
+export function resolvePublicBeatTitle(beat, sourceVideo) {
+  const sourceType = String(beat?.source_type || '').toLowerCase();
+  const isYouTubeSynced = sourceType === 'youtube' || sourceType === 'hybrid' || (!sourceType && Boolean(beat?.youtube_video_id));
+  if (!isYouTubeSynced) return String(beat?.title || 'Untitled beat');
+  return cleanPublicBeatTitle(sourceVideo?.title || beat?.title);
+}
+
 export function sanitizePublicYouTubeVideo(video) {
   return {
     ...video,
@@ -207,9 +214,7 @@ export async function onRequestGet({ env }) {
       const isYouTubeSynced = internalSourceType === 'youtube' || Boolean(beat.youtube_video_id);
       return {
         ...publicBeat,
-        title: isYouTubeSynced && sourceVideo?.title
-          ? cleanPublicBeatTitle(sourceVideo.title)
-          : cleanPublicBeatTitle(beat.title),
+        title: resolvePublicBeatTitle(beat, sourceVideo),
         licenses: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).map((x) => ({
           id: x.id,
           code: x.license_code,
