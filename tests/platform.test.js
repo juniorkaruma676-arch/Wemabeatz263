@@ -930,3 +930,10 @@ test('YouTube metadata fallback chain logs each failure rather than silently dis
   assert.match(lookup,/failedSources:failures/);
   assert.doesNotMatch(lookup,/catch\s*\{\s*\}/);
 });
+
+test('mini-player stays fixed to the viewport and does not reserve layout space while hidden', async () => {
+  const styles = await readFile(join(root,'src/styles.css'),'utf8');
+  assert.match(styles, /\.player-bar\{position:fixed;bottom:0;left:0;right:0/);
+  assert.match(styles, /#player-bar\{position:fixed;left:0;right:0;bottom:0\}/);
+  assert.doesNotMatch(styles, /#player-bar\{position:relative\}/);
+});
