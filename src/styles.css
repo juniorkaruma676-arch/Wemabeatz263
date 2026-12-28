@@ -1233,3 +1233,34 @@ html.wema-loader-seen #app-loader{display:none!important}
 .admin-upload-progress progress{width:100%;height:10px;accent-color:var(--gold)}
 .admin-upload-progress p{margin:0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 .admin-upload-progress button{justify-self:start;min-height:40px}
+
+/* Mobile interaction and input sizing: avoid browser auto-zoom and preserve accessible tap targets. */
+body input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+body select,
+body textarea {
+  font-size: max(16px, 1rem);
+  touch-action: manipulation;
+}
+body button,
+body a,
+body input,
+body select,
+body textarea {
+  touch-action: manipulation;
+}
+.icon-btn,
+.btn,
+.chip {
+  min-height: 44px;
+}
+.icon-btn {
+  min-width: 44px;
+}
+@media (max-width: 640px) {
+  .nav-actions .icon-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
