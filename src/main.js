@@ -1839,8 +1839,96 @@ async function setBeatVisibility(beatId, published) {
   toast(published ? 'Beat published.' : 'Beat unpublished. Historic orders and licences remain intact.', 'success');
 }
 
-async function adminUpload() {
-  throw new Error('Admin beat publishing has not yet been migrated to the D1/R2 publishing pipeline. No files were uploaded or changed. Please do not retry until the Cloudflare media bucket is activated and the D1 publishing endpoint is deployed.');
+async function adminUpload(form) {
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  const fd = new FormData(form);
+  const title = String(fd.get('title') || '').trim();
+  const genre = String(fd.get('genre') || '').trim();
+  const bpmRaw = String(fd.get('bpm') || '').trim();
+  const bpm = bpmRaw ? Number(bpmRaw) : null;
+  const basicPrice = Number(fd.get('basic_price'));
+  const premiumPrice = Number(fd.get('premium_price'));
+  const youtubeId = String(fd.get('youtube_video_id') || '').trim();
+  const cover = adminFileFor('cover', fd);
+  const preview = adminFileFor('preview', fd);
+  const mp3 = adminFileFor('master_mp3', fd);
+  const wav = adminFileFor('master_wav', fd);
+  const stems = adminFileFor('stems', fd);
+  if (title.length < 2 || title.length > 120) throw new Error('Beat title must contain 2–120 characters.');
+  if (genre.length < 2 || genre.length > 40) throw new Error('Genre must contain 2–40 characters.');
+  if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) throw new Error('BPM must be a whole number between 40 and 240.');
+  if (!Number.isFinite(basicPrice) || basicPrice < 0.99 || Math.round(basicPrice * 100) % 100 !== 99) throw new Error('Basic licence price must be positive and end in .99.');
+  if (!Number.isFinite(premiumPrice) || premiumPrice < 0.99 || Math.round(premiumPrice * 100) % 100 !== 99) throw new Error('Premium licence price must be positive and end in .99.');
+  if (youtubeId && !/^[A-Za-z0-9_-]{11}$/.test(youtubeId)) throw new Error('YouTube video ID must contain exactly 11 valid characters.');
+  if (!(cover instanceof File) || !cover.size) throw new Error('Select cover artwork before publishing.');
+  if (!(preview instanceof File) || !preview.size) throw new Error('Select an audio preview before publishing.');
+  if (!(mp3 instanceof File) || !mp3.size) throw new Error('Select the private master MP3 before publishing.');
+  if (cover.size > 8 * 1024 * 1024 || !/^image\/(jpeg|png|webp)$/i.test(inferUploadMime(cover))) throw new Error('Cover artwork must be JPEG, PNG or WebP and no larger than 8 MiB.');
+  if (preview.size > 35 * 1024 * 1024 || !/^audio\//i.test(inferUploadMime(preview))) throw new Error('Audio preview must be a supported audio file no larger than 35 MiB.');
+  if (mp3.size > 100 * 1024 * 1024 || !['audio/mpeg','audio/mp3'].includes(inferUploadMime(mp3))) throw new Error('Master MP3 must be a valid MP3 file no larger than 100 MiB.');
+  if (wav && (wav.size > 100 * 1024 * 1024 || !['audio/wav','audio/x-wav'].includes(inferUploadMime(wav)))) throw new Error('Master WAV must be a valid WAV file no larger than 100 MiB.');
+  if (stems && (stems.size > 100 * 1024 * 1024 || !/\.(zip|rar|7z)$/i.test(stems.name))) throw new Error('Stems must be a ZIP, RAR or 7Z archive no larger than 100 MiB.');
+  if (stems && !wav) throw new Error('Trackout stems can only be published together with a Premium WAV master.');
+
+  const button = form.querySelector('[type="submit"]');
+  if (button) { button.disabled = true; button.textContent = 'Checking secure storage…'; }
+  adminUploadCancelRequested = false;
+  let beatId = '';
+  try {
+    const storage = await api('/api/storage/status');
+    if (storage.enabled !== true) throw new Error('Cloudflare R2 private media storage is not active. No beat draft was created. Activate the R2 bucket and MEDIA_BUCKET binding, then retry.');
+    if (button) button.textContent = 'Creating secure D1 draft…';
+    const draft = await api('/api/admin/beats', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        featured_artist: String(fd.get('featured_artist') || '').trim(),
+        youtube_video_id: youtubeId,
+        genre,
+        bpm,
+        musical_key: String(fd.get('musical_key') || '').trim(),
+        description: String(fd.get('description') || '').trim(),
+        featured: fd.get('featured') === 'true',
+        basic_price_cents: Math.round(basicPrice * 100),
+        premium_price_cents: Math.round(premiumPrice * 100)
+      })
+    });
+    beatId = draft.beat_id;
+    if (!beatId) throw new Error('D1 did not return the new draft identifier.');
+    const uploads = [
+      { file: cover, purpose: 'beat-artwork', mediaType: 'cover', label: 'cover artwork' },
+      { file: preview, purpose: 'beat-previews', mediaType: 'preview', label: 'audio preview' },
+      { file: mp3, purpose: 'beat-masters', mediaType: 'mp3', label: 'private MP3 master' }
+    ];
+    if (wav) uploads.push({ file: wav, purpose: 'beat-masters', mediaType: 'wav', label: 'private WAV master' });
+    if (stems) uploads.push({ file: stems, purpose: 'beat-stems', mediaType: 'stems', label: 'private stems archive' });
+    for (let index = 0; index < uploads.length; index += 1) {
+      const item = uploads[index];
+      if (button) button.textContent = 'Uploading ' + item.label + ' (' + (index + 1) + '/' + uploads.length + ')…';
+      await uploadD1R2File(item.file, item.purpose, item.mediaType, null, beatId);
+    }
+    if (button) button.textContent = 'Verifying media and publishing…';
+    await api('/api/admin/beats/' + encodeURIComponent(beatId) + '/visibility', {
+      method: 'POST',
+      body: JSON.stringify({ published: true })
+    });
+    clearAdminFiles(form);
+    form.reset();
+    resetAdminUploadProgress('Beat and licensed media published to the D1/R2 store.');
+    await refreshCatalog();
+    await loadAdminTab();
+    renderPage();
+    toast('Beat published. Masters and media are stored in Cloudflare R2.', 'success', 6500);
+  } catch (error) {
+    if (beatId) {
+      const status = $('#admin-upload-status');
+      if (status) status.textContent = 'A D1 draft was created (' + beatId + '). Upload did not finish: ' + (error.message || 'Storage error') + '. The draft and any completed media remain in D1 so nothing is silently discarded.';
+    }
+    throw error;
+  } finally {
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Upload and publish beat'; }
+    adminUploadCancelRequested = false;
+  }
 }
 
 async function submitProfileChangeRequest(form) {
