@@ -9,7 +9,7 @@ const helperUrl = new URL('../functions/_shared/d1-auth.js', import.meta.url);
 test('D1 auth routes cover registration, verification, login, recovery, sessions and Google PKCE', async () => {
   const source = await readFile(authUrl, 'utf8');
   for (const endpoint of [
-    '/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/me',
+    '/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/me', '/api/auth/profile',
     '/api/auth/verify', '/api/auth/forgot', '/api/auth/reset',
     '/api/auth/resend-verification', '/api/auth/email-status', '/api/auth/health',
     '/api/auth/google', '/api/auth/callback'
@@ -75,4 +75,11 @@ test('D1 auth health endpoint exposes only secret-presence booleans and probes D
   }
   assert.doesNotMatch(source, /google_client_secret:\s*env\.GOOGLE_CLIENT_SECRET/);
   assert.doesNotMatch(source, /google_client_id:\s*env\.GOOGLE_CLIENT_ID/);
+});
+
+test('D1 auth contract marks successful register/login and reports explicit authentication state', async () => {
+  const source = await readFile(authUrl, 'utf8');
+  assert.match(source, /ok:\s*true/);
+  assert.match(source, /authenticated:\s*Boolean\(user\)/);
+  assert.match(source, /path === '\/api\/auth\/profile' && method === 'PUT'/);
 });
