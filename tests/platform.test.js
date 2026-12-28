@@ -1032,7 +1032,15 @@ test('D1 and R2 secure upload flow rejects unavailable admin publishing without 
   assert.match(main, /multipart\/complete/);
   assert.match(storage, /requireD1User\(request, env\)/);
   assert.match(storage, /R2_NOT_ENABLED/);
-  assert.match(main, /Admin beat publishing has not yet been migrated to the D1\/R2 publishing pipeline/);
+  assert.match(main, /api\('\/api\/storage\/status'\)/);
+  assert.match(main, /api\('\/api\/admin\/beats'/);
+  assert.match(main, /include_premium: Boolean\(wav\)/);
+  assert.match(main, /uploadD1R2File\(item\.file, item\.purpose, item\.mediaType, null, beatId\)/);
+  assert.match(main, /status: 'draft'/);
+  assert.match(main, /api\('\/api\/admin\/beats\/' \+ encodeURIComponent\(beatId\) \+ '\/visibility'/);
+  const adminBeats = await readFile(join(root, 'functions/api/admin/beats/[[route]].js'), 'utf8');
+  assert.match(adminBeats, /body\.include_premium === true/);
+  assert.match(adminBeats, /INSERT INTO beat_licenses/);
 });
 
 test('Admin file selection survives SPA form redraws and cleans up preview URLs', async () => {
