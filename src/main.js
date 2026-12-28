@@ -940,7 +940,7 @@ function openAuth(tab = 'login', notice = '') {
     : '<p class="form-help auth-provider-note">Google sign-in is temporarily unavailable. You can still use your email and password.</p>';
 
   const signupTerms = tab === 'signup'
-    ? '<div class="form-field full"><label class="checkbox-row"><input name="terms" type="checkbox" required> <span>I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and have read the <a href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy information</a>.</span></label></div>'
+    ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"> <span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer" aria-label="Open WEMABEATZ Terms and Conditions in a new tab">WEMABEATZ Terms &amp; Conditions</a> and have read the <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer" aria-label="Open the WEMABEATZ Privacy information in a new tab">Privacy information</a>.</span></label></div>'
     : '';
 
   const body = [
@@ -964,7 +964,7 @@ function openAuth(tab = 'login', notice = '') {
     '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">' + (tab === 'login' ? 'Sign in' : 'Create account') + '</button></div>',
     '</div></form></div>',
     tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : '',
-    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Use the email address and password registered to your WEMABEATZ account.') + '</p>'
+    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'After creating your account, check your inbox for the WEMABEATZ confirmation link.' : 'Email addresses are not case-sensitive. If your password is not accepted, use Forgot password? to reset your existing account.') + '</p>'
   ].join('');
 
   showModal('WEMABEATZ account', body);
@@ -1014,7 +1014,19 @@ async function handleAuthSubmit(form) {
       return;
     }
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    if (error) {
+      const message = String(error.message || '').toLowerCase();
+      if (/invalid login credentials|invalid credentials|email or password/.test(message)) {
+        throw new Error('That email and password were not accepted. Check the email address, or use Forgot password? to reset your existing WEMABEATZ account. Do not create a duplicate account.');
+      }
+      if (/email not confirmed|email_not_confirmed/.test(message)) {
+        throw new Error('This email address still needs confirmation. Open the WEMABEATZ confirmation email, including your spam folder, then sign in again.');
+      }
+      if (/too many requests|rate limit/.test(message)) {
+        throw new Error('There have been too many sign-in attempts. Wait a little before trying again, or reset your password.');
+      }
+      throw error;
+    }
     if (!data.session) throw new Error('Sign-in did not create a session. Please try again.');
     await refreshUser();
     closeModal();
@@ -2091,7 +2103,16 @@ document.addEventListener('click', async event => {
         provider: 'google',
         options: { redirectTo }
       });
-      if (error) throw new Error('Google sign-in could not start. Please try again or use email sign-in.');
+      if (error) {
+        const message = String(error.message || '');
+        if (/missing OAuth secret|unsupported provider/i.test(message)) {
+          throw new Error('Google sign-in is not configured in Supabase yet. The Google OAuth Client ID and Client Secret must be saved under Authentication → Sign In / Providers → Google. Email sign-in remains available.');
+        }
+        if (/provider.*not enabled/i.test(message)) {
+          throw new Error('Google sign-in is disabled in Supabase. Enable the Google provider under Authentication → Sign In / Providers.');
+        }
+        throw new Error('Google sign-in could not start. Please try again or use email sign-in.');
+      }
     }
     else if(action==='forgot-password') forgotPassword();
     else if(action==='resend-otp') { const {error}=await supabase.auth.resend({type:'signup',email:button.dataset.email}); if(error) throw error; toast('Verification email requested again.','success'); }
@@ -2225,6 +2246,13 @@ async function completeAuthCallback() {
   const url = new URL(window.location.href);
   const params = url.searchParams;
   if (params.has('error') || params.has('error_description')) {
+    const providerError = String(params.get('error_description') || params.get('error') || '');
+    if (/missing OAuth secret|unsupported provider/i.test(providerError)) {
+      throw new Error('Google sign-in is not configured in Supabase yet. The Google OAuth Client ID and Client Secret must be saved under Authentication → Sign In / Providers → Google.');
+    }
+    if (/access_denied|user_cancelled/i.test(providerError)) {
+      throw new Error('Google sign-in was cancelled. You can try again or use email and password.');
+    }
     throw new Error('Google or email verification could not complete. Please start sign-in again.');
   }
   if (!supabase) throw new Error('Account services are unavailable. Please contact WEMABEATZ support.');

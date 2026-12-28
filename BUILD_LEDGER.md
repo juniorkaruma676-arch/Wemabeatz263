@@ -1151,3 +1151,27 @@ This verifies consistency of configured link targets, not the existence of the e
 The purchase confirmation RPC records successfully reviewed purchases with status `approved` (and the auto-approved Free Non-Profit path uses `auto_approved`), while parts of the Account UI and payment-return page only recognised `paid`. That hid licensed-beat counts and download/license document actions after successful Admin approval even though the download authorisation RPC allowed the approved status.
 
 `src/main.js` now recognises `paid`, `approved`, and `auto_approved` for the licensed-beat KPI, completed-order styling, purchased media/document actions and verified payment-return state. Pending and rejected orders remain non-downloadable. A regression test checks the UI status guard.
+
+## 0.18 Authentication diagnosis and sign-up recovery hotfix (2026-12-28)
+
+### Verified root causes and account state
+
+- The mobile screenshot shows Supabase Auth HTTP 400: `Unsupported provider: missing OAuth secret`. This is an Auth provider configuration failure before Google's consent page, not a missing front-end Google button.
+- GitHub source confirms the Google button exists above the email divider in both tabs, and `signInWithOAuth` targets `/auth/callback`. The callback exchanges authorization codes or restores returned tokens, then uses the PostgreSQL profile role to route admins to `/admin` and ordinary users to `/account`.
+- Supabase Auth logs contain repeated HTTP 400 requests to `/authorize` matching the reported Google attempts.
+- The administrator account supplied by the owner exists in `auth.users`, has a confirmed email and password credential, and its `public.profiles` row is `admin` and not suspended. Its `public.user_roles` mapping contains only `admin`.
+- The account's current password cannot be verified from the database because Supabase stores a one-way password hash. The app now gives an actionable invalid-credentials message and preserves the Forgot password path.
+- Contact cards already use direct `wa.me`, `tel:`, `mailto:`, YouTube, BeatStars, TikTok, Instagram and PayPal hrefs from `src/config.js`.
+
+### Source changes in this hotfix
+
+- `src/main.js`: explicit styling hooks and accessibility attributes on required signup Terms/Privacy links; invalid-password, unconfirmed-email and rate-limit messages; provider-specific OAuth error and callback messaging.
+- `src/styles.css`: clear underlined gold Terms/Privacy links and a 20px checkbox target on the mobile signup form.
+- `tests/platform.test.js`: regression tests for terms link targets/required state, invalid email sign-in recovery, Google provider errors and Contact-page destinations.
+- `docs/GOOGLE-OAUTH-SETUP.md`: exact Google Cloud, Supabase URL/provider, Cloudflare Pages and SMTP setup steps for the connected production project.
+
+### External configuration still required
+
+Supabase's Google provider cannot be completed from repository code: the owner must create a Google OAuth Web client, then paste the Client ID and Client Secret into **Supabase Dashboard → Authentication → Sign In / Providers → Google**. The exact Google redirect URI and URL allowlist are documented in `docs/GOOGLE-OAUTH-SETUP.md`. Supabase custom SMTP and the branded templates also require the dashboard steps in `docs/SUPABASE-AUTH-EMAIL-SETUP.md`.
+
+This source commit does not store, request or expose the owner's Google Client Secret, SMTP password, service-role key or account password. A successful CI run proves source integrity only; real Google consent, external mailbox delivery, email login and the admin browser session remain mandatory manual acceptance tests.

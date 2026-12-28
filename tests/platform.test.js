@@ -976,3 +976,55 @@ test('account and payment-return screens treat the database approved statuses as
   assert.match(main, /Download MP3/);
   assert.match(main, /Download WAV/);
 });
+
+test('signup Terms and Privacy consent links are visibly tappable and the checkbox is required', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(main, /class="checkbox-row auth-terms-consent"/);
+  assert.match(main, /id="auth-terms" name="terms" type="checkbox" required aria-required="true"/);
+  assert.match(main, /class="auth-terms-link" href="\/terms"/);
+  assert.match(main, /class="auth-terms-link" href="\/terms#privacy"/);
+  assert.match(main, /if \(!fd\.has\('terms'\)\) throw new Error\('Please accept the WEMABEATZ terms/);
+  assert.match(styles, /\.auth-terms-link\{color:var\(--gold-2\)!important;font-weight:850;text-decoration:underline/);
+  assert.match(styles, /\.auth-terms-consent input\[type="checkbox"\]\{width:20px!important/);
+});
+
+test('email sign-in explains invalid credentials and preserves the existing account recovery path', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /signInWithPassword\(\{ email, password \}\)/);
+  assert.match(main, /invalid login credentials\|invalid credentials\|email or password/);
+  assert.match(main, /use Forgot password\? to reset your existing WEMABEATZ account/);
+  assert.match(main, /data-action="forgot-password"/);
+  assert.match(main, /emailRedirectTo: new URL\('\/auth\/callback\?next=%2Faccount'/);
+  assert.match(main, /The email address still needs confirmation|This email address still needs confirmation/);
+});
+
+test('Google provider setup errors are distinguished from app callback errors', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const callback = main.slice(main.indexOf('async function completeAuthCallback()'));
+  const action = main.slice(main.indexOf("else if(action==='google-login')"));
+  assert.match(action, /missing OAuth secret\|unsupported provider/);
+  assert.match(action, /Google OAuth Client ID and Client Secret must be saved/);
+  assert.match(callback, /Google sign-in is not configured in Supabase yet/);
+  assert.match(main, /const redirectTo = window\.location\.origin \+ '\/auth\/callback'/);
+});
+
+test('Contact page routes WhatsApp, phone, email and social cards to real configured destinations', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const config = await readFile(join(root, 'src/config.js'), 'utf8');
+  const start = main.indexOf('const links = {');
+  const end = main.indexOf('\n};', start);
+  const links = main.slice(start, end);
+  const contactStart = main.indexOf('function contactPage()');
+  const contactEnd = main.indexOf('\nfunction collabPage()', contactStart);
+  const contact = main.slice(contactStart, contactEnd);
+  assert.match(links, /https:\/\/wa\.me\/\$\{CONFIG\.contacts\.whatsappNumber/);
+  assert.match(links, /tel:\$\{CONFIG\.contacts\.callNumber\}/);
+  assert.match(links, /mailto:\$\{CONFIG\.contacts\.email\}/);
+  assert.match(contact, /href="\$\{esc\(url\)\}"/);
+  assert.match(contact, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(config, /youtubeUrl: env\.VITE_YOUTUBE_CHANNEL_URL \|\| 'https:\/\/www\.youtube\.com\/@Prod\.Wemabeatz263'/);
+  assert.match(config, /instagram: 'https:\/\/instagram\.com\/prod\.wemabeatz'/);
+  assert.match(config, /tiktok: 'https:\/\/www\.tiktok\.com\/@prod\.wemabeatz'/);
+  assert.match(config, /paypal: 'https:\/\/paypal\.me\/Dreambig263'/);
+});

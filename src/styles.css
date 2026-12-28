@@ -1207,3 +1207,12 @@ html.wema-loader-seen #app-loader{display:none!important}
   #player-bar .player-expand svg{width:17px;height:17px}
   #player-bar .wema-mini-close{width:36px;height:36px;flex-basis:36px}
 }
+
+
+/* Make the Terms and Privacy actions obvious and comfortably tappable on mobile. */
+.auth-terms-consent{align-items:flex-start;gap:11px;color:var(--text);font-size:13px;line-height:1.6}
+.auth-terms-consent input[type="checkbox"]{width:20px!important;min-width:20px;height:20px;flex:0 0 20px;margin:2px 0 0;accent-color:var(--gold)}
+.auth-terms-consent>span{display:block;min-width:0}
+.auth-terms-link{color:var(--gold-2)!important;font-weight:850;text-decoration:underline!important;text-decoration-thickness:1.5px!important;text-underline-offset:3px!important}
+.auth-terms-link:hover{color:var(--gold)!important}
+.auth-terms-link:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px;border-radius:2px}
