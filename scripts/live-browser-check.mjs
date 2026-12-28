@@ -20,7 +20,7 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedRelease = "wema-20261228-r8";
+  const expectedRelease = "wema-20261228-r9";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
   let lastRelease = "";
