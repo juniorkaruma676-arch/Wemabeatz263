@@ -7,7 +7,7 @@ const scriptUrl = new URL('../scripts/migrate-supabase-users-to-d1.js', import.m
 test('Supabase user migration preserves ids and cannot downgrade administrator roles', async () => {
   const source = await readFile(scriptUrl, 'utf8');
   assert.match(source, /auth\/v1\/admin\/users/);
-  assert.match(source, /public\/profiles/);
+  assert.match(source, /profiles\?select=/);
   assert.match(source, /password_hash.*null/s);
   assert.match(source, /mustReset/);
   assert.match(source, /users\.role='super_admin'/);
