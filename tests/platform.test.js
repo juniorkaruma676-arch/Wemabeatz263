@@ -727,7 +727,7 @@ test('beat detail offers working share destinations and official producer profil
   assert.match(main,/twitter\.com\/intent\/tweet/);
   assert.match(main,/t\.me\/share\/url/);
   assert.match(main,/https:\/\/www\.youtube\.com\/upload/);
-  assert.match(config,/https:\/\/www\.tiktok\.com\/@prod\.wemabeatz/);
+  assert.match(config,/https:\/\/tiktok\.com\/@prod\.wemabeatz/);
 });
 
 test('mobile drawer contains theme options and secondary account/admin navigation', async () => {
@@ -933,7 +933,7 @@ test('producer social destinations match the confirmed WEMABEATZ business handle
   const config = await readFile(join(root, 'src/config.js'), 'utf8');
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   assert.match(config, /beatstars: 'https:\/\/www\.beatstars\.com\/Prodby_Wema'/);
-  assert.match(config, /tiktok: 'https:\/\/www\.tiktok\.com\/@prod\.wemabeatz'/);
+  assert.match(config, /tiktok: 'https:\/\/tiktok\.com\/@prod\.wemabeatz'/);
   assert.match(config, /instagram: 'https:\/\/instagram\.com\/prod\.wemabeatz'/);
   assert.match(config, /youtubeUrl: env\.VITE_YOUTUBE_CHANNEL_URL \|\| 'https:\/\/www\.youtube\.com\/@Prod\.Wemabeatz263'/);
   assert.match(main, /CONFIG\.contacts\.beatstars/);
@@ -996,7 +996,7 @@ test('Contact page routes WhatsApp, phone, email and social cards to real config
   assert.match(contact, /target="_blank" rel="noopener noreferrer"/);
   assert.match(config, /youtubeUrl: env\.VITE_YOUTUBE_CHANNEL_URL \|\| 'https:\/\/www\.youtube\.com\/@Prod\.Wemabeatz263'/);
   assert.match(config, /instagram: 'https:\/\/instagram\.com\/prod\.wemabeatz'/);
-  assert.match(config, /tiktok: 'https:\/\/www\.tiktok\.com\/@prod\.wemabeatz'/);
+  assert.match(config, /tiktok: 'https:\/\/tiktok\.com\/@prod\.wemabeatz'/);
   assert.match(config, /paypal: 'https:\/\/paypal\.me\/Dreambig263'/);
 });
 
