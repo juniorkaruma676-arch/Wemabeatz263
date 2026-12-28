@@ -2206,6 +2206,10 @@ function closeExpandedPlayer() {
   if (player) player.hidden = true;
   if (wasOpen) ModalLockManager.unlock('player');
 }
+
+window.addEventListener('wema:player-stop', () => {
+  closeExpandedPlayer();
+});
 function closeTransientOverlays() {
   if ($('#active-modal')) closeModal();
   if ($('#cart-drawer.open')) closeDrawer();
