@@ -80,6 +80,8 @@ test('D1 auth health endpoint exposes only secret-presence booleans and probes D
 test('D1 auth contract marks successful register/login and reports explicit authentication state', async () => {
   const source = await readFile(authUrl, 'utf8');
   assert.match(source, /ok:\s*true/);
-  assert.match(source, /authenticated:\s*Boolean\(user\)/);
+  assert.match(source, /authenticated:\s*false/);
+  assert.match(source, /}, 401, \{ 'cache-control': 'no-store' \}\)/);
+  assert.match(source, /authenticated:\s*true/);
   assert.match(source, /path === '\/api\/auth\/profile' && method === 'PUT'/);
 });
