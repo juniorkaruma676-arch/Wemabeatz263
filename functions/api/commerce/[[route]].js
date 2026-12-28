@@ -100,7 +100,7 @@ async function createOrder(request, env) {
     }))
   });
   const batch = [
-    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\\'pending_payment\\',?,?,?,?,?,?)')
+    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\'pending_payment\',?,?,?,?,?,?)')
       .bind(id, orderCode, user.id, total, buyerName, signature, termsVersion, snapshot, pack?.code || null)
   ];
   for (const item of items) {
@@ -153,7 +153,7 @@ async function submitPayment(request, env, orderId) {
     console.error('[WEMABEATZ] Pending order email could not be sent:', { order_id: orderId });
   }
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\\'order_pending\\',?,?)')
+    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_pending\',?,?)')
       .bind(crypto.randomUUID(), user.id, orderId, 'Payment submitted', 'Your payment details are waiting for administrator review.'),
     env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)')
       .bind(crypto.randomUUID(), user.id, 'Payment submitted', 'Your WEMABEATZ order is awaiting payment review.', '/account#inbox'),
@@ -175,7 +175,7 @@ async function userOrders(env, user) {
 
 async function adminOrders(env) {
   const orders = await env.DB.prepare(
-    'SELECT o.id,o.order_code,o.status,o.payment_method,o.customer_reference,o.total_cents,o.buyer_name,o.buyer_signature_name,o.proof_object_key,o.created_at,o.submitted_at,o.rejection_reason,u.email AS buyer_email,u.full_name AS account_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY CASE o.status WHEN \\'pending_approval\\' THEN 0 ELSE 1 END,o.created_at DESC LIMIT 200'
+    'SELECT o.id,o.order_code,o.status,o.payment_method,o.customer_reference,o.total_cents,o.buyer_name,o.buyer_signature_name,o.proof_object_key,o.created_at,o.submitted_at,o.rejection_reason,u.email AS buyer_email,u.full_name AS account_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY CASE o.status WHEN \'pending_approval\' THEN 0 ELSE 1 END,o.created_at DESC LIMIT 200'
   ).all();
   const items = await env.DB.prepare('SELECT order_id,beat_title,license_name,unit_price_cents FROM order_items ORDER BY rowid').all();
   const grouped = new Map();
@@ -268,23 +268,23 @@ async function approveOrder(env, admin, id) {
     total_cents: order.total_cents, items
   });
   const statements = [
-    env.DB.prepare('UPDATE orders SET status=\\'approved\\',receipt_number=?,licence_number=?,approved_at=?,approved_by=?,approval_nonce=? WHERE id=? AND status=\\'pending_approval\\' AND proof_object_key IS NOT NULL')
+    env.DB.prepare('UPDATE orders SET status=\'approved\',receipt_number=?,licence_number=?,approved_at=?,approved_by=?,approval_nonce=? WHERE id=? AND status=\'pending_approval\' AND proof_object_key IS NOT NULL')
       .bind(receiptNumber, licenceNumber, now, admin.id, nonce, id),
-    env.DB.prepare('INSERT INTO receipts(id,order_id,receipt_number,payload_json,html_document) SELECT ?,id,?,?,? FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?')
+    env.DB.prepare('INSERT INTO receipts(id,order_id,receipt_number,payload_json,html_document) SELECT ?,id,?,?,? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
       .bind(crypto.randomUUID(), receiptNumber, payload, receipt, id, nonce),
-    env.DB.prepare('INSERT INTO license_agreements(id,order_id,order_item_id,licence_number,licence_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,signed_at,html_document) SELECT ?,o.id,NULL,?,\\'Digital Beat Licence Agreement\\',o.terms_version,o.terms_snapshot,o.buyer_name,o.buyer_signature_name,?,? FROM orders o WHERE o.id=? AND o.status=\\'approved\\' AND o.approval_nonce=?')
+    env.DB.prepare('INSERT INTO license_agreements(id,order_id,order_item_id,licence_number,licence_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,signed_at,html_document) SELECT ?,o.id,NULL,?,\'Digital Beat Licence Agreement\',o.terms_version,o.terms_snapshot,o.buyer_name,o.buyer_signature_name,?,? FROM orders o WHERE o.id=? AND o.status=\'approved\' AND o.approval_nonce=?')
       .bind(crypto.randomUUID(), licenceNumber, now, agreement, id, nonce),
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document) SELECT ?,user_id,id,\\'receipt\\',\\'Official payment receipt\\',\\'Your payment has been approved. Your receipt is ready.\\',? FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?')
+    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document) SELECT ?,user_id,id,\'receipt\',\'Official payment receipt\',\'Your payment has been approved. Your receipt is ready.\',? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
       .bind(crypto.randomUUID(), receipt, id, nonce),
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document) SELECT ?,user_id,id,\\'licence_agreement\\',\\'Signed beat licence agreement\\',\\'Your signed licence agreement is ready.\\',? FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?')
+    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document) SELECT ?,user_id,id,\'licence_agreement\',\'Signed beat licence agreement\',\'Your signed licence agreement is ready.\',? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
       .bind(crypto.randomUUID(), agreement, id, nonce),
-    env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) SELECT ?,user_id,?,\\'Your payment is approved. Receipt and licence documents are in your Account Inbox.\\',\\'/account#inbox\\' FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?')
+    env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) SELECT ?,user_id,?,\'Your payment is approved. Receipt and licence documents are in your Account Inbox.\',\'/account#inbox\' FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
       .bind(crypto.randomUUID(), 'Successfully purchased ' + items[0].beat_title, id, nonce),
-    env.DB.prepare('UPDATE beats SET exclusive_sold=1,updated_at=? WHERE id IN (SELECT beat_id FROM order_items WHERE order_id=? AND exclusive_rights=1) AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?)')
+    env.DB.prepare('UPDATE beats SET exclusive_sold=1,updated_at=? WHERE id IN (SELECT beat_id FROM order_items WHERE order_id=? AND exclusive_rights=1) AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?)')
       .bind(now, id, id, nonce),
-    env.DB.prepare('INSERT INTO order_item_media(order_item_id,media_type,object_key) SELECT oi.id,bm.media_type,bm.object_key FROM order_items oi JOIN beat_media bm ON bm.beat_id=oi.beat_id WHERE oi.order_id=? AND bm.media_type IN (\\'mp3\\',\\'wav\\',\\'stems\\') AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?)')
+    env.DB.prepare('INSERT INTO order_item_media(order_item_id,media_type,object_key) SELECT oi.id,bm.media_type,bm.object_key FROM order_items oi JOIN beat_media bm ON bm.beat_id=oi.beat_id WHERE oi.order_id=? AND bm.media_type IN (\'mp3\',\'wav\',\'stems\') AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?)')
       .bind(id, id, nonce),
-    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) SELECT ?,?,\\'order.approved\\',\\'order\\',id,? FROM orders WHERE id=? AND status=\\'approved\\' AND approval_nonce=?')
+    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) SELECT ?,?,\'order.approved\',\'order\',id,? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
       .bind(crypto.randomUUID(), admin.id, JSON.stringify({ receipt_number: receiptNumber, licence_number: licenceNumber }), id, nonce)
   ];
   const batch = await env.DB.batch(statements);
@@ -304,14 +304,14 @@ async function rejectOrder(request, env, admin, id) {
   if (reason.length < 5 || reason.length > 1200) return errorJson('Enter a rejection reason between 5 and 1,200 characters.', 400);
   const nonce = crypto.randomUUID();
   const now = new Date().toISOString();
-  const updated = await env.DB.prepare('UPDATE orders SET status=\\'rejected\\',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=? WHERE id=? AND status=\\'pending_approval\\'')
+  const updated = await env.DB.prepare('UPDATE orders SET status=\'rejected\',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=? WHERE id=? AND status=\'pending_approval\'')
     .bind(reason, now, admin.id, nonce, id).run();
   if (Number(updated.meta?.changes || 0) !== 1) return errorJson('This order is not awaiting payment review.', 409);
   const order = await env.DB.prepare('SELECT o.id,o.order_code,o.user_id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(id).first();
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\\'order_rejected\\',?,?)').bind(crypto.randomUUID(), order.user_id, id, 'Payment submission rejected', reason),
+    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_rejected\',?,?)').bind(crypto.randomUUID(), order.user_id, id, 'Payment submission rejected', reason),
     env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(), order.user_id, 'Payment needs attention', reason, '/account#inbox'),
-    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,\\'order.rejected\\',\\'order\\',?,?)').bind(crypto.randomUUID(), admin.id, id, JSON.stringify({ reason }))
+    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,\'order.rejected\',\'order\',?,?)').bind(crypto.randomUUID(), admin.id, id, JSON.stringify({ reason }))
   ]);
   try {
     const mail = orderRejectedEmail(env, { ...order, rejection_reason: reason });
@@ -324,7 +324,7 @@ async function rejectOrder(request, env, admin, id) {
 
 export async function onRequest({ request, env }) {
   if (!env.DB) return errorJson('Cloudflare D1 commerce storage is unavailable.', 503);
-  const path = new URL(request.url).pathname.replace(/\\/+$/, '');
+  const path = new URL(request.url).pathname.replace(/\/+$/, '');
   const method = request.method.toUpperCase();
   try {
     if (path === '/api/commerce/payment-instructions' && method === 'GET') {
@@ -333,11 +333,11 @@ export async function onRequest({ request, env }) {
     }
     if (path === '/api/commerce/orders' && method === 'POST') return await createOrder(request, env);
     if (path === '/api/commerce/orders' && method === 'GET') return await userOrders(env, await requireD1User(request, env));
-    const payment = path.match(/^\\/api\\/commerce\\/orders\\/([0-9a-f-]{36})\\/payment$/i);
+    const payment = path.match(/^\/api\/commerce\/orders\/([0-9a-f-]{36})\/payment$/i);
     if (payment && method === 'POST') return await submitPayment(request, env, payment[1]);
     if (path === '/api/commerce/admin/orders' && method === 'GET') {
       await requireD1Admin(request, env);
-      const orders = await env.DB.prepare('SELECT o.id,o.order_code,o.status,o.payment_method,o.customer_reference,o.total_cents,o.buyer_name,o.buyer_signature_name,o.created_at,o.submitted_at,o.rejection_reason,u.email AS buyer_email,u.full_name AS account_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY CASE o.status WHEN \\'pending_approval\\' THEN 0 ELSE 1 END,o.created_at DESC LIMIT 200').all();
+      const orders = await env.DB.prepare('SELECT o.id,o.order_code,o.status,o.payment_method,o.customer_reference,o.total_cents,o.buyer_name,o.buyer_signature_name,o.created_at,o.submitted_at,o.rejection_reason,u.email AS buyer_email,u.full_name AS account_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY CASE o.status WHEN \'pending_approval\' THEN 0 ELSE 1 END,o.created_at DESC LIMIT 200').all();
       const items = await env.DB.prepare('SELECT order_id,beat_title,license_name,unit_price_cents FROM order_items ORDER BY rowid').all();
       const grouped = new Map();
       for (const item of items.results || []) {
@@ -356,9 +356,9 @@ export async function onRequest({ request, env }) {
       await auditD1(env, admin.id, 'payment.instructions_updated', 'site_settings', 'payment_instructions');
       return json({ success: true, payment_instructions: settings });
     }
-    const approve = path.match(/^\\/api\\/commerce\\/admin\\/orders\\/([0-9a-f-]{36})\\/approve$/i);
+    const approve = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/approve$/i);
     if (approve && method === 'POST') return await approveOrder(env, await requireD1Admin(request, env), approve[1]);
-    const reject = path.match(/^\\/api\\/commerce\\/admin\\/orders\\/([0-9a-f-]{36})\\/reject$/i);
+    const reject = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/reject$/i);
     if (reject && method === 'POST') return await rejectOrder(request, env, await requireD1Admin(request, env), reject[1]);
     return errorJson('Commerce endpoint not found.', 404);
   } catch (error) {
