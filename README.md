@@ -88,6 +88,10 @@ In Google Cloud Console → APIs & Services → Credentials, configure the OAuth
 
 The Google provider redirect URI above is the Supabase Auth callback; the app callback is a separate final redirect after Supabase finishes OAuth. Configure the actual Google Client ID and Client Secret in Supabase Auth → Providers → Google. Do not place either secret in the frontend or GitHub. Test new-user signup, email verification, Google login, sign-out, password recovery and role-based /admin routing in a real browser.
 
+## Branded Auth email and SMTP setup
+
+The six WEMABEATZ-branded Supabase Auth HTML templates and SMTP activation checklist are in [docs/SUPABASE-AUTH-EMAIL-SETUP.md](./docs/SUPABASE-AUTH-EMAIL-SETUP.md). They are source files only: live delivery requires a verified sending domain and custom SMTP configured in Supabase Dashboard.
+
 ## YouTube channel sync
 
 YouTube Data API does not provide the downloaded source audio/master file. The current catalogue maps public channel videos to canonical published beat records with URL-safe slugs, thumbnail metadata, public YouTube previews and active Basic/Premium pricing. A YouTube-linked catalogue record is licensable, but it does not contain a downloadable MP3/WAV/stems master until the administrator uploads and attaches the authorised source files. Do not promise a master download until the real private source file is present.
