@@ -1036,7 +1036,7 @@ test('D1 and R2 secure upload flow rejects unavailable admin publishing without 
   assert.match(main, /api\('\/api\/admin\/beats'/);
   assert.match(main, /include_premium: Boolean\(wav\)/);
   assert.match(main, /uploadD1R2File\(item\.file, item\.purpose, item\.mediaType, null, beatId\)/);
-  assert.match(main, /status: 'draft'/);
+  assert.match(adminBeats, /status: 'draft'/);
   assert.match(main, /api\('\/api\/admin\/beats\/' \+ encodeURIComponent\(beatId\) \+ '\/visibility'/);
   const adminBeats = await readFile(join(root, 'functions/api/admin/beats/[[route]].js'), 'utf8');
   assert.match(adminBeats, /body\.include_premium === true/);
