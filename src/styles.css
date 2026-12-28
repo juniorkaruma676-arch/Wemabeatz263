@@ -1216,3 +1216,20 @@ html.wema-loader-seen #app-loader{display:none!important}
 .auth-terms-link{color:var(--gold-2)!important;font-weight:850;text-decoration:underline!important;text-decoration-thickness:1.5px!important;text-underline-offset:3px!important}
 .auth-terms-link:hover{color:var(--gold)!important}
 .auth-terms-link:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px;border-radius:2px}
+
+
+/* Admin file selection and resumable upload feedback. */
+.admin-file-preview-card{display:flex;align-items:center;gap:10px;min-width:0;margin-top:9px;padding:10px;border:1px solid var(--line-strong);border-radius:12px;background:var(--panel-2)}
+.admin-file-preview-copy{display:grid;gap:3px;flex:1;min-width:0}
+.admin-file-preview-copy strong{font-size:12px;overflow-wrap:anywhere}
+.admin-file-preview-copy span,.admin-file-empty{font-size:11px;color:var(--muted)}
+.admin-file-empty{padding:8px 0}
+.admin-file-thumbnail{width:64px;height:48px;object-fit:cover;border-radius:7px;flex:0 0 auto}
+.admin-file-audio-preview{width:min(180px,32%);min-width:110px;height:34px;flex:0 0 auto}
+.admin-file-type-icon{display:grid;place-items:center;width:54px;height:42px;flex:0 0 auto;border-radius:8px;background:var(--panel);border:1px solid var(--line-strong);color:var(--gold-2);font-size:10px;font-weight:900}
+.admin-file-remove{min-height:36px;flex:0 0 auto}
+.admin-upload-progress{display:grid;gap:8px;margin-top:12px;padding:12px;border:1px solid var(--line-strong);border-radius:12px;background:var(--panel-2)}
+.admin-upload-progress[hidden]{display:none!important}
+.admin-upload-progress progress{width:100%;height:10px;accent-color:var(--gold)}
+.admin-upload-progress p{margin:0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.admin-upload-progress button{justify-self:start;min-height:40px}

@@ -1175,3 +1175,19 @@ The purchase confirmation RPC records successfully reviewed purchases with statu
 Supabase's Google provider cannot be completed from repository code: the owner must create a Google OAuth Web client, then paste the Client ID and Client Secret into **Supabase Dashboard → Authentication → Sign In / Providers → Google**. The exact Google redirect URI and URL allowlist are documented in `docs/GOOGLE-OAUTH-SETUP.md`. Supabase custom SMTP and the branded templates also require the dashboard steps in `docs/SUPABASE-AUTH-EMAIL-SETUP.md`.
 
 This source commit does not store, request or expose the owner's Google Client Secret, SMTP password, service-role key or account password. A successful CI run proves source integrity only; real Google consent, external mailbox delivery, email login and the admin browser session remain mandatory manual acceptance tests.
+
+## 0.19 Resumable Admin media upload and Premium stems (2026-12-28)
+
+### Live root causes
+- The Admin uploader used one-request Storage uploads for every file and capped MP3/WAV masters at 50 MiB. It had no retained File map, file preview cards, TUS transfer, progress/retry/cancel or trackout-stems field.
+- Live Storage already contained private `beat-stems` at 100 MiB with admin INSERT/UPDATE/DELETE RLS, and `public.beats.stems_path` existed. The publish RPC did not persist `stems_path`; buyer download supported only MP3 and WAV.
+
+### Source and database changes
+- Added `tus-js-client@^4.3.1` and Supabase direct Storage TUS uploads using 6 MiB chunks, retry delays, previous-upload lookup, authenticated admin JWT plus public API key, and progress showing percent, uploaded/total MiB, speed and ETA with Cancel.
+- Added in-memory File retention and per-file cover/audio/archive previews with Remove controls. File requirements are validated against the retained File object so recreating the input does not discard the selection. The form resets only after successful publication.
+- Added optional private ZIP/RAR/7Z trackout support. Stems require a WAV master and Premium licence; files larger than 6 MiB use TUS.
+- Applied migration `20261228150000_wemabeatz263_resumable_media_and_stems.sql` to raise private master/stem bucket limits to 100 MiB, allow supported media/archive MIME types and persist `stems_path` through `admin_publish_beat`.
+- Applied migration `20261228151000_wemabeatz263_premium_stems_download.sql` to extend approved-buyer checks and private Storage RLS so only Premium buyers (or admins) can download from `beat-stems`.
+
+### Remaining proof requirements
+CI and Pages must pass before this source patch is considered released. A real Admin upload from a phone and an interrupted large-file transfer on slow mobile data still need device-level validation. Supabase's project-plan upload cap may be lower than the bucket cap; confirm the plan limit before promising files above 100 MiB.

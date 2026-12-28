@@ -1,3 +1,4 @@
+import * as tus from 'tus-js-client';
 import './lib/unified-player.js';
 import './styles.css';
 import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS, BEAT_GENRES } from './config.js';
@@ -219,6 +220,9 @@ const state = {
   youtubeDraftError: null,
   businessCardFlipped: false
 };
+const selectedAdminFiles = new Map();
+const activeTusUploads = new Map();
+let adminUploadCancelRequested = false;
 
 function loadCart() {
   try {
@@ -732,9 +736,109 @@ function adminPage() {
     <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label])=>`<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
 }
 
+function formatUploadSize(bytes) {
+  const value=Math.max(0,Number(bytes)||0);
+  if(value<1024*1024)return (value/1024).toFixed(0)+' KB';
+  return (value/(1024*1024)).toFixed(1)+' MiB';
+}
+
+function selectedAdminFilePreview(name) {
+  const entry=selectedAdminFiles.get(name);
+  if(!entry?.file)return '<div class="admin-file-empty" data-file-preview="'+esc(name)+'">No file selected</div>';
+  const file=entry.file;
+  const preview=entry.previewUrl&&name==='cover'
+    ? '<img class="admin-file-thumbnail" src="'+esc(entry.previewUrl)+'" alt="Selected cover artwork">'
+    : entry.previewUrl&&name!=='stems'
+      ? '<audio class="admin-file-audio-preview" controls preload="metadata" src="'+esc(entry.previewUrl)+'">Audio preview</audio>'
+      : '<span class="admin-file-type-icon" aria-hidden="true">'+(name==='stems'?'ZIP':name==='cover'?'IMAGE':'AUDIO')+'</span>';
+  return '<div class="admin-file-preview-card" data-file-preview="'+esc(name)+'">'+preview+'<div class="admin-file-preview-copy"><strong>'+esc(file.name)+'</strong><span>'+formatUploadSize(file.size)+' · '+esc(file.type||file.name.split('.').pop().toUpperCase())+'</span></div><button type="button" class="btn btn-sm btn-ghost admin-file-remove" data-action="remove-admin-file" data-file="'+esc(name)+'">Remove</button></div>';
+}
+
+function adminFileField(name,label,accept,required=false,help='') {
+  return '<div class="form-field"><label for="admin-file-'+esc(name)+'">'+esc(label)+'</label><input id="admin-file-'+esc(name)+'" name="'+esc(name)+'" type="file" accept="'+esc(accept)+'"'+(required?' aria-required="true"':'')+'><p class="small muted">'+esc(help)+'</p>'+selectedAdminFilePreview(name)+'</div>';
+}
+
+function rememberAdminFile(input) {
+  const file=input.files?.[0];
+  if(!file)return;
+  const previous=selectedAdminFiles.get(input.name);
+  if(previous?.previewUrl)URL.revokeObjectURL(previous.previewUrl);
+  const isVisual=input.name==='cover'||file.type.startsWith('image/');
+  const isAudio=input.name!=='stems'&&(file.type.startsWith('audio/')||/\\.(mp3|wav|flac|m4a|aac|ogg)$/i.test(file.name));
+  const previewUrl=isVisual||isAudio?URL.createObjectURL(file):null;
+  selectedAdminFiles.set(input.name,{file,previewUrl});
+  const host=document.querySelector('[data-file-preview="'+input.name+'"]');
+  if(host)host.outerHTML=selectedAdminFilePreview(input.name);
+}
+
+function removeAdminFile(name) {
+  const previous=selectedAdminFiles.get(name);
+  if(previous?.previewUrl)URL.revokeObjectURL(previous.previewUrl);
+  selectedAdminFiles.delete(name);
+  const input=document.querySelector('#admin-file-'+name);
+  if(input)input.value='';
+  const host=document.querySelector('[data-file-preview="'+name+'"]');
+  if(host)host.outerHTML=selectedAdminFilePreview(name);
+}
+
+function clearAdminFiles(form) {
+  for(const [name,entry] of selectedAdminFiles){
+    if(entry.previewUrl)URL.revokeObjectURL(entry.previewUrl);
+    const input=form?.elements?.namedItem(name);
+    if(input)input.value='';
+  }
+  selectedAdminFiles.clear();
+}
+
+function adminFileFor(name,formData){return selectedAdminFiles.get(name)?.file||formData.get(name);}
+
+function inferUploadMime(file,fallback='application/octet-stream'){
+  if(file?.type&&file.type!=='application/octet-stream')return file.type;
+  const extension=String(file?.name||'').split('.').pop().toLowerCase();
+  const types={mp3:'audio/mpeg',wav:'audio/wav',flac:'audio/flac',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',zip:'application/zip',rar:'application/vnd.rar','7z':'application/x-7z-compressed'};
+  return types[extension]||fallback;
+}
+
+function updateAdminUploadProgress(file,uploadedBytes,totalBytes,speed=0){
+  const panel=document.querySelector('#admin-upload-progress');
+  const bar=document.querySelector('#admin-upload-progress-bar');
+  const label=document.querySelector('#admin-upload-progress-label');
+  if(!panel||!bar||!label)return;
+  panel.hidden=false;
+  const percent=totalBytes>0?Math.min(100,Math.round(uploadedBytes/totalBytes*100)):0;
+  bar.value=percent;
+  const remaining=speed>0?Math.max(0,Math.ceil((totalBytes-uploadedBytes)/speed)):null;
+  const eta=remaining==null?'Calculating time remaining':remaining<60?remaining+' sec remaining':Math.ceil(remaining/60)+' min remaining';
+  const speedText=speed>0?(speed/(1024*1024)).toFixed(2)+' MiB/s':'Starting';
+  label.textContent=file.name+' · '+percent+'% · '+formatUploadSize(uploadedBytes)+' / '+formatUploadSize(totalBytes)+' · '+speedText+' · '+eta;
+  const status=document.querySelector('#admin-upload-status');
+  if(status)status.textContent='Resumable upload in progress. Dropped chunks retry automatically.';
+}
+
+function resetAdminUploadProgress(message=''){
+  const panel=document.querySelector('#admin-upload-progress');
+  const bar=document.querySelector('#admin-upload-progress-bar');
+  const label=document.querySelector('#admin-upload-progress-label');
+  const cancel=document.querySelector('[data-action="cancel-admin-upload"]');
+  if(panel)panel.hidden=true;
+  if(bar)bar.value=0;
+  if(label)label.textContent='';
+  if(cancel)cancel.hidden=true;
+  const status=document.querySelector('#admin-upload-status');
+  if(status&&message)status.textContent=message;
+}
+
+async function cancelAdminUpload(){
+  adminUploadCancelRequested=true;
+  const uploads=Array.from(activeTusUploads.values());
+  await Promise.allSettled(uploads.map(entry=>entry.cancel()));
+  const status=document.querySelector('#admin-upload-status');
+  if(status)status.textContent='Upload cancelled. Your selected files and the rest of the form have been kept. Press Upload and publish beat to retry.';
+  toast('Upload cancelled. Selected files were kept in the form.','info',6000);
+}
 function adminPanel() {
   if (state.adminTab === 'overview') return `<div class="admin-kpis"><div class="kpi"><strong>${state.catalog.beats.length}</strong><span>Published/manual beats</span></div><div class="kpi"><strong>${state.catalog.youtube.length}</strong><span>YouTube imports</span></div><div class="kpi"><strong>Administrator</strong><span>Access status</span></div></div><div class="panel" style="padding:22px;margin-top:18px"><h3>Quick actions</h3><div class="hero-ctas"><button class="btn btn-primary" data-action="admin-tab" data-tab="beats">Upload a beat</button><button class="btn btn-ghost" data-action="sync-youtube">Sync YouTube now</button><button class="btn btn-ghost" data-action="admin-tab" data-tab="orders">Review orders</button></div><p class="small muted">YouTube imports can display as previews automatically. A video must be linked to a saleable beat and supplied with licensed master files before the buy option is enabled.</p></div>`;
-  if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div><div class="form-field"><label>Cover artwork *</label><input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></div><div class="form-field"><label>Audio preview MP3 *</label><input name="preview" type="file" accept="audio/mpeg,audio/wav,audio/x-wav" required></div><div class="form-field"><label>Master MP3 (required for sale · max 50 MB) *</label><input name="master_mp3" type="file" accept="audio/mpeg,audio/mp3" required></div><div class="form-field"><label>Master WAV (optional · enables Premium licence · max 50 MB)</label><input name="master_wav" type="file" accept="audio/wav,audio/x-wav"></div><div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">An MP3 master is required before publishing. Supplying a WAV master also enables the Premium licence. Masters are private and downloads are licence-checked.</p></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
+  if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div>${adminFileField('cover','Cover artwork *','image/*,.jpg,.jpeg,.png,.webp',true,'JPEG, PNG or WebP · max 8 MiB')}${adminFileField('preview','Audio preview *','audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg',true,'MP3, WAV, FLAC, M4A, AAC or OGG · max 35 MiB')}${adminFileField('master_mp3','Master MP3 (required for sale) *','audio/mpeg,.mp3',true,'Private saleable master · max 100 MiB')}${adminFileField('master_wav','Master WAV (optional · enables Premium licence)','audio/wav,audio/x-wav,.wav',false,'Private WAV master · max 100 MiB')}${adminFileField('stems','Trackout stems ZIP (optional · Premium only)','.zip,.rar,.7z,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed,application/x-7z-compressed',false,'Private trackout archive · max 100 MiB · requires a Premium WAV master')}<div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">Selected files remain attached to this form. Files larger than 6 MiB use resumable TUS transfers with automatic retries. WAV enables Premium, and stems are delivered only with Premium.</p><div id="admin-upload-progress" class="admin-upload-progress" hidden><progress id="admin-upload-progress-bar" max="100" value="0"></progress><p id="admin-upload-progress-label" aria-live="polite"></p><button type="button" class="btn btn-sm btn-ghost" data-action="cancel-admin-upload" hidden>Cancel upload</button></div></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
   if (state.adminTab === 'youtube') return youtubeAdminPanel();
   if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
   if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
@@ -1102,12 +1206,12 @@ async function loadEngagement() {
 
 async function loadAccountData() {
   if (!supabase || !state.user) return;
-  const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,paid_at,payment_method,order_items(id,beat_id,title,license_name,beats(title,slug,master_mp3_path,master_wav_path)),license_documents(id,order_item_id,beat_title,license_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,seller_signature_name,price_cents,signed_at)').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(30);
+  const { data, error } = await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,created_at,paid_at,payment_method,order_items(id,beat_id,title,license_name,beats(title,slug,master_mp3_path,master_wav_path,stems_path)),license_documents(id,order_item_id,beat_title,license_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,seller_signature_name,price_cents,signed_at)').eq('user_id',state.user.id).order('created_at',{ascending:false}).limit(30);
   if (error) { const host=$('#account-orders'); if(host) host.textContent = 'Purchase history is temporarily unavailable.'; return; }
   const orders = data || [];
   const licensed = orders.filter(o=>['paid','approved','auto_approved'].includes(o.status)).reduce((n,o)=>n+(o.order_items?.length||0),0);
   const kpis=$('#account-kpis'); if(kpis) kpis.innerHTML = `<div class="kpi"><strong>${licensed}</strong><span>Licensed beats</span></div><div class="kpi"><strong>${orders.length}</strong><span>Orders</span></div><div class="kpi"><strong>${orders.filter(o=>o.ticket_code).length}</strong><span>Tickets issued</span></div><div class="kpi"><strong>${state.profile?.country ? esc(state.profile.country) : 'Active'}</strong><span>Account status</span></div>`;
-  const orderHost=$('#account-orders'); if(orderHost) orderHost.innerHTML = orders.length ? orders.map(o=>`<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(o.order_code)}</strong><span class="status-pill" style="${['paid','approved','auto_approved'].includes(o.status)?'':'background:rgba(216,173,85,.1);color:var(--gold)'}">${esc(o.status)}</span></div><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)}</p>${o.ticket_code?`<p class="small gold">Unique ticket ${esc(o.ticket_code)}</p><button class="btn btn-sm btn-primary" data-action="download-ticket" data-order="${esc(o.id)}">Download purchase ticket PDF</button>`:''}<div class="small muted" style="margin-top:12px">${(o.order_items||[]).map(i=>`<div class="purchased-item"><strong>${esc(i.beats?.title || i.title || 'Beat')} · ${esc(i.license_name)}</strong>${['paid','approved','auto_approved'].includes(o.status)?`<div class="hero-ctas">${i.beats?.master_mp3_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="mp3">Download MP3</button>`:''}${i.beats?.master_wav_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="wav">Download WAV</button>`:''}${(o.license_documents||[]).filter(d=>d.order_item_id===i.id).map(d=>`<button class="btn btn-sm btn-ghost" data-action="download-license" data-license="${esc(d.id)}">Licence PDF</button>`).join('')}</div>`:'<span class="small muted">Downloads unlock after verified payment.</span>'}</div>`).join('')}</div></div>`).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
+  const orderHost=$('#account-orders'); if(orderHost) orderHost.innerHTML = orders.length ? orders.map(o=>`<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(o.order_code)}</strong><span class="status-pill" style="${['paid','approved','auto_approved'].includes(o.status)?'':'background:rgba(216,173,85,.1);color:var(--gold)'}">${esc(o.status)}</span></div><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)}</p>${o.ticket_code?`<p class="small gold">Unique ticket ${esc(o.ticket_code)}</p><button class="btn btn-sm btn-primary" data-action="download-ticket" data-order="${esc(o.id)}">Download purchase ticket PDF</button>`:''}<div class="small muted" style="margin-top:12px">${(o.order_items||[]).map(i=>`<div class="purchased-item"><strong>${esc(i.beats?.title || i.title || 'Beat')} · ${esc(i.license_name)}</strong>${['paid','approved','auto_approved'].includes(o.status)?`<div class="hero-ctas">${i.beats?.master_mp3_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="mp3">Download MP3</button>`:''}${i.beats?.master_wav_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="wav">Download WAV</button>`:''}${i.beats?.stems_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="stems">Download stems ZIP</button>`:''}${(o.license_documents||[]).filter(d=>d.order_item_id===i.id).map(d=>`<button class="btn btn-sm btn-ghost" data-action="download-license" data-license="${esc(d.id)}">Licence PDF</button>`).join('')}</div>`:'<span class="small muted">Downloads unlock after verified payment.</span>'}</div>`).join('')}</div></div>`).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
 }
 
 async function loadAdminTab() {
@@ -1562,79 +1666,84 @@ async function setBeatVisibility(beatId,published) {
 }
 
 async function adminUpload(form) {
-  if (!supabase || !state.isAdmin) throw new Error('Administrator authentication is required.');
-  const fd = new FormData(form);
-  const title = String(fd.get('title') || '').trim();
-  const genre = String(fd.get('genre') || '').trim();
-  if (genre.length < 2 || genre.length > 40) throw new Error('Beat genre must contain between 2 and 40 characters.');
-  if (title.length < 2) throw new Error('Enter a beat title.');
-  const files = { cover: fd.get('cover'), preview: fd.get('preview'), masterMp3: fd.get('master_mp3'), masterWav: fd.get('master_wav') };
-  if (!files.cover?.size || !files.preview?.size || !files.masterMp3?.size) throw new Error('Cover artwork, an audio preview and a master MP3 are required before a beat can be published for sale.');
-  if (!['image/jpeg','image/png','image/webp'].includes(files.cover.type)) throw new Error('Cover artwork must be JPEG, PNG or WebP.');
-  const previewTypes = ['audio/mpeg','audio/mp3','audio/wav','audio/x-wav'];
-  if (!previewTypes.includes(files.preview.type)) throw new Error('Preview must be an MP3 or WAV audio file.');
-  if (!['audio/mpeg','audio/mp3'].includes(files.masterMp3.type)) throw new Error('The saleable master must be an MP3 file. Upload a WAV separately for Premium.');
-  if (files.masterWav?.size && !['audio/wav','audio/x-wav'].includes(files.masterWav.type)) throw new Error('Premium WAV master must be a WAV file.');
-  if (files.cover.size > 8*1024*1024 || files.preview.size > 35*1024*1024 || files.masterMp3.size > 50*1024*1024 || files.masterWav?.size > 50*1024*1024) throw new Error('One of the uploads exceeds the configured file-size limit.');
-  const id = crypto.randomUUID();
-  const slug = `${slugify(title)}-${id.slice(0,7)}`;
-  const uploaded = [];
-  async function upload(bucket,file,path) {
-    if (!file?.size) return null;
-    const { error } = await supabase.storage.from(bucket).upload(path,file,{upsert:false,contentType:file.type});
-    if (error) throw error;
-    uploaded.push({bucket,path});
-    return path;
+  if(!supabase||!state.isAdmin)throw new Error('Administrator authentication is required.');
+  const fd=new FormData(form);
+  const title=String(fd.get('title')||'').trim();
+  const genre=String(fd.get('genre')||'').trim();
+  if(genre.length<2||genre.length>40)throw new Error('Beat genre must contain between 2 and 40 characters.');
+  if(title.length<2)throw new Error('Enter a beat title.');
+  const files={cover:adminFileFor('cover',fd),preview:adminFileFor('preview',fd),masterMp3:adminFileFor('master_mp3',fd),masterWav:adminFileFor('master_wav',fd),stems:adminFileFor('stems',fd)};
+  if(!files.cover?.size||!files.preview?.size||!files.masterMp3?.size)throw new Error('Cover artwork, an audio preview and a master MP3 are required before a beat can be published for sale.');
+  const coverMime=inferUploadMime(files.cover),previewMime=inferUploadMime(files.preview),mp3Mime=inferUploadMime(files.masterMp3);
+  const wavMime=files.masterWav?.size?inferUploadMime(files.masterWav):null;
+  const stemsMime=files.stems?.size?inferUploadMime(files.stems):null;
+  if(!['image/jpeg','image/png','image/webp'].includes(coverMime))throw new Error('Cover artwork must be JPEG, PNG or WebP.');
+  if(!['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/flac','audio/mp4','audio/aac','audio/ogg','audio/x-m4a'].includes(previewMime))throw new Error('Preview must be MP3, WAV, FLAC, M4A, AAC or OGG audio.');
+  if(!['audio/mpeg','audio/mp3'].includes(mp3Mime)||!/\.mp3$/i.test(files.masterMp3.name))throw new Error('The saleable master must be an MP3 file.');
+  if(files.masterWav?.size&&(!['audio/wav','audio/x-wav'].includes(wavMime)||!/\.wav$/i.test(files.masterWav.name)))throw new Error('Premium WAV master must be a WAV file.');
+  if(files.stems?.size&&!/\.(zip|rar|7z)$/i.test(files.stems.name))throw new Error('Trackout stems must be a ZIP, RAR or 7Z archive.');
+  if(files.stems?.size&&!['application/zip','application/x-zip-compressed','application/vnd.rar','application/x-rar-compressed','application/x-7z-compressed'].includes(stemsMime))throw new Error('The stems archive format is not supported by private Storage.');
+  if(files.stems?.size&&!files.masterWav?.size)throw new Error('A stems archive requires a WAV master and Premium licence.');
+  const maxBytes=100*1024*1024;
+  if(files.cover.size>8*1024*1024||files.preview.size>35*1024*1024||files.masterMp3.size>maxBytes||files.masterWav?.size>maxBytes||files.stems?.size>maxBytes)throw new Error('One of the selected files exceeds its bucket limit. Masters and stems support up to 100 MiB each.');
+  const id=crypto.randomUUID(),slug=slugify(title)+'-'+id.slice(0,7),uploaded=[];
+  adminUploadCancelRequested=false;
+  const safeExt=(file,fallback)=>String(file?.name||'').split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||fallback;
+  async function upload(bucket,file,path){
+    if(!file?.size)return null;
+    if(adminUploadCancelRequested)throw new DOMException('Upload cancelled.','AbortError');
+    const contentType=inferUploadMime(file);
+    if(file.size<=6*1024*1024){
+      const status=document.querySelector('#admin-upload-status');
+      if(status)status.textContent='Uploading '+file.name+'…';
+      const {error}=await supabase.storage.from(bucket).upload(path,file,{upsert:false,contentType});
+      if(error)throw error;
+      uploaded.push({bucket,path});
+      return path;
+    }
+    const sessionResult=await supabase.auth.getSession(),session=sessionResult.data?.session;
+    if(sessionResult.error||!session?.access_token)throw new Error('Your administrator session expired. Sign in again before uploading large files.');
+    const projectRef=new URL(CONFIG.supabaseUrl).hostname.split('.')[0];
+    const endpoint='https://'+projectRef+'.storage.supabase.co/storage/v1/upload/resumable';
+    const key=bucket+':'+path;
+    return await new Promise((resolve,reject)=>{
+      let settled=false,lastBytes=0,lastTime=performance.now();
+      const fail=error=>{if(settled)return;settled=true;activeTusUploads.delete(key);reject(error);};
+      const succeed=actualPath=>{if(settled)return;settled=true;activeTusUploads.delete(key);uploaded.push({bucket,path:actualPath});resolve(actualPath);};
+      const task=new tus.Upload(file,{
+        endpoint,retryDelays:[0,3000,5000,10000,20000],
+        headers:{authorization:'Bearer '+session.access_token,apikey:CONFIG.supabaseAnonKey,'x-upsert':'false'},
+        metadata:{bucketName:bucket,objectName:path,contentType,cacheControl:'3600'},
+        chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,
+        onError:error=>fail(error instanceof Error?error:new Error(String(error))),
+        onProgress:(bytesUploaded,bytesTotal)=>{const now=performance.now(),elapsed=Math.max(1,now-lastTime),speed=Math.max(0,(bytesUploaded-lastBytes)*1000/elapsed);lastBytes=bytesUploaded;lastTime=now;updateAdminUploadProgress(file,bytesUploaded,bytesTotal,speed);},
+        onSuccess:()=>succeed(path)
+      });
+      activeTusUploads.set(key,{upload:task,cancel:async()=>{if(settled)return;try{await task.abort(true);}catch(error){console.warn('[WEMABEATZ] TUS abort request could not finish:',error.message||error);}fail(new DOMException('Upload cancelled.','AbortError'));}});
+      const cancelButton=document.querySelector('[data-action="cancel-admin-upload"]');if(cancelButton)cancelButton.hidden=false;
+      task.findPreviousUploads().then(previousUploads=>{if(adminUploadCancelRequested){fail(new DOMException('Upload cancelled.','AbortError'));return;}const resumable=previousUploads.find(previous=>previous.metadata?.bucketName===bucket&&previous.metadata?.objectName);if(resumable){task.resumeFromPreviousUpload(resumable);path=resumable.metadata.objectName;}task.start();}).catch(fail);
+    });
   }
-  const safeExt = (file,fallback) => String(file?.name || '').split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'') || fallback;
-  try {
-    const coverPath = await upload('beat-covers',files.cover,`${id}/cover-${crypto.randomUUID()}.${safeExt(files.cover,'webp')}`);
-    const previewPath = await upload('beat-previews',files.preview,`${id}/preview-${crypto.randomUUID()}.${safeExt(files.preview,'mp3')}`);
-    const masterMp3Path = files.masterMp3?.size ? await upload('beat-masters',files.masterMp3,`${id}/master-${crypto.randomUUID()}.${safeExt(files.masterMp3,'mp3')}`) : null;
-    const masterWavPath = files.masterWav?.size ? await upload('beat-masters',files.masterWav,`${id}/master-${crypto.randomUUID()}.${safeExt(files.masterWav,'wav')}`) : null;
-    const coverUrl = supabase.storage.from('beat-covers').getPublicUrl(coverPath).data.publicUrl;
-    const previewUrl = supabase.storage.from('beat-previews').getPublicUrl(previewPath).data.publicUrl;
-    const basic = Number(fd.get('basic_price'));
-    const premium = Number(fd.get('premium_price'));
-    if (!Number.isFinite(basic) || Math.round(basic*100)%100 !== 99 || basic < .99) throw new Error('Basic licence prices must end in .99.');
-    if (files.masterWav?.size && (!Number.isFinite(premium) || Math.round(premium*100)%100 !== 99 || premium < .99)) throw new Error('Add a valid Premium licence price ending in .99 when you upload a WAV master.');
-    const beatPayload = {
-      id, title, slug, featured_artist: fd.get('featured_artist') || null, producer: 'Prod. WemaBeatz',
-      genre, bpm: fd.get('bpm') ? Number(fd.get('bpm')) : null,
-      musical_key: fd.get('musical_key') || null, description: fd.get('description') || '',
-      cover_url: coverUrl, preview_url: previewUrl, master_mp3_path: masterMp3Path,
-      master_wav_path: masterWavPath, youtube_video_id: String(fd.get('youtube_video_id') || '').trim() || null,
-      is_featured: fd.get('featured') === 'true'
-    };
-    const licences = [{ license_code: 'basic', price_cents: Math.round(basic*100) }];
-    if (files.masterWav?.size) licences.push({ license_code: 'premium', price_cents: Math.round(premium*100) });
-    const { data: published, error } = await supabase.rpc('admin_publish_beat', { p_beat: beatPayload, p_licenses: licences });
-    if (error) throw error;
-    form.reset();
-    await refreshCatalog();
-    toast(`${published?.title || title} uploaded and published.`, 'success');
-    renderPage();
-  } catch (error) {
-    // If the database transaction failed, remove newly uploaded objects so no orphaned files remain.
-    await Promise.allSettled(uploaded.map(item => supabase.storage.from(item.bucket).remove([item.path])));
-    throw error;
-  }
-}
-
-function openProfileChangeRequest() {
-  if (!state.user || !state.profile) throw new Error('Sign in to request an identity change.');
-  const body = [
-    '<p class="small muted">Select the registered details you need corrected. PostgreSQL captures the actual previous values; an administrator must review the request before any identity detail changes.</p>',
-    '<form id="profile-change-request-form" class="form-grid">',
-    '<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="fields" value="full_name"><span>Full name</span></label><input name="full_name" maxlength="120" autocomplete="off" placeholder="Correct full name"></div>',
-    '<div class="form-field full"><label class="checkbox-row"><input type="checkbox" name="fields" value="phone"><span>Phone number</span></label><input name="phone" type="tel" maxlength="32" autocomplete="off" placeholder="Correct phone number"></div>',
-    '<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="fields" value="username"><span>Username</span></label><input name="username" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocomplete="off" placeholder="Username"></div>',
-    '<div class="form-field"><label class="checkbox-row"><input type="checkbox" name="fields" value="artist_name"><span>Artist name</span></label><input name="artist_name" maxlength="120" autocomplete="off" placeholder="Artist name"></div>',
-    '<div class="form-field full"><label for="profile-change-reason">Reason for this request *</label><textarea id="profile-change-reason" name="reason" required minlength="10" maxlength="2000" rows="3" placeholder="Explain which detail needs correcting and why."></textarea></div>',
-    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit request for admin review</button><p class="form-help">Email changes use a separate verified Supabase Auth process. This request form does not change your login email.</p></div>',
-    '</form>'
-  ].join('');
-  showModal('Request a detail change', body);
+  try{
+    const coverPath=await upload('beat-covers',files.cover,id+'/cover-'+crypto.randomUUID()+'.'+safeExt(files.cover,'webp'));
+    const previewPath=await upload('beat-previews',files.preview,id+'/preview-'+crypto.randomUUID()+'.'+safeExt(files.preview,'mp3'));
+    const masterMp3Path=await upload('beat-masters',files.masterMp3,id+'/master-'+crypto.randomUUID()+'.mp3');
+    const masterWavPath=files.masterWav?.size?await upload('beat-masters',files.masterWav,id+'/master-'+crypto.randomUUID()+'.wav'):null;
+    const stemsPath=files.stems?.size?await upload('beat-stems',files.stems,id+'/stems-'+crypto.randomUUID()+'.'+safeExt(files.stems,'zip')):null;
+    const coverUrl=supabase.storage.from('beat-covers').getPublicUrl(coverPath).data.publicUrl;
+    const previewUrl=supabase.storage.from('beat-previews').getPublicUrl(previewPath).data.publicUrl;
+    const basic=Number(fd.get('basic_price')),premium=Number(fd.get('premium_price'));
+    if(!Number.isFinite(basic)||Math.round(basic*100)%100!==99||basic<.99)throw new Error('Basic licence prices must end in .99.');
+    if(files.masterWav?.size&&(!Number.isFinite(premium)||Math.round(premium*100)%100!==99||premium<.99))throw new Error('Add a valid Premium licence price ending in .99 when you upload a WAV master.');
+    const beatPayload={id,title,slug,featured_artist:fd.get('featured_artist')||null,producer:'Prod. WemaBeatz',genre,bpm:fd.get('bpm')?Number(fd.get('bpm')):null,musical_key:fd.get('musical_key')||null,description:fd.get('description')||'',cover_url:coverUrl,preview_url:previewUrl,master_mp3_path:masterMp3Path,master_wav_path:masterWavPath,stems_path:stemsPath,youtube_video_id:String(fd.get('youtube_video_id')||'').trim()||null,is_featured:fd.get('featured')==='true'};
+    const licences=[{license_code:'basic',price_cents:Math.round(basic*100)}];
+    if(files.masterWav?.size)licences.push({license_code:'premium',price_cents:Math.round(premium*100)});
+    const {data:published,error}=await supabase.rpc('admin_publish_beat',{p_beat:beatPayload,p_licenses:licences});
+    if(error)throw error;
+    clearAdminFiles(form);form.reset();resetAdminUploadProgress('Upload complete. Your beat and private media files were saved.');
+    await refreshCatalog();toast((published?.title||title)+' uploaded and published.','success');renderPage();
+  }catch(error){await Promise.allSettled(uploaded.map(item=>supabase.storage.from(item.bucket).remove([item.path])));if(error?.name==='AbortError'||adminUploadCancelRequested){resetAdminUploadProgress('Upload cancelled. Selected files and the rest of the form have been kept. Press Upload and publish beat to retry.');return;}throw error;}
+  finally{adminUploadCancelRequested=false;activeTusUploads.clear();const cancelButton=document.querySelector('[data-action="cancel-admin-upload"]');if(cancelButton)cancelButton.hidden=true;}
 }
 
 async function submitProfileChangeRequest(form) {
@@ -2144,6 +2253,8 @@ document.addEventListener('click', async event => {
     else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
     else if(action==='request-profile-change') openProfileChangeRequest();
     else if(action==='admin-review-profile-change') await reviewProfileChange(button.dataset.request,button.dataset.approve==='true');
+    else if(action==='remove-admin-file') removeAdminFile(button.dataset.file);
+    else if(action==='cancel-admin-upload') await cancelAdminUpload();
     else if(action==='edit-beat') editBeat(button.dataset.beat);
     else if(action==='feature-beat') { if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.'); const {error}=await supabase.rpc('admin_set_beat_featured',{p_beat_id:button.dataset.beat,p_featured:button.dataset.featured!=='true'}); if(error) throw error; await refreshCatalog(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
@@ -2198,6 +2309,7 @@ document.addEventListener('input',event=>{
   }
 });
 document.addEventListener('change',async event=>{
+  if(event.target.matches('#admin-beat-form input[type="file"]')) { rememberAdminFile(event.target); return; }
   if(event.target.id==='store-sort'){state.sort=event.target.value;renderPage();}
   if(event.target.id==='player-seek'||event.target.id==='expanded-seek')seek(event.target.value);
   if(event.target.matches('[data-collab-status]')) {

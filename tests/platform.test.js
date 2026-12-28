@@ -1028,3 +1028,50 @@ test('Contact page routes WhatsApp, phone, email and social cards to real config
   assert.match(config, /tiktok: 'https:\/\/www\.tiktok\.com\/@prod\.wemabeatz'/);
   assert.match(config, /paypal: 'https:\/\/paypal\.me\/Dreambig263'/);
 });
+
+test('Admin media uploader retains File objects, previews selected files and uses TUS for large uploads', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.equal(pkg.dependencies['tus-js-client'], '^4.3.1');
+  assert.match(main, /import \* as tus from 'tus-js-client'/);
+  assert.match(main, /const selectedAdminFiles = new Map\(\)/);
+  assert.match(main, /function rememberAdminFile\(input\)/);
+  assert.match(main, /function selectedAdminFilePreview\(name\)/);
+  assert.match(main, /new tus\.Upload\(file,\{/);
+  assert.match(main, /chunkSize:6\*1024\*1024/);
+  assert.match(main, /retryDelays:\[0,3000,5000,10000,20000\]/);
+  assert.match(main, /storage\.supabase\.co\/storage\/v1\/upload\/resumable/);
+  assert.match(main, /task\.findPreviousUploads\(\)/);
+  assert.match(main, /function cancelAdminUpload\(\)/);
+  assert.match(main, /adminFileFor\('master_mp3',fd\)/);
+  assert.match(main, /stems_path:stemsPath/);
+  assert.match(main, /data-action="cancel-admin-upload"/);
+  assert.match(styles, /\.admin-upload-progress/);
+  assert.match(styles, /\.admin-file-preview-card/);
+  assert.match(main, /aria-required="true"/);
+});
+
+test('Admin file selection survives SPA form redraws and cleans up preview URLs', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /selectedAdminFiles\.set\(input\.name,\{file,previewUrl\}\)/);
+  assert.match(main, /function adminFileFor\(name,formData\)/);
+  assert.match(main, /URL\.revokeObjectURL/);
+  assert.match(main, /removeAdminFile\(button\.dataset\.file\)/);
+});
+
+test('Premium stems downloads use the private stems bucket and buyer-authorized database RPC', async () => {
+  const handler = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const publish = await readFile(join(root, 'supabase/migrations/20261228150000_wemabeatz263_resumable_media_and_stems.sql'), 'utf8');
+  const downloads = await readFile(join(root, 'supabase/migrations/20261228151000_wemabeatz263_premium_stems_download.sql'), 'utf8');
+  assert.match(handler, /\['mp3','wav','stems'\]\.includes\(type\)/);
+  assert.match(handler, /type === 'stems' \? 'beat-stems' : 'beat-masters'/);
+  assert.match(handler, /rpc\/get_approved_download_path/);
+  assert.match(main, /data-type="stems">Download stems ZIP/);
+  assert.match(publish, /stems_path/);
+  assert.match(publish, /bucket_id='beat-stems'/);
+  assert.match(downloads, /b\.stems_path/);
+  assert.match(downloads, /oi\.license_code='premium'/);
+  assert.match(downloads, /buyer_download_beat_stems_select/);
+});
