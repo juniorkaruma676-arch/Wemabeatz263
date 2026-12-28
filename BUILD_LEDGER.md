@@ -1146,7 +1146,8 @@ The legacy test expected a direct nested order row and status = paid, which was 
 The single source of truth in `src/config.js` previously used the shortened bsta.rs redirect for BeatStars. The user's verified business handle is `Prodby_Wema`; the config now uses `https://www.beatstars.com/Prodby_Wema` so footer, account card and contact surfaces can share the canonical destination. Instagram, TikTok and YouTube destinations remain aligned with the confirmed handles already supplied for the site. A regression test checks the central config values and the footer's BeatStars binding.
 
 This verifies consistency of configured link targets, not the existence of the external social accounts; actual profile redirects must be checked in a normal browser with access to those platforms.
-## 0.16 Critical interaction, public catalogue and buyer-download release candidate (2026-12-28)
+
+## 0.17 Critical interaction, public catalogue and buyer-download release candidate (2026-12-28)
 
 **Current-main baseline:** `91ddc014353e23ee55a5678ff9097f9a7c001d2b` (approved buyer download and private Storage RLS).
 **Release branch:** `fix/release-critical-catalogue-20261228`.
