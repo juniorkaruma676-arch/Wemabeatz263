@@ -910,3 +910,23 @@ test('Google OAuth is wired to the PKCE callback and the application route is re
   assert.match(guide, /Google Cloud Console/);
   assert.match(guide, /Authentication → Email Templates/);
 });
+test('download signing uses the same secret-key resolver as the other Pages Functions', async () => {
+  const download = await readFile(join(root,'functions/api/download.js'),'utf8');
+  const shared = await readFile(join(root,'functions/_shared/supabase.js'),'utf8');
+  assert.match(shared,/export function serviceKey\(env\)/);
+  assert.match(shared,/env\.SUPABASE_SECRET_KEY \|\| env\.SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(download,/requireUser, sbRest, serviceKey/);
+  assert.match(download,/const key = serviceKey\(env\)/);
+  assert.match(download,/if \(\/\^eyJ\/\.test\(key\)\)/);
+  assert.doesNotMatch(download,/requiredEnv\(env,\['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY'\]\)/);
+});
+
+test('YouTube metadata fallback chain logs each failure rather than silently discarding it', async () => {
+  const lookup = await readFile(join(root,'functions/api/admin/youtube-lookup.js'),'utf8');
+  assert.match(lookup,/YouTube Data API', \(\) => fetchFromYouTubeApi/);
+  assert.match(lookup,/saved YouTube catalogue', \(\) => fetchFromImportedDatabase/);
+  assert.match(lookup,/YouTube oEmbed', \(\) => fetchFromOembed/);
+  assert.match(lookup,/console\.warn\('\[WEMABEATZ\] ' \+ source \+ ' metadata lookup failed/);
+  assert.match(lookup,/failedSources:failures/);
+  assert.doesNotMatch(lookup,/catch\s*\{\s*\}/);
+});
