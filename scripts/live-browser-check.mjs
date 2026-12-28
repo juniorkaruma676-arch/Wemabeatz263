@@ -198,10 +198,14 @@ try {
   if (await playButton.count()) {
     await playButton.click();
     await desktop.locator('#player-bar:not([hidden])').waitFor({ state: 'visible', timeout: 15000 });
-    await desktop.locator('[data-action="expand-player"]').click();
+    const expandedPlayer = desktop.locator('#expanded-player.open');
+    if (await expandedPlayer.count() === 0) {
+      await desktop.locator('[data-action="expand-player"]:visible').first().click();
+    }
     await desktop.locator('#expanded-player.open').waitFor({ state: 'visible' });
     await desktop.locator('[data-wema-player-mode="video"]').waitFor({ state: 'visible' });
-    await desktop.locator('[data-wema-player-mode="video"]').click();
+    const videoAlreadySelected = await desktop.locator('[data-wema-player-mode="video"]').getAttribute('aria-pressed') === 'true';
+    if (!videoAlreadySelected) await desktop.locator('[data-wema-player-mode="video"]').click();
     await desktop.locator('#wema-youtube-player iframe').waitFor({ state: 'attached', timeout: 20000 });
     const mediaState = await desktop.evaluate(() => ({
       iframes: document.querySelectorAll('#youtube-preview-slot iframe, #expanded-player iframe').length,
@@ -216,8 +220,11 @@ try {
       scrollWidth: node.scrollWidth
     }));
     assert.ok(miniBar.scrollWidth <= miniBar.clientWidth + 1, 'Mini-player bar overflows its row.');
-    await desktop.locator('[data-wema-player-action="stop"]').click();
-    await desktop.waitForFunction(() => document.querySelectorAll('#youtube-preview-slot iframe, #expanded-player iframe').length === 0);
+    await desktop.locator('#expanded-player [data-wema-player-action="stop"]').click();
+    await desktop.waitForFunction(() =>
+      document.querySelectorAll('#youtube-preview-slot iframe, #expanded-player iframe').length === 0 &&
+      !document.querySelector('#expanded-player')?.classList.contains('open')
+    );
     await restoredLock(desktop, 'Expanded player stop');
     record('Player Video mutual exclusion / mini-player / stop', mediaState);
   } else {
