@@ -1344,40 +1344,31 @@ async function loadAdminTab() {
     if(host) host.innerHTML = error ? 'Unable to load beat inventory.' : (data||[]).map(beat=>`<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>${esc(beat.title)}</strong><p class="small muted">${esc(beat.slug)} · ${esc(beat.genre)} · ${esc(beat.status)}</p><p class="small muted">${(beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>`${esc(l.license_code)} ${money(l.price_cents)}`).join(' · ') || 'No active licences'}</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="${esc(beat.id)}">Edit details</button>${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="${esc(beat.id)}" data-featured="${beat.is_featured?'true':'false'}">${beat.is_featured?'Remove feature':'Feature'}</button>`:''}${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="false">Unpublish</button>`:beat.status==='unpublished'?`<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="true">Republish</button>`:''}</div></div></article>`).join('') || '<p class="muted">No manual beats have been uploaded yet.</p>';
   }
   if (state.adminTab === 'orders') {
-    const { data, error } = await supabase.from('orders')
-      .select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,order_items(id,beat_id,title,license_code,license_name,beats(id,master_mp3_path,master_wav_path,stems_path)),payments(id,provider,payment_method,status,amount_cents,customer_reference,proof_path,created_at,review_note)')
-      .order('created_at',{ascending:false}).limit(80);
-    const host=$('#admin-orders');
-    if(host)host.innerHTML=error?'Unable to load orders.':(data||[]).map(o=>{
-      const items=o.order_items||[];
-      const mediaReady=items.length>0&&items.every(item=>{
-        const media=item.beats||{};
-        return Boolean(media.master_mp3_path)&&(item.license_code!=='premium'||Boolean(media.master_wav_path));
-      });
-      const itemMarkup=items.map(item=>{
-        const media=item.beats||{},mp3Ready=Boolean(media.master_mp3_path),wavReady=Boolean(media.master_wav_path);
-        const ready=mp3Ready&&(item.license_code!=='premium'||wavReady);
-        return '<div class="order-delivery-row"><div><strong>'+esc(item.title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+
-          (mp3Ready?'MP3 attached':'MP3 required')+(item.license_code==='premium'?(wavReady?' · WAV attached':' · WAV required'):'')+(media.stems_path?' · Stems attached':'')+
-          '</p></div><button type="button" class="btn btn-sm '+(ready?'btn-ghost':'btn-primary')+'" data-action="admin-attach-order-media" data-order="'+esc(o.id)+
-          '" data-beat="'+esc(item.beat_id)+'" data-license="'+esc(item.license_code||'basic')+'" data-title="'+esc(item.title)+'" data-has-mp3="'+String(mp3Ready)+'" data-has-wav="'+String(wavReady)+'">'+
-          (ready?'Replace delivery files':'Attach delivery files')+'</button></div>';
-      }).join('');
-      const payments=(o.payments||[]).map(pay=>
-        '<div class="notice" style="margin-top:10px"><strong>'+esc(pay.payment_method||o.payment_method||'Manual payment')+' · '+esc(pay.status)+'</strong>'+
-        '<p class="small">'+money(pay.amount_cents)+' · Ref: '+esc(pay.customer_reference||'Not supplied')+'</p>'+
-        (pay.proof_path?'<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="'+esc(pay.id)+'">View proof</button>':'')+
-        (pay.status==='manual_review'
-          ? itemMarkup+'<div class="hero-ctas">'+(mediaReady
-            ? '<button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="'+esc(o.id)+'" data-approve="true">Confirm Payment</button>'
-            : '<button class="btn btn-sm btn-ghost" type="button" disabled>Attach all required files before confirming</button>')+
-            '<button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(o.id)+'" data-approve="false">Reject proof</button></div>'
-          :'')+
-        (pay.review_note?'<p class="small muted">'+esc(pay.review_note)+'</p>':'')+'</div>'
-      ).join('');
-      return '<div class="order-card"><strong>'+esc(o.order_code)+'</strong><p class="small muted">'+date(o.created_at)+' · '+money(o.total_cents)+' · '+esc(o.status)+' · '+esc(o.buyer_name||'Customer')+'</p><span class="small">'+esc(o.payment_method||'Payment method pending')+'</span>'+
-        (o.ticket_code?'<p class="small gold">Ticket '+esc(o.ticket_code)+'</p>':'')+itemMarkup+payments+'</div>';
-    }).join('')||'<p class="muted">No orders have been placed.</p>';
+    let orders = [];
+    let loadError = null;
+    try {
+      const result = await api('/api/commerce/admin/orders');
+      orders = result.orders || [];
+    } catch (error) { loadError = error; }
+    const host = $('#admin-orders');
+    if (host) host.innerHTML = loadError
+      ? 'Unable to load D1 orders: ' + esc(loadError.message)
+      : orders.map(order => {
+          const items = order.items || [];
+          const itemMarkup = items.map(item =>
+            '<div class="purchased-item"><strong>' + esc(item.beat_title) + ' · ' + esc(item.license_name) + '</strong></div>'
+          ).join('');
+          const proof = order.proof_object_key
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="' + esc(order.id) + '">View payment proof</button>'
+            : '<span class="small muted">Payment proof not uploaded</span>';
+          const review = order.status === 'pending_approval'
+            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="' + esc(order.id) + '" data-approve="true">Confirm Payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="' + esc(order.id) + '" data-approve="false">Reject proof</button></div>'
+            : '';
+          return '<article class="order-card"><strong>' + esc(order.order_code) + '</strong><p class="small muted">' +
+            date(order.created_at) + ' · ' + money(order.total_cents) + ' · ' + esc(order.status) + ' · ' + esc(order.buyer_email || 'Customer') +
+            '</p><p class="small">Method: ' + esc(order.payment_method || 'Not submitted') + ' · Reference: ' + esc(order.customer_reference || 'Not supplied') + '</p>' +
+            proof + '<div class="small muted" style="margin-top:12px">' + itemMarkup + '</div>' + review + '</article>';
+        }).join('') || '<p class="muted">No D1 orders have been placed.</p>';
   }
   if (state.adminTab === 'identity') {
     let data = [];
