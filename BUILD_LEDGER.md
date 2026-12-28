@@ -1077,3 +1077,17 @@ The live migration history now contains 19 versions.
 - **Real Google OAuth and custom-email delivery:** manual dashboard + external mailbox pending.
 - **Production deploy of this patch:** not done.
 - **30-point acceptance matrix:** not signed off; all items remain open until their individual evidence is recorded.
+
+### Follow-up verification — 2026-12-28 (latest PR head)
+
+- Latest tested branch commit: `73c70b1d9fb460de691836c01c760ba0c8f74947`.
+- GitHub Actions PR run #256: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52233522306
+- Workflow job `test-and-build`: **PASS**. Automated tests: **72 passed, 0 failed**. Cloudflare Pages build: **PASS**.
+- Matching Cloudflare Pages preview deployment: `9a4c6a0c-0a64-44d0-97d0-71b4dc917745`, status `active`, URL: https://9a4c6a0c.wemabeatz263.pages.dev.
+- Source check after the passing run: modal focus trap now uses the `$$()` collection helper before filtering focusable nodes. This removes the confirmed `Element.filter is not a function` exception in the Tab trap.
+- The first failed PR checks were corrected; the final 72-test run contains no failures.
+- PR #1 remains open and unmerged. Production still serves baseline `main`; this patch has not been deployed to `wemabeatz263.pages.dev`.
+- Browser-level search → results, Sign In/Create Account tab switching, add-to-cart → checkout, player stop, scroll restoration and mobile touch behavior remain **not manually verified**. The available preview session could be built and deployed by Cloudflare, but no interactive browser automation session was available for this pass.
+- External Google sign-in, provider credential validation, Supabase redirect allowlist, SMTP sender DNS validation and real mailbox delivery remain **MANUAL-DASHBOARD-STEP**.
+- No database migration or production secret change was applied in this pass.
+
