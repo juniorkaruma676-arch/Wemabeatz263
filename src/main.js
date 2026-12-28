@@ -1064,6 +1064,16 @@ function openAuth(tab = 'login', notice = '') {
     '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'We will send a WEMABEATZ email verification link after registration.' : 'Email addresses are not case-sensitive. If your password is not accepted, use Forgot password? to reset it.') + '</p>'
   ].join('');
   showModal('WEMABEATZ account', body);
+  const form = $('#auth-form');
+  if (!form) throw new Error('The WEMABEATZ account form could not be rendered.');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    try {
+      await handleAuthSubmit(form);
+    } catch (error) {
+      showAuthError(form, error.message || 'Sign-in could not be completed.');
+    }
+  });
 }
 
 function showAuthError(form, message) {
@@ -2472,7 +2482,6 @@ document.addEventListener('submit', async event=>{
   const form=event.target;
   try {
     if(form.id==='search-form') {event.preventDefault();submitSearch(form);}
-    if(form.id==='auth-form') {event.preventDefault();await handleAuthSubmit(form);}
     if(form.id==='verify-form') {event.preventDefault();await handleVerify(form);}
     if(form.id==='reset-form') {event.preventDefault();await handleReset(form);}
     if(form.id==='password-update-form') {event.preventDefault();await handlePasswordUpdate(form);}
@@ -2487,12 +2496,9 @@ document.addEventListener('submit', async event=>{
     if(form.id==='youtube-lookup-form') {event.preventDefault();if(!form.reportValidity())return;await lookupYoutubeVideo(form);}
     if(form.id==='youtube-save-draft-form') {event.preventDefault();if(!form.reportValidity())return;await saveYoutubeDraft(form);}
   } catch(error) {
-    if (form.id === 'auth-form') showAuthError(form, error.message || 'Sign-in could not be completed.');
-    else {
-      toast(error.message||'Your request could not be completed.','error',6500);
-      const status=form.querySelector('.form-help') || form.querySelector('#reset-status');
-      if(status)status.textContent=error.message;
-    }
+    toast(error.message||'Your request could not be completed.','error',6500);
+    const status=form.querySelector('.form-help') || form.querySelector('#reset-status');
+    if(status)status.textContent=error.message;
   }
 });
 
