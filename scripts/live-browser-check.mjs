@@ -138,6 +138,16 @@ try {
     headerHeight: document.querySelector('.site-header')?.getBoundingClientRect().height || 0
   }));
   assert.ok(mobile360.scrollWidth <= mobile360.width + 1, '360px layout has horizontal overflow.');
+  const mobileHeaderTargets = await desktop.locator('.nav-actions .icon-btn').evaluateAll(elements =>
+    elements.map(element => {
+      const box = element.getBoundingClientRect();
+      return { width: box.width, height: box.height, label: element.getAttribute('aria-label') || '' };
+    })
+  );
+  assert.ok(mobileHeaderTargets.length >= 3, 'Mobile header should expose bell, cart and menu controls.');
+  for (const target of mobileHeaderTargets) {
+    assert.ok(target.width >= 44 && target.height >= 44, 'Mobile header tap target is smaller than 44px: ' + JSON.stringify(target));
+  }
   await desktop.locator('[data-action="mobile-menu"]').click();
   await desktop.locator('#mobile-nav.open').waitFor({ state: 'visible' });
   assert.ok(await desktop.locator('#mobile-nav.open').isVisible());
