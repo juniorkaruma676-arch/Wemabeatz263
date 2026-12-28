@@ -20,7 +20,7 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedRelease = "wema-20261228-r11";
+  const expectedRelease = "wema-20261228-r12";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
   let lastRelease = "";
@@ -217,7 +217,8 @@ try {
   await desktop.locator('#active-modal').waitFor({ state: 'detached' });
   await restoredLock(desktop, 'Search');
   const afterSearchScroll = await desktop.evaluate(() => window.scrollY);
-  assert.ok(Math.abs(afterSearchScroll - initialScroll) <= 3, 'Search modal did not restore the original scroll position.');
+  const searchScrollDelta = Math.abs(afterSearchScroll - initialScroll);
+  assert.ok(searchScrollDelta <= 3, 'Search modal did not restore the original scroll position. initial=' + initialScroll + ', after=' + afterSearchScroll + ', delta=' + searchScrollDelta);
   record('Search modal / scroll restore', 'PASS');
 
   await desktop.locator('[data-action="notifications"]').click();
