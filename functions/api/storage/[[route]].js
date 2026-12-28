@@ -1,12 +1,11 @@
 import { json, errorJson, readJson } from '../../_shared/http.js';
-import { getD1User, requireD1Admin, requireD1User, sha256Hex } from '../../_shared/d1-auth.js';
+import { requireD1User } from '../../_shared/d1-auth.js';
 
 const CHUNK_BYTES = 8 * 1024 * 1024;
 const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024;
 const PRIVATE_PREFIXES = new Set(['beat-masters', 'beat-stems', 'payment-proofs', 'wema-documents']);
 const PUBLIC_PREFIXES = new Set(['beat-artwork', 'beat-previews']);
 const MEDIA_PURPOSES = new Set([...PRIVATE_PREFIXES, ...PUBLIC_PREFIXES]);
-const MEDIA_TYPES = new Set(['mp3', 'wav', 'stems', 'cover', 'preview']);
 const PRIVATE_TTL = 120;
 
 function config(env) {
@@ -153,15 +152,6 @@ async function loadUpload(env, user, recordId) {
   if (row.user_id !== user.id && !isAdmin(user)) throw Object.assign(new Error('Upload not found.'), { status: 404 });
   if (row.status !== 'uploading') throw Object.assign(new Error('This upload is no longer active.'), { status: 409 });
   return row;
-}
-
-function r2ObjectResponse(object) {
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set('etag', object.httpEtag);
-  headers.set('cache-control', 'private, no-store');
-  headers.set('x-content-type-options', 'nosniff');
-  return new Response(object.body, { status: 200, headers });
 }
 
 async function startUpload(request, env, user) {
