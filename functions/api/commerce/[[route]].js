@@ -268,8 +268,17 @@ async function approveOrder(env, admin, id) {
     total_cents: order.total_cents, items
   });
   const statements = [
-    env.DB.prepare('UPDATE orders SET status=\'approved\',receipt_number=?,licence_number=?,approved_at=?,approved_by=?,approval_nonce=? WHERE id=? AND status=\'pending_approval\' AND proof_object_key IS NOT NULL')
-      .bind(receiptNumber, licenceNumber, now, admin.id, nonce, id),
+    env.DB.prepare(
+      `UPDATE orders
+          SET status='approved',receipt_number=?,licence_number=?,approved_at=?,approved_by=?,approval_nonce=?
+        WHERE id=? AND status='pending_approval' AND proof_object_key IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1
+              FROM order_items oi
+              JOIN beats b ON b.id=oi.beat_id
+             WHERE oi.order_id=? AND oi.exclusive_rights=1 AND b.exclusive_sold=1
+          )`
+    ).bind(receiptNumber, licenceNumber, now, admin.id, nonce, id, id),
     env.DB.prepare('INSERT INTO receipts(id,order_id,receipt_number,payload_json,html_document) SELECT ?,id,?,?,? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
       .bind(crypto.randomUUID(), receiptNumber, payload, receipt, id, nonce),
     env.DB.prepare('INSERT INTO license_agreements(id,order_id,order_item_id,licence_number,licence_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,signed_at,html_document) SELECT ?,o.id,NULL,?,\'Digital Beat Licence Agreement\',o.terms_version,o.terms_snapshot,o.buyer_name,o.buyer_signature_name,?,? FROM orders o WHERE o.id=? AND o.status=\'approved\' AND o.approval_nonce=?')
