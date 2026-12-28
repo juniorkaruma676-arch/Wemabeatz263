@@ -460,7 +460,7 @@ async function onGoogleCallback(request, env) {
   } else {
     const nextRole = user.email.toLowerCase() === adminEmail ? 'super_admin' : user.role;
     await env.DB.prepare(
-      'UPDATE users SET email_verified = 1, avatar_url = COALESCE(avatar_url, ?), role = ?, updated_at = ? WHERE id = ?'
+      'UPDATE users SET email_verified = 1, avatar_url = COALESCE(avatar_url, ?), role = ?, must_reset_password = 0, updated_at = ? WHERE id = ?'
     ).bind(profile.picture || null, nextRole, new Date().toISOString(), user.id).run();
     user.role = nextRole;
     user.email_verified = 1;
