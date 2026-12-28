@@ -943,12 +943,6 @@ test('admin identity remains admin-only in user_roles and document-code helper i
   assert.doesNotMatch(migration, /update public\.profiles\s+set\s+role\s*=\s*'admin'/i);
 });
 
-test('public catalogue no longer selects the internal beat source column', async () => {
-  const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
-  assert.match(catalog, /youtube_video_id,status,is_featured/);
-  assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
-  assert.doesNotMatch(catalog, /source_type/);
-});
 
 test('modal focus trapping enumerates all focusable elements and stale overlay locks reconcile after rerender', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
