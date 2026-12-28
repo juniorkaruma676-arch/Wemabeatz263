@@ -20,7 +20,7 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedRelease = "wema-20261228-r14";
+  const expectedRelease = "wema-20261228-r15";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
   let lastRelease = "";
@@ -171,8 +171,10 @@ try {
   await desktop.locator('#auth-password').fill('WrongPassword123!');
   await desktop.evaluate(() => {
     document.documentElement.dataset.wemaSubmitCaptured = 'false';
-    document.addEventListener('submit', event => {
-      if (event.target?.id === 'auth-form') document.documentElement.dataset.wemaSubmitCaptured = 'true';
+    document.addEventListener('click', event => {
+      if (event.target?.closest('#auth-form button[type="submit"]')) {
+        document.documentElement.dataset.wemaSubmitCaptured = 'true';
+      }
     }, true);
   });
   const loginResponsePromise = desktop.waitForResponse(
