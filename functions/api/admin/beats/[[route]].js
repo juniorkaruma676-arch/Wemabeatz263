@@ -38,6 +38,54 @@ export async function onRequest({ request, env }) {
     if (request.method === 'GET' && path === '/api/admin/beats') {
       return json({ beats: await inventory(env) }, 200, { 'cache-control': 'no-store' });
     }
+    if (request.method === 'POST' && path === '/api/admin/beats') {
+      const body = await readJson(request, 12000);
+      const title = safeText(body.title, 120, 'Beat title', true);
+      if (title.length < 2) return errorJson('Beat title must contain at least two characters.', 400);
+      const genre = safeText(body.genre || 'Traphall', 40, 'Genre', true);
+      const featuredArtist = safeText(body.featured_artist, 120, 'Featured artist') || null;
+      const bpm = body.bpm === null || body.bpm === '' || body.bpm === undefined ? null : Number(body.bpm);
+      if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) return errorJson('BPM must be a whole number between 40 and 240.', 400);
+      const musicalKey = safeText(body.musical_key, 20, 'Musical key') || null;
+      const description = safeText(body.description, 1500, 'Description');
+      const youtubeId = safeText(body.youtube_video_id, 11, 'YouTube video ID') || null;
+      if (youtubeId && !/^[A-Za-z0-9_-]{11}$/.test(youtubeId)) return errorJson('YouTube video ID must contain exactly 11 valid characters.', 400);
+      if (youtubeId) {
+        const duplicate = await env.DB.prepare('SELECT id,status FROM beats WHERE youtube_video_id=? LIMIT 1').bind(youtubeId).first();
+        if (duplicate) return errorJson('This YouTube video is already linked to a WEMABEATZ beat.', 409);
+      }
+      const basicPrice = Number(body.basic_price_cents);
+      const premiumPrice = Number(body.premium_price_cents);
+      if (!Number.isSafeInteger(basicPrice) || basicPrice < 99 || basicPrice > 100000000) return errorJson('Basic licence price is invalid.', 400);
+      if (!Number.isSafeInteger(premiumPrice) || premiumPrice < 99 || premiumPrice > 100000000) return errorJson('Premium licence price is invalid.', 400);
+      const id = crypto.randomUUID();
+      let slug = title.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+      if (!slug) slug = 'wema-release';
+      slug = slug + '-' + id.slice(0, 8);
+      const templates = {};
+      for (const code of ['basic', 'premium']) {
+        const row = await env.DB.prepare(
+          'SELECT terms_version,terms_text FROM beat_licenses WHERE license_code=? AND is_active=1 LIMIT 1'
+        ).bind(code).first();
+        if (!row) return errorJson('D1 is missing the active ' + code + ' licence template. Restore the licence seed data before publishing.', 503);
+        templates[code] = row;
+      }
+      const now = new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare(
+          'INSERT INTO beats(id,slug,youtube_video_id,title,producer,featured_artist,genre,bpm,musical_key,description,status,is_featured,bulk_eligible,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,\'draft\',?,?,?,?)'
+        ).bind(id, slug, youtubeId, title, 'Prod.Wemabeatz', featuredArtist, genre, bpm, musicalKey, description, body.featured === true ? 1 : 0, 0, now, now),
+        env.DB.prepare(
+          'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
+        ).bind(crypto.randomUUID(), id, 'basic', 'Basic Licence', basicPrice, templates.basic.terms_version, templates.basic.terms_text),
+        env.DB.prepare(
+          'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
+        ).bind(crypto.randomUUID(), id, 'premium', 'Premium Licence', premiumPrice, templates.premium.terms_version, templates.premium.terms_text)
+      ]);
+      await env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+        .bind(crypto.randomUUID(), admin.id, 'beat.draft_created', 'beat', id, JSON.stringify({ title, genre, youtube_video_id: youtubeId })).run();
+      return json({ ok: true, beat_id: id, slug, status: 'draft' }, 201);
+    }
     if (!match || !idPattern.test(match[1])) return errorJson('Administrator beat endpoint not found.', 404);
     const beatId = match[1];
     const action = match[2] || '';
