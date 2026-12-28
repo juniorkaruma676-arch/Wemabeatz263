@@ -108,3 +108,28 @@ Use external test mailboxes, not only team members:
 - Keep Auth mail separate from marketing/newsletter mail so a marketing complaint does not damage account-verification delivery.
 - Use a dedicated authentication sender/domain and monitor bounces, spam complaints and deferrals.
 - If delivery fails, inspect Supabase Auth logs and SMTP provider logs together. Do not silently suppress the delivery error or tell customers that an account is verified when confirmation is still pending.
+
+
+## 7. Google OAuth provider setup
+
+Use this configuration for the WEMABEATZ web application. The Google OAuth client secret belongs in Supabase Auth provider settings only; it must never be placed in browser JavaScript, a `VITE_` variable, GitHub, or a public Cloudflare Pages variable.
+
+1. Open **Google Cloud Console → APIs & Services → OAuth consent screen**. Configure the application name as **WEMABEATZ263**, add the support email and developer contact email, and complete the consent-screen publishing/test-user requirements applicable to the Google account type.
+2. Open **APIs & Services → Credentials → Create Credentials → OAuth client ID** and choose **Web application**.
+3. Under **Authorized JavaScript origins**, add exactly:
+   - `https://wemabeatz263.pages.dev`
+4. Under **Authorized redirect URIs**, add the Supabase Auth callback (not the website callback):
+   - `https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback`
+5. Create the client and copy its **Client ID** and **Client Secret**. In **Supabase Dashboard → Authentication → Sign In / Providers → Google**, enable Google and paste those two values. Save the provider.
+6. In **Supabase Dashboard → Authentication → URL Configuration**, set the production **Site URL** to:
+   - `https://wemabeatz263.pages.dev`
+   
+   Add this exact production **Redirect URL**:
+   - `https://wemabeatz263.pages.dev/auth/callback`
+   
+   Add only the individual Cloudflare preview callback URLs needed for active testing. Do not use a broad production wildcard.
+7. In **Cloudflare Pages → wemabeatz263 → Settings → Environment variables**, confirm the production build values `VITE_GOOGLE_OAUTH_ENABLED=true`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_SITE_URL`. These are public client configuration values. Do not add the Google Client Secret to Cloudflare's `VITE_` variables.
+8. Test **Continue with Google** from both the Sign in and Create account tabs using an external browser session. Confirm the return route is `/auth/callback`, administrators are sent to `/admin`, ordinary users to `/account`, and a denied/expired OAuth attempt shows a useful error without a redirect loop.
+9. Test sign-out and repeat the flow. Check Google OAuth and Supabase Auth logs for provider configuration, redirect URI, consent-screen or token-exchange errors.
+
+The application callback is `https://wemabeatz263.pages.dev/auth/callback`; Google sends the user to Supabase's `/auth/v1/callback` first, and Supabase then redirects to the application callback. These two URLs serve different purposes and must not be interchanged.
