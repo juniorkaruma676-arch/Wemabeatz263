@@ -320,6 +320,27 @@ async function abortUpload(request, env, user) {
   return json({ cancelled: true });
 }
 
+async function signPaymentProof(request, env, user) {
+  if (!isAdmin(user)) return errorJson('Administrator access required.', 403);
+  const body = await readJson(request, 5000);
+  const orderId = String(body.order_id || '');
+  const order = await env.DB.prepare(
+    'SELECT id,status,proof_object_key FROM orders WHERE id=? LIMIT 1'
+  ).bind(orderId).first();
+  if (!order || !order.proof_object_key || !['pending_approval', 'approved', 'rejected'].includes(order.status)) {
+    return errorJson('Payment proof is not available for this order.', 404);
+  }
+  if (!env.MEDIA_BUCKET) return diagnostic(user);
+  let url;
+  try {
+    url = await presignedUrl(env, 'GET', order.proof_object_key, {}, PRIVATE_TTL);
+  } catch (error) {
+    if (error.code === 'R2_SIGNING_NOT_CONFIGURED') return signingDiagnostic(user);
+    throw error;
+  }
+  return json({ signed_url: url, expires_in: PRIVATE_TTL });
+}
+
 async function signDownload(request, env, user) {
   const body = await readJson(request, 5000);
   const orderItemId = String(body.order_item_id || '');
@@ -366,7 +387,7 @@ export async function onRequest({ request, env }) {
   const path = url.pathname.replace(/\/+$/, '');
   try {
     if (path === '/api/storage/public' && request.method === 'GET') return await publicMedia(request, env);
-    const user = await getD1User(request, env);
+    const user = await requireD1User(request, env);
     if (!user) return errorJson('Sign in to access secure media storage.', 401);
     if (!env.MEDIA_BUCKET && !isAdmin(user)) return errorJson('Secure media storage is temporarily unavailable.', 503);
     if (path === '/api/storage/status' && request.method === 'GET') {
@@ -381,6 +402,7 @@ export async function onRequest({ request, env }) {
     if (path === '/api/storage/multipart/complete' && request.method === 'POST') return await completeUpload(request, env, user);
     if (path === '/api/storage/multipart/abort' && request.method === 'POST') return await abortUpload(request, env, user);
     if (path === '/api/storage/sign-download' && request.method === 'POST') return await signDownload(request, env, user);
+    if (path === '/api/storage/admin/sign-proof' && request.method === 'POST') return await signPaymentProof(request, env, user);
     return errorJson('Storage endpoint not found.', 404);
   } catch (error) {
     console.error('[WEMABEATZ] Secure storage request failed:', {
