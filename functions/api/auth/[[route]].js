@@ -272,6 +272,14 @@ async function onLogout(request, env) {
   return json({ success: true }, 200, { 'set-cookie': clearSessionCookie() });
 }
 
+async function onSession(request, env) {
+  const user = await getD1User(request, env);
+  return json({
+    authenticated: Boolean(user),
+    user: user ? sanitizedUser(user) : null
+  }, 200, { 'cache-control': 'no-store' });
+}
+
 async function onMe(request, env) {
   const user = await getD1User(request, env);
   if (!user) {
@@ -673,6 +681,7 @@ export async function onRequest({ request, env }) {
     if (path === '/api/auth/login' && method === 'POST') return await onLogin(request, env);
     if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
     if (path === '/api/auth/me' && method === 'GET') return await onMe(request, env);
+    if (path === '/api/auth/session' && method === 'GET') return await onSession(request, env);
     if (path === '/api/auth/profile' && method === 'PUT') return await onProfileUpdate(request, env);
     if (path === '/api/auth/profile-change-requests' && method === 'POST') return await onProfileChangeRequest(request, env);
     if (path === '/api/auth/profile-change-requests' && method === 'GET') return await onAdminProfileChanges(request, env);
