@@ -1098,3 +1098,14 @@ The live policy inspection confirmed `profiles_select_own` permits an authentica
 No SQL schema or RLS policy was changed. This patch uses already-deployed rules. Server secrets remain necessary for privileged background operations, notably the YouTube sync Worker. The Pages `SYNC_SECRET` and `YOUTUBE_API_KEY` bindings were observed empty, so channel sync and richer YouTube API metadata still require valid server-side configuration.
 
 A regression test was added to verify these routine admin actions use authenticated JWT + PostgreSQL RLS. CI and Pages deployment must pass before this patch is treated as deployed.
+
+## 0.13 Admin role consistency and helper RPC hardening (2026-12-28)
+
+The live role join returned the owner/admin profile with two rows in `public.user_roles`: `admin` and `customer`. The profile table still resolved the account as `admin`, so this was inconsistent role metadata rather than loss of administrator privilege. The existing `handle_new_user()` trigger always inserted `customer`, including when a pre-provisioned administrator profile already existed.
+
+The new idempotent migration `20261228080000_wemabeatz263_admin_role_consistency.sql`:
+- Updates `public.handle_new_user()` so it creates a `customer` role only when the profile does not already have role `admin` or `super_admin`.
+- Deletes only `customer` role mappings for profiles already marked `admin` or `super_admin`. It does not create or promote an administrator and does not change profile roles.
+- Revokes direct execution of `public.generate_doc_code(text)` from PUBLIC, anon and authenticated. Guarded order/approval SECURITY DEFINER functions, owned by the function owner, continue to call this internal helper.
+
+A regression test checks the new trigger and grants. Live verification of the migration and role counts is required before this item is marked complete.

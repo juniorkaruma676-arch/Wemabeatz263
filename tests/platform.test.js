@@ -908,3 +908,14 @@ test('admin role checks and routine admin data actions use the signed-in JWT wit
   assert.match(proof, /storageHeaders\(env, user\)/);
   assert.doesNotMatch(proof, /SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY/);
 });
+
+test('admin identity remains admin-only in user_roles and document-code helper is not directly executable', async () => {
+  const migration = await readFile(join(root, 'supabase/migrations/20261228080000_wemabeatz263_admin_role_consistency.sql'), 'utf8');
+  assert.match(migration, /create or replace function public\.handle_new_user\(\)/);
+  assert.match(migration, /p\.role in \('admin', 'super_admin'\)/);
+  assert.match(migration, /insert into public\.user_roles \(user_id, role\)\s*values \(new\.id, 'customer'\)/);
+  assert.match(migration, /delete from public\.user_roles ur[\s\S]*?p\.role in \('admin', 'super_admin'\)[\s\S]*?ur\.role = 'customer'/);
+  assert.match(migration, /revoke all on function public\.generate_doc_code\(text\) from public, anon, authenticated/i);
+  assert.doesNotMatch(migration, /update public\.profiles\s+set\s+role\s*=\s*'admin'/i);
+});
+
