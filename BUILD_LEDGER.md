@@ -1199,3 +1199,16 @@ The first validation run for commit `31f8ae7d6c6f5f2c313c27b48f2f3579ada43a66` p
 ## 0.20 Stems archive extension validation hardened (2026-12-28)
 
 The previous generated SQL escaped a literal dot incorrectly. The live publish function is updated using the unambiguous regular-expression character class `.*[.](zip|rar|7z)$`. The new idempotent migration `20261228152000_wemabeatz263_stems_extension_validation.sql` records that rule. Live tests verify `.zip`, `.rar` and `.7z` match while `.exe` does not.
+
+## 0.21 Canonical YouTube catalogue saleability and master attachment (2026-12-28)
+
+### Live cause
+The 170 published canonical YouTube beats have active licence rows and are bulk-eligible, but none has a private MP3/WAV master path. A YouTube video is a public preview, not a licensed downloadable master. The previous create_order RPC did not validate the actual master object in private Storage, so the UI could offer a licence that could not be fulfilled.
+
+### Production database migration already applied
+`wemabeatz263_saleable_media_and_youtube_admin` adds `get_public_beat_saleability(uuid[])` returning safe availability booleans; admin-only `admin_list_beat_media_status()`; admin-only audited `admin_attach_beat_media(uuid,text,text,text)` verifying uploaded private objects; and replaces `create_order(...)` so Basic requires an MP3 object, Premium requires MP3 + WAV, and preview-only rows are rejected at the database boundary including bulk orders.
+
+### Source updates
+`functions/api/catalog.js` returns `purchasable_basic` and `purchasable_premium` flags and `bulk_eligible` without exposing private paths. Store cards, beat detail, cart and bulk selection now prevent purchase when private masters are absent. Admin attachment controls are the next source change.
+
+All 170 YouTube rows remain previews with existing licence/pricing data preserved. They are not purchasable until actual licensed master files are supplied and attached. No YouTube video is silently converted into the producer's saleable master.

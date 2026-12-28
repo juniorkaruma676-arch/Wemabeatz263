@@ -106,10 +106,22 @@ export async function onRequestGet({ env }) {
   try {
     requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
     const [beats, databaseVideos, licenseTemplates] = await Promise.all([
-      sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,status,is_featured,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
+      sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,status,is_featured,bulk_eligible,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
       sbRest(env, 'youtube_imports?privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,comment_count,trending_score,video_url&order=published_at.desc&limit=1000', {}, env.SUPABASE_ANON_KEY),
       sbRest(env, 'license_templates?is_active=eq.true&select=code,name,description,terms,price_cents,version,is_exclusive,is_active&order=price_cents.asc.nullslast', {}, env.SUPABASE_ANON_KEY)
     ]);
+
+    const saleabilityRows = await sbRest(
+      env,
+      'rpc/get_public_beat_saleability',
+      {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ p_beat_ids: (beats || []).map(beat => beat.id) })
+      },
+      env.SUPABASE_ANON_KEY
+    );
+    const saleabilityById = new Map((saleabilityRows || []).map(row => [row.beat_id, row]));
 
     // YouTube RSS makes public channel uploads discoverable even before the
     // scheduled statistics-sync Worker is configured. Never invent catalogue
@@ -148,7 +160,9 @@ export async function onRequestGet({ env }) {
         price_cents: x.price_cents,
         terms_version: x.license_templates.version
       })),
-      min_price_cents: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).reduce((min,x) => min == null ? x.price_cents : Math.min(min,x.price_cents), null)
+      min_price_cents: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).reduce((min,x) => min == null ? x.price_cents : Math.min(min,x.price_cents), null),
+      purchasable_basic: saleabilityById.get(beat.id)?.purchasable_basic === true,
+      purchasable_premium: saleabilityById.get(beat.id)?.purchasable_premium === true
     }));
     return json({ status: 'ready', beats: normalized, license_templates: licenseTemplates || [], youtube, generated_at: new Date().toISOString() }, 200, {
       'cache-control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300'

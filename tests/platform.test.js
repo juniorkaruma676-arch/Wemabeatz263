@@ -1081,3 +1081,22 @@ test('stems archive extension validation accepts zip, rar and 7z and rejects oth
   assert.match(migration, /lower\(v_stems_path\) !~ '\.\*\[\.\]\(zip\|rar\|7z\)\$'/);
   assert.match(migration, /bucket_id='beat-stems'/);
 });
+
+test('catalogue saleability is derived from real private master objects and active licences', async () => {
+  const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
+  const migration = await readFile(join(root, 'supabase/migrations/20261228160000_wemabeatz263_saleable_media_and_youtube_admin.sql'), 'utf8');
+  assert.match(catalog, /rpc\/get_public_beat_saleability/);
+  assert.match(catalog, /purchasable_basic: saleabilityById\.get\(beat\.id\)\?\.purchasable_basic === true/);
+  assert.match(catalog, /purchasable_premium: saleabilityById\.get\(beat\.id\)\?\.purchasable_premium === true/);
+  assert.match(migration, /storage\.objects[\s\S]*?bucket_id='beat-masters'/);
+  assert.match(migration, /create or replace function public\.create_order\([\s\S]*?preview-only until its private MP3 master is uploaded/);
+});
+
+test('store, beat detail, cart and bulk never sell a beat missing its private delivery master', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /const canBuyBasic = track\.purchasable_basic === true/);
+  assert.match(main, /Preview only · master pending/);
+  assert.match(main, /Master upload pending/);
+  assert.match(main, /const mediaReady = license\.code === 'premium' \? track\.purchasable_premium === true : track\.purchasable_basic === true/);
+  assert.match(main, /b\.bulk_eligible === true/);
+});
