@@ -1140,3 +1140,9 @@ functions/api/download.js no longer requires or sends a service-role key. It res
 Regression tests cover the approved status, caller JWT, private Storage SELECT policy and licence format restrictions. Verify with a real approved test order after deployment; no fake/test purchase was inserted into production.
 ### Download regression-test adjustment
 The legacy test expected a direct nested order row and status = paid, which was the defect being corrected. Replaced it with assertions for the authenticated get_approved_download_path RPC, caller JWT Storage signing, rejection of direct service-role credentials, and short-lived signed URL expiry. This changes the test to match the production approval state machine, including approved and auto_approved orders.
+
+## 0.16 Canonical BeatStars business destination (2026-12-28)
+
+The single source of truth in `src/config.js` previously used the shortened bsta.rs redirect for BeatStars. The user's verified business handle is `Prodby_Wema`; the config now uses `https://www.beatstars.com/Prodby_Wema` so footer, account card and contact surfaces can share the canonical destination. Instagram, TikTok and YouTube destinations remain aligned with the confirmed handles already supplied for the site. A regression test checks the central config values and the footer's BeatStars binding.
+
+This verifies consistency of configured link targets, not the existence of the external social accounts; actual profile redirects must be checked in a normal browser with access to those platforms.

@@ -17,7 +17,7 @@ export const CONFIG = Object.freeze({
     ecocashNumber: '0784762920',
     email: SUPPORT_EMAIL,
     paypal: 'https://paypal.me/Dreambig263',
-    beatstars: 'https://bsta.rs/kXZarP',
+    beatstars: 'https://www.beatstars.com/Prodby_Wema',
     tiktok: 'https://www.tiktok.com/@prod.wemabeatz',
     instagram: 'https://instagram.com/prod.wemabeatz'
   },

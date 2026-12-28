@@ -957,3 +957,13 @@ test('approved buyer downloads use the actual approval statuses and caller JWT i
   assert.match(migration, /p_type = 'wav' and oi\.license_code = 'premium'/);
   assert.match(migration, /grant execute on function public\.get_approved_download_path\(uuid, text\) to authenticated/);
 });
+
+test('producer social destinations match the confirmed WEMABEATZ business handles', async () => {
+  const config = await readFile(join(root, 'src/config.js'), 'utf8');
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(config, /beatstars: 'https:\/\/www\.beatstars\.com\/Prodby_Wema'/);
+  assert.match(config, /tiktok: 'https:\/\/www\.tiktok\.com\/@prod\.wemabeatz'/);
+  assert.match(config, /instagram: 'https:\/\/instagram\.com\/prod\.wemabeatz'/);
+  assert.match(config, /youtubeUrl: env\.VITE_YOUTUBE_CHANNEL_URL \|\| 'https:\/\/www\.youtube\.com\/@Prod\.Wemabeatz263'/);
+  assert.match(main, /CONFIG\.contacts\.beatstars/);
+});
