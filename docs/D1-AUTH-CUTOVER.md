@@ -1,29 +1,59 @@
 # Cloudflare D1 authentication cutover
 
-## Infrastructure created
+## Production architecture
 
+The website's browser authentication is owned by Cloudflare Pages Functions and the production D1 database. The browser does not sign in through Supabase Auth and does not persist Supabase access tokens.
+
+- Production site: `https://wemabeatz263.pages.dev`
+- Pages project: `wemabeatz263`
 - D1 database: `wemabeatz263-production`
-- Database ID: `2f351f49-c1ef-4b0d-aca9-240ecb3f93e8`
-- Jurisdiction: EU
+- D1 database ID: `2f351f49-c1ef-4b0d-aca9-240ecb3f93e8`
 - Pages Functions binding: `DB`
-- Binding is attached to the Production environment only. Preview is intentionally not pointed at production identity data.
+- Public site origin: `SITE_URL=https://wemabeatz263.pages.dev`
+- Administrative bootstrap email: `ADMIN_EMAIL=wemabeatz263@gmail.com`
 
-## Schema foundation
+The D1 database is bound in Production. Preview is not connected to the production identity database.
 
-`migrations/0001_wemabeatz_auth.sql` defines users, sessions, hashed email-verification and password-reset tokens, Google OAuth PKCE state, site settings, rate limits, audit logs and profile-change requests.
+## Browser authentication contract
 
-Passwords are intended to be derived with Web Crypto PBKDF2-SHA256 and a cryptographically random salt. Raw bearer/session, email-verification and password-reset tokens must never be persisted; only SHA-256 token hashes belong in D1.
+- `POST /api/auth/register` validates full name, email, password length and terms acceptance; stores a PBKDF2-SHA256 password hash with a random 16-byte salt; creates a D1 session; and returns HTTP 201 with `ok`, the sanitized user and redirect path.
+- `POST /api/auth/login` verifies credentials and account state, creates a D1 session and returns HTTP 200 with `ok`, the sanitized user and redirect path.
+- `POST /api/auth/logout` removes the D1 session and clears its cookie.
+- `GET /api/auth/me` is the strict identity endpoint: HTTP 200 with an authenticated user, or HTTP 401 with `authenticated:false` and `user:null`.
+- `GET /api/auth/session` is the browser startup/session-state endpoint: HTTP 200 with `authenticated:true|false` and the sanitized user or `null`.
+- `GET /api/auth/health` checks D1 connectivity and reports only booleans for Google and Resend variable presence. It never returns secret values.
+- Password verification and reset use hashed, expiring, one-time tokens. D1 stores token hashes, not raw token values.
+- Session cookies are `HttpOnly; Secure; SameSite=Lax` and session tokens are stored as SHA-256 hashes in D1.
+- Google OAuth starts at `GET /api/auth/google`, uses state and PKCE S256, and returns through `GET /api/auth/callback`. The exact redirect URI is `https://wemabeatz263.pages.dev/api/auth/callback`.
 
-## Cutover status
+## Account, administrator and commerce integration
 
-This schema is a foundation, not a completed authentication cutover. The existing live app still uses Supabase Auth and Supabase RLS-backed data APIs. Those routes must be migrated together with role checks, customer account reads, orders, payment proof, admin approval, licences, downloads and notification delivery before the Supabase Auth dependency is removed. Until then, existing accounts and checkout must keep using the current verified path.
+The D1 session helper is the identity source for Pages API authorization. The account and administrator interfaces use the D1 endpoints for profile changes, favourites/likes, notifications, customer orders, administrator order review, collaboration enquiries, licence inventory, beat inventory and YouTube draft storage.
 
-The database is empty at creation. No customer records or roles were copied, and no D1 authentication endpoint is enabled by this schema migration alone.
+Checkout and private media delivery use the D1 commerce and storage APIs. Admin beat publishing creates a D1 draft, uploads artwork/previews and private masters through Cloudflare R2 multipart storage, then publishes only after the required media and active licence records are present. Private masters, stems and payment proofs are not public.
 
-## Required provider configuration for the later cutover
+Legacy endpoints that required Supabase bearer tokens have been retired with HTTP 410 responses. The public Supabase data client remains for legacy public catalogue/analytics reads only; browser Auth persistence is disabled and the auth UI does not call Supabase Auth.
 
-- Google OAuth Web Client ID and secret, registered with redirect URI `https://wemabeatz263.pages.dev/api/auth/callback`.
-- Optional `RESEND_API_KEY` and verified sender domain for branded verification and password-reset email delivery.
-- `ADMIN_EMAIL=wemabeatz263@gmail.com` as a server-only variable.
+## D1 migrations
 
-Do not add any of these secrets to Vite-prefixed variables, source files or Git history.
+Production migrations 0001–0006 are applied. The later account-data additions are:
+
+- `0005_d1_user_engagement.sql`: account favourites and likes.
+- `0006_d1_admin_inventory_collaboration.sql`: administrator feature flags and collaboration requests.
+
+The pre-existing production data was retained during the cutover. The last verified inventory was 2 D1 users, 170 published beats and 340 active licence rows. No customer orders were present at migration time.
+
+## Remaining production service activations
+
+The code paths are deployed, but these external services still require account-side setup before their dependent features can complete end to end:
+
+1. **Cloudflare R2:** R2 is not yet enabled on this Cloudflare account (API returned error 10042). Activate R2 in the Cloudflare Dashboard, create bucket `wemabeatz263-media`, bind it as `MEDIA_BUCKET` in Pages Production, and add the required R2 credentials/CORS policy. Until this is done, media uploads and private downloads must fail safely rather than pretending files were saved.
+2. **Resend email:** Production health last reported `resend_set:false` and `email_from_set:false`. Add `RESEND_API_KEY` and `EMAIL_FROM` using a sender address on a verified domain with the required DNS records. Until this is done, D1 registration can create a session and verification token, but verification and password-reset emails cannot be delivered.
+
+Google Client ID and Client Secret are present in the Production runtime; the health endpoint confirms presence without exposing values. Confirm the Google Cloud OAuth client retains this exact authorized redirect URI:
+
+```
+https://wemabeatz263.pages.dev/api/auth/callback
+```
+
+Do not add provider secrets to Vite-prefixed variables, source files or Git history. Preview should not receive production identity secrets or the production D1 binding.
