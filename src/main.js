@@ -165,6 +165,24 @@ const ModalLockManager = (() => {
       owners.length = 0;
       endLock();
     },
+    reconcile() {
+      const activeSelectors = {
+        modal: '#active-modal',
+        drawer: '#cart-drawer.open',
+        mobile: '#mobile-nav.open',
+        player: '#expanded-player.open'
+      };
+      const retained = owners.filter(owner => Boolean($(activeSelectors[owner])));
+      for (const element of Array.from(previousElements.keys())) {
+        if (!element.isConnected) previousElements.delete(element);
+      }
+      owners.splice(0, owners.length, ...retained);
+      if (!owners.length) {
+        if (savedBodyStyles || savedHtmlStyles) endLock();
+        return;
+      }
+      applyBackgroundState();
+    },
     refresh() {
       if (owners.length) applyBackgroundState();
     },
@@ -334,7 +352,7 @@ function footer() {
 
 function shell(content) {
   $('#app').innerHTML = `${header()}<main id="main-content">${content}</main>${footer()}${playerMarkup()}${mobileMenuMarkup()}${drawerMarkup()}`;
-  ModalLockManager.refresh();
+  ModalLockManager.reconcile();
   updateCartCount();
   observeReveals();
   updatePlayerUI(state.currentPlayer || getCurrentTrack());
@@ -915,10 +933,9 @@ function showModal(title, body, sizeClass = '') {
 }
 function closeModal() {
   const wasOpen = Boolean($('#active-modal'));
-  if (!wasOpen) return;
-  $('#modal-root').innerHTML = '';
+  $('#modal-root')?.replaceChildren();
   ModalLockManager.unlock('modal');
-  if (modalReturnFocus?.isConnected) modalReturnFocus.focus();
+  if (wasOpen && modalReturnFocus?.isConnected) modalReturnFocus.focus();
   modalReturnFocus = null;
 }
 function googleIcon() {
@@ -1186,7 +1203,9 @@ function addToCart(track, licenseId = null) {
   const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
   if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
   if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
-  state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, license_terms: license.terms || '', terms_version: license.terms_version || '', price_cents: license.price_cents });
+  const priceCents = Number(license.price_cents);
+  if (!Number.isSafeInteger(priceCents) || priceCents < 0) return toast('The selected licence has no valid published price yet. Please refresh the store or contact WEMABEATZ.', 'error', 6000);
+  state.cart.push({ beat_id: String(track.id), title: track.title, cover_url: track.cover_url, license_id: String(license.id), license_name: license.name, license_terms: license.terms || '', terms_version: license.terms_version || '', price_cents: priceCents });
   saveCart();
   openDrawer();
   toast(`${track.title} added to your cart.`, 'success');
@@ -1420,7 +1439,7 @@ function closeDrawer() {
   layer?.classList.remove('open');
   layer?.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('drawer-open');
-  if (wasOpen) ModalLockManager.unlock('drawer');
+  ModalLockManager.unlock('drawer');
   if (wasOpen && drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
   drawerReturnFocus = null;
 }
@@ -1967,7 +1986,11 @@ async function copyText(value) {
 }
 function mobileMenu(forceOpen) {
   const nav = $('#mobile-nav');
-  if (!nav) return;
+  if (!nav) {
+    ModalLockManager.unlock('mobile');
+    mobileNavReturnFocus = null;
+    return;
+  }
   const wasOpen = nav.classList.contains('open');
   const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !wasOpen;
   if (shouldOpen && !wasOpen) mobileNavReturnFocus = document.activeElement;
@@ -1977,11 +2000,11 @@ function mobileMenu(forceOpen) {
   if (shouldOpen && !wasOpen) {
     ModalLockManager.lock('mobile');
     nav.querySelector('.mobile-nav-links a, .mobile-nav-signin, button')?.focus();
-  } else if (!shouldOpen && wasOpen) {
+  } else if (!shouldOpen) {
     ModalLockManager.unlock('mobile');
-    const target = mobileNavReturnFocus?.isConnected ? mobileNavReturnFocus : $('[data-action="mobile-menu"]');
+    const focusTarget = mobileNavReturnFocus?.isConnected ? mobileNavReturnFocus : $('[data-action="mobile-menu"]');
     mobileNavReturnFocus = null;
-    target?.focus();
+    if (wasOpen) focusTarget?.focus();
   }
 }
 function openExpandedPlayer() {
@@ -2000,7 +2023,7 @@ function closeExpandedPlayer() {
   player?.classList.remove('open');
   player?.setAttribute('aria-hidden','true');
   if (player) player.hidden = true;
-  if (wasOpen) ModalLockManager.unlock('player');
+  ModalLockManager.unlock('player');
 }
 function closeTransientOverlays() {
   if ($('#active-modal')) closeModal();
@@ -2063,7 +2086,9 @@ document.addEventListener('error', event => {
 
 // Click routing preserves open-in-new-tab, middle-click, modifier keys and real href behaviour.
 document.addEventListener('click', event => {
-  const anchor=event.target.closest('a[data-link]');
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  const anchor=target.closest('a[data-link]');
   if(anchor && event.button===0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && anchor.target!=='_blank') {
     event.preventDefault(); navigate(anchor.getAttribute('href'));
   }
@@ -2071,13 +2096,15 @@ document.addEventListener('click', event => {
 window.addEventListener('popstate',()=>{closeTransientOverlays();clearToasts();state.route=location.pathname;renderPage();});
 
 document.addEventListener('click', async event => {
-  if (!event.target.closest('.theme-wrap')) {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) return;
+  if (!target.closest('.theme-wrap')) {
     $('#theme-menu')?.classList.add('hidden');
     $('[data-action="theme-menu"]')?.setAttribute('aria-expanded', 'false');
   }
-  if (event.target.id === 'cart-drawer') { closeDrawer(); return; }
-  if (event.target.id === 'mobile-nav') { mobileMenu(false); return; }
-  const button=event.target.closest('[data-action]'); if(!button) return;
+  if (target.id === 'cart-drawer') { closeDrawer(); return; }
+  if (target.id === 'mobile-nav') { mobileMenu(false); return; }
+  const button=target.closest('[data-action]'); if(!button) return;
   const action=button.dataset.action;
   try {
     if(action==='reload') location.reload();
@@ -2206,7 +2233,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Tab'){
     const modal=ModalLockManager.target();
     if(!modal) return;
-    const focusable=$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
+    const focusable=qsa('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
     if(!focusable.length){event.preventDefault();modal.focus();return;}
     const first=focusable[0],last=focusable[focusable.length-1];
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
