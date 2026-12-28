@@ -274,9 +274,16 @@ async function onLogout(request, env) {
 
 async function onMe(request, env) {
   const user = await getD1User(request, env);
+  if (!user) {
+    return json({
+      authenticated: false,
+      user: null,
+      error: 'No active WEMABEATZ session.'
+    }, 401, { 'cache-control': 'no-store' });
+  }
   return json({
-    authenticated: Boolean(user),
-    user: user ? sanitizedUser(user) : null
+    authenticated: true,
+    user: sanitizedUser(user)
   }, 200, { 'cache-control': 'no-store' });
 }
 
