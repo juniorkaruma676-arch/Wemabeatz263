@@ -1191,3 +1191,7 @@ This source commit does not store, request or expose the owner's Google Client S
 
 ### Remaining proof requirements
 CI and Pages must pass before this source patch is considered released. A real Admin upload from a phone and an interrupted large-file transfer on slow mobile data still need device-level validation. Supabase's project-plan upload cap may be lower than the bucket cap; confirm the plan limit before promising files above 100 MiB.
+
+
+### CI assertion adjustment for the new TUS dependency
+The first validation run for commit `31f8ae7d6c6f5f2c313c27b48f2f3579ada43a66` passed 85 of 86 tests. The sole failure was a pre-existing import-order assertion requiring `unified-player.js` to be the first import. The upload patch adds the TUS module import before it; the actual player module and its behavior are unchanged. Updated the assertion to check both imports in their required sequence.

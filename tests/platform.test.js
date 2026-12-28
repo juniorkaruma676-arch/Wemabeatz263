@@ -596,7 +596,7 @@ test('app loads one unified player controller and the legacy queue delegates You
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const legacy = await readFile(join(root, 'src/lib/player.js'), 'utf8');
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
-  assert.match(main, /^import '\.\/lib\/unified-player\.js';/);
+  assert.match(main, /^import \* as tus from 'tus-js-client';\nimport '\.\/lib\/unified-player\.js';/);
   assert.match(legacy, /function unifiedPlayer\(\)/);
   assert.match(legacy, /engine\.prepareTrack\(String\(track\.id\),track\.youtube_video_id,'video'\)/);
   assert.match(player, /window\.WemaUnifiedPlayer = Object\.freeze/);
