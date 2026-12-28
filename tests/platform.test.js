@@ -23,6 +23,12 @@ async function walk(dir) {
   return out;
 }
 
+test('unified player stop event closes the expanded dialog and releases its modal lock', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  assert.match(main, /window\.addEventListener\('wema:player-stop',[\s\S]*?closeExpandedPlayer\(\)/);
+  assert.match(main, /if \(wasOpen\) ModalLockManager\.unlock\('player'\)/);
+});
+
 test('all JavaScript modules pass Node syntax validation', async () => {
   const files = await walk(root);
   assert.ok(files.length >= 15, `expected at least 15 JavaScript files, found ${files.length}`);
