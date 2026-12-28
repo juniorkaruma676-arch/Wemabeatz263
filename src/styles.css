@@ -996,7 +996,7 @@ html,body,#app{max-width:100%;min-width:0;overflow-x:clip}
   .wema-player-mode-button,.wema-player-transport>button{transition:none!important}
 }
 
-#player-bar{position:relative}
+#player-bar{position:fixed;left:0;right:0;bottom:0}
 #player-bar .wema-mini-progress{
   position:absolute;
   top:0;
