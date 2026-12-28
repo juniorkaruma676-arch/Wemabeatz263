@@ -185,7 +185,7 @@ try {
   const loginResponse = await loginResponsePromise;
   const loginResponseText = loginResponse ? await loginResponse.text() : null;
   record('Email login request diagnostic', {
-    formSubmitEvent: await desktop.locator('html').getAttribute('data-wema-submit-captured'),
+    submitButtonClickEvent: await desktop.locator('html').getAttribute('data-wema-submit-captured'),
     responseStatus: loginResponse?.status() || null,
     responseBody: loginResponseText
   });
