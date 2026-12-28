@@ -20,9 +20,38 @@ export async function onRequestGet({ request, env }) {
     const signed = await fetch(`${env.SUPABASE_URL.replace(/\/$/,'')}/storage/v1/object/sign/beat-masters/${path.split('/').map(encodeURIComponent).join('/')}`,{
       method:'POST',headers:userRequestHeaders(env,user),body:JSON.stringify({expiresIn:120})
     });
-    const data = await signed.json().catch(()=>({}));
-    if (!signed.ok || !data.signedURL) return errorJson('Secure download could not be prepared.',502);
+    const raw = await signed.text();
+    let data = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch (parseError) {
+      console.warn('[WEMABEATZ] Supabase Storage returned an invalid signed-download response:', {
+        status:signed.status,
+        message:parseError instanceof Error ? parseError.message : 'Invalid JSON'
+      });
+    }
+    if (!signed.ok || !data?.signedURL) {
+      console.error('[WEMABEATZ] Buyer-authorized download signing failed:', {
+        status:signed.status,
+        message:typeof data?.message === 'string' ? data.message.slice(0,240) : 'No signed URL returned'
+      });
+      return errorJson('Secure download could not be prepared. Please try again or contact WEMABEATZ support.',502);
+    }
     const target = data.signedURL.startsWith('http') ? data.signedURL : `${env.SUPABASE_URL.replace(/\/$/,'')}/storage/v1${data.signedURL}`;
     return Response.json({signed_url:target,expires_in:120},{headers:{'cache-control':'no-store'}});
-  } catch(error) { return errorJson(error.message || 'Download failed.',error.status || 500); }
+  } catch(error) {
+    console.error('[WEMABEATZ] Buyer-authorized download failed:', {
+      status:Number(error?.status)||null,
+      message:error instanceof Error ? error.message : 'Unknown download error'
+    });
+    const status = Number(error?.status) || 500;
+    const message = status === 401
+      ? 'Sign in to download your purchased files.'
+      : status === 403
+        ? 'This download is not available for your account.'
+        : status === 404
+          ? 'The purchased audio file is unavailable.'
+          : 'Secure download could not be prepared. Please try again or contact WEMABEATZ support.';
+    return errorJson(message,status);
+  }
 }
