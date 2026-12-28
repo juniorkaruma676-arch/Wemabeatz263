@@ -82,7 +82,7 @@ export async function sendEmail(env, { to, subject, html, text }) {
       authorization: 'Bearer ' + env.RESEND_API_KEY,
       'content-type': 'application/json'
     },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, html, text })
+    body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, html, text, reply_to: env.EMAIL_REPLY_TO || 'wemabeatz263@gmail.com' })
   });
   const responseBody = await response.json().catch(() => ({}));
   if (!response.ok) {
