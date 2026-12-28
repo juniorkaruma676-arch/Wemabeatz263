@@ -50,7 +50,7 @@ test('WemaBeatz Resend emails include dark and gold branded templates and verifi
 
 test('verified Google linking releases only the migration password-reset gate and preserves RBAC', async () => {
   const source = await readFile(authUrl, 'utf8');
-  assert.match(source, /email_verified = 1, avatar_url = COALESCE\(avatar_url, \\?\), role = \\?, must_reset_password = 0/);
+  assert.ok(source.includes("email_verified = 1, avatar_url = COALESCE(avatar_url, ?), role = ?, must_reset_password = 0"));
   assert.match(source, /user\.email\.toLowerCase\(\) === adminEmail \? 'super_admin' : user\.role/);
   assert.match(source, /profile\.email_verified !== true/);
 });
