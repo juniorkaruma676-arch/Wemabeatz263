@@ -344,7 +344,8 @@ async function onReset(request, env) {
 
 async function onResendVerification(request, env) {
   assertSameOrigin(request, env);
-  const user = await requireD1User(request, env);
+  const user = await getD1User(request, env);
+  if (!user) throw Object.assign(new Error('Sign in to continue.'), { status: 401 });
   if (user.email_verified) return json({ success: true, message: 'Your email address is already verified.' });
   await limited(request, env, 'resend_verification', user.email, 3, 3600);
   const token = await createActionToken(env, user.id, 'verify_email', TOKEN_LIFETIME);
