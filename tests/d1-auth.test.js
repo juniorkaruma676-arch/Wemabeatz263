@@ -54,3 +54,13 @@ test('verified Google linking releases only the migration password-reset gate an
   assert.match(source, /user\.email\.toLowerCase\(\) === adminEmail \? 'super_admin' : user\.role/);
   assert.match(source, /profile\.email_verified !== true/);
 });
+
+test('email verification and password reset consume tokens and change accounts in one D1 batch', async () => {
+  const source = await readFile(authUrl, 'utf8');
+  assert.match(source, /async function uniqueMemberCode/);
+  assert.match(source, /attempt < 16/);
+  assert.equal((source.match(/await env\.DB\.batch\(\[/g) || []).length >= 3, true);
+  assert.match(source, /purpose = 'verify_email' AND consumed_at = \?/);
+  assert.match(source, /purpose = 'reset_password' AND consumed_at = \?/);
+  assert.match(source, /DELETE FROM sessions WHERE user_id = \?/);
+});
