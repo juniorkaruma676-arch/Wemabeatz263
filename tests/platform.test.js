@@ -967,3 +967,12 @@ test('producer social destinations match the confirmed WEMABEATZ business handle
   assert.match(config, /youtubeUrl: env\.VITE_YOUTUBE_CHANNEL_URL \|\| 'https:\/\/www\.youtube\.com\/@Prod\.Wemabeatz263'/);
   assert.match(main, /CONFIG\.contacts\.beatstars/);
 });
+
+test('account and payment-return screens treat the database approved statuses as completed purchases', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /orders\.filter\(o=>\['paid','approved','auto_approved'\]\.includes\(o\.status\)\)/);
+  assert.match(main, /\['paid','approved','auto_approved'\]\.includes\(o\.status\)\?`<div class="hero-ctas">/);
+  assert.match(main, /if\(\['paid','approved','auto_approved'\]\.includes\(data\.status\)\)/);
+  assert.match(main, /Download MP3/);
+  assert.match(main, /Download WAV/);
+});

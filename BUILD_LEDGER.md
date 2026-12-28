@@ -1146,3 +1146,8 @@ The legacy test expected a direct nested order row and status = paid, which was 
 The single source of truth in `src/config.js` previously used the shortened bsta.rs redirect for BeatStars. The user's verified business handle is `Prodby_Wema`; the config now uses `https://www.beatstars.com/Prodby_Wema` so footer, account card and contact surfaces can share the canonical destination. Instagram, TikTok and YouTube destinations remain aligned with the confirmed handles already supplied for the site. A regression test checks the central config values and the footer's BeatStars binding.
 
 This verifies consistency of configured link targets, not the existence of the external social accounts; actual profile redirects must be checked in a normal browser with access to those platforms.
+## 0.17 Account purchase status follows payment-approval RPC (2026-12-28)
+
+The purchase confirmation RPC records successfully reviewed purchases with status `approved` (and the auto-approved Free Non-Profit path uses `auto_approved`), while parts of the Account UI and payment-return page only recognised `paid`. That hid licensed-beat counts and download/license document actions after successful Admin approval even though the download authorisation RPC allowed the approved status.
+
+`src/main.js` now recognises `paid`, `approved`, and `auto_approved` for the licensed-beat KPI, completed-order styling, purchased media/document actions and verified payment-return state. Pending and rejected orders remain non-downloadable. A regression test checks the UI status guard.
