@@ -16,7 +16,7 @@ test('R2 storage has private prefixes, public prefixes and real presigned multip
   assert.match(source, /row\.status !== 'approved'/);
   assert.match(source, /\/api\/storage\/admin\/sign-proof/);
   assert.match(source, /row\.user_id !== user\.id && !isAdmin\(user\)/);
-  assert.match(source, /getD1User\(request, env\)/);
+  assert.match(source, /requireD1User\(request, env\)/);
   assert.match(source, /sha256Hex/);
   assert.match(source, /beat-stems.*fileName/s);
   assert.doesNotMatch(source, /raw error.*guest/i);
