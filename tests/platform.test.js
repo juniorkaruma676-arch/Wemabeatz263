@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
 
-import { parseYouTubeAtomFeed, cleanPublicBeatTitle, sanitizePublicYouTubeVideo } from '../functions/api/catalog.js';
+import { parseYouTubeAtomFeed, cleanPublicBeatTitle, sanitizePublicYouTubeVideo, resolvePublicBeatTitle } from '../functions/api/catalog.js';
 import { extractVideoId, durationSeconds, cleanTitle, parseBpm, parseKey, parseArtists } from '../functions/api/admin/youtube-lookup.js';
 
 
@@ -971,4 +971,22 @@ test('public catalogue selects internal source type only to normalize YouTube be
   assert.match(source,/delete source_type|source_type: internalSourceType/);
   assert.match(source,/youtube: safeYouTube/);
   assert.match(source,/description: PUBLIC_PREVIEW_DESCRIPTION/);
+});
+
+test('public catalogue title normalization never rewrites a manually curated beat title', () => {
+  const youtube = { title:'Dancehall Riddim Instrumental 2023 |Valiant Type Beat |DESIGNER' };
+  assert.equal(resolvePublicBeatTitle({
+    title:'WEMA ORIGINAL – My Manually Curated Title',
+    source_type:'manual',
+    youtube_video_id:'TPrV3eycl_c'
+  },youtube),'WEMA ORIGINAL – My Manually Curated Title');
+  assert.equal(resolvePublicBeatTitle({
+    title:'Dancehall Riddim Instrumental',
+    source_type:'youtube',
+    youtube_video_id:'TPrV3eycl_c'
+  },youtube),'DESIGNER');
+  assert.equal(resolvePublicBeatTitle({
+    title:'Dancehall Riddim Instrumental',
+    youtube_video_id:'TPrV3eycl_c'
+  },youtube),'DESIGNER');
 });
