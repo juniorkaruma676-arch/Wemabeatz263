@@ -155,22 +155,6 @@ try {
     assert.ok(count > 0, 'Missing verified external destination: ' + href + '; current YouTube hrefs: ' + JSON.stringify(actual));
   }
   record('Official social and support destinations', 'PASS');
-  await desktop.evaluate(() => window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight)));
-  const initialScroll = await desktop.evaluate(() => window.scrollY);
-
-  await desktop.locator('[data-action="focus-search"]').click();
-  await desktop.locator('#global-search').waitFor({ state: 'visible' });
-  const searchFont = await desktop.locator('#global-search').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
-  assert.ok(searchFont >= 16, 'Search input font-size must be at least 16px.');
-  await desktop.locator('#global-search').fill('Traphall');
-  assert.equal(await desktop.locator('body').evaluate(element => element.classList.contains('modal-open')), true);
-  await desktop.locator('[data-action="close-modal"]').click();
-  await desktop.locator('#active-modal').waitFor({ state: 'detached' });
-  await restoredLock(desktop, 'Search');
-  const afterSearchScroll = await desktop.evaluate(() => window.scrollY);
-  assert.ok(Math.abs(afterSearchScroll - initialScroll) <= 3, 'Search modal did not restore the original scroll position.');
-  record('Search modal / scroll restore', 'PASS');
-
   await desktop.locator('[data-action="auth"]:visible').first().click();
   await desktop.locator('#auth-form').waitFor({ state: 'visible' });
   assert.equal(await desktop.locator('.google-login').innerText(), 'Continue with Google');
@@ -196,6 +180,45 @@ try {
   await desktop.locator('#active-modal').waitFor({ state: 'detached' });
   await restoredLock(desktop, 'Account modal');
   record('Sign In / Create Account tabs / Google button / Terms links', 'PASS');
+
+  const googlePage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await open(googlePage, '/');
+  await googlePage.locator('[data-action="auth"]:visible').first().click();
+  await googlePage.locator('.google-login').waitFor({ state: 'visible' });
+  await googlePage.route('https://accounts.google.com/**', route => route.fulfill({
+    status: 200,
+    contentType: 'text/html; charset=utf-8',
+    body: '<!doctype html><title>Google OAuth navigation intercepted by browser test</title><main>Google OAuth redirect reached.</main>'
+  }));
+  const googleStartRequestPromise = googlePage.waitForRequest(request => request.url().includes('/api/auth/google?next='));
+  await googlePage.locator('.google-login').click();
+  const googleStartRequest = await googleStartRequestPromise;
+  const googleStartResponse = await googleStartRequest.response();
+  assert.ok(googleStartResponse, 'Google button did not receive an HTTP response from Cloudflare.');
+  assert.equal(googleStartResponse.status(), 302, 'Google button must trigger a Cloudflare 302 redirect.');
+  assert.match(googleStartResponse.headers().location || '', /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+  await googlePage.waitForURL(url => url.hostname === 'accounts.google.com' && url.pathname === '/o/oauth2/v2/auth');
+  record('Continue with Google button navigates to Google through Cloudflare', {
+    status: googleStartResponse.status(),
+    destination: new URL(googlePage.url()).origin + new URL(googlePage.url()).pathname
+  });
+  await googlePage.close();
+
+  await desktop.evaluate(() => window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight)));
+  const initialScroll = await desktop.evaluate(() => window.scrollY);
+
+  await desktop.locator('[data-action="focus-search"]').click();
+  await desktop.locator('#global-search').waitFor({ state: 'visible' });
+  const searchFont = await desktop.locator('#global-search').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
+  assert.ok(searchFont >= 16, 'Search input font-size must be at least 16px.');
+  await desktop.locator('#global-search').fill('Traphall');
+  assert.equal(await desktop.locator('body').evaluate(element => element.classList.contains('modal-open')), true);
+  await desktop.locator('[data-action="close-modal"]').click();
+  await desktop.locator('#active-modal').waitFor({ state: 'detached' });
+  await restoredLock(desktop, 'Search');
+  const afterSearchScroll = await desktop.evaluate(() => window.scrollY);
+  assert.ok(Math.abs(afterSearchScroll - initialScroll) <= 3, 'Search modal did not restore the original scroll position.');
+  record('Search modal / scroll restore', 'PASS');
 
   await desktop.locator('[data-action="notifications"]').click();
   await desktop.locator('.auth-context-notice').waitFor({ state: 'visible' });
