@@ -206,7 +206,7 @@ try {
   record('Empty cart / subtotal / scroll restore', 'PASS');
 
   const authMe = await desktop.request.get(baseUrl + '/api/auth/me');
-  assert.equal(authMe.status(), 200, 'D1 auth/me must be routed to Pages Functions.');
+  assert.equal(authMe.status(), 401, 'A logged-out D1 session must return HTTP 401.');
   const authMeBody = await authMe.json();
   assert.equal(authMeBody.authenticated, false, 'A logged-out D1 session must report unauthenticated.');
   assert.equal(authMeBody.user, null, 'A logged-out request must not return a user.');
