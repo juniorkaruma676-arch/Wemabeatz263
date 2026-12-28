@@ -10,23 +10,35 @@ const safeText = (value, max, label, required = false) => {
 };
 
 async function inventory(env) {
-  const [beats, licences] = await Promise.all([
+  const [beats, licences, media] = await Promise.all([
     env.DB.prepare('SELECT id,slug,youtube_video_id,title,producer,featured_artist,genre,bpm,musical_key,description,cover_url,preview_url,status,is_featured,bulk_eligible,exclusive_sold,play_count,like_count,created_at,updated_at FROM beats ORDER BY created_at DESC LIMIT 300').all(),
-    env.DB.prepare('SELECT id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active FROM beat_licenses ORDER BY license_code').all()
+    env.DB.prepare('SELECT id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active FROM beat_licenses ORDER BY license_code').all(),
+    env.DB.prepare('SELECT beat_id,media_type FROM beat_media').all()
   ]);
   const byBeat = new Map();
   for (const item of licences.results || []) {
     if (!byBeat.has(item.beat_id)) byBeat.set(item.beat_id, []);
     byBeat.get(item.beat_id).push(item);
   }
-  return (beats.results || []).map(beat => ({
+  const mediaByBeat = new Map();
+  for (const item of media.results || []) {
+    if (!mediaByBeat.has(item.beat_id)) mediaByBeat.set(item.beat_id, new Set());
+    mediaByBeat.get(item.beat_id).add(item.media_type);
+  }
+  return (beats.results || []).map(beat => {
+    const uploaded = mediaByBeat.get(beat.id) || new Set();
+    return {
     ...beat,
+    has_mp3: uploaded.has('mp3'),
+    has_wav: uploaded.has('wav'),
+    has_stems: uploaded.has('stems'),
     is_featured: Boolean(beat.is_featured),
     beat_licenses: (byBeat.get(beat.id) || []).map(item => ({
       ...item,
       is_active: Boolean(item.is_active)
     }))
-  }));
+  };
+  });
 }
 
 export async function onRequest({ request, env }) {
