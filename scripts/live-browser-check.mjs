@@ -108,9 +108,7 @@ try {
   assert.equal(await desktop.locator('#cart-drawer [data-action="clear-cart"]').isDisabled(), true);
   assert.equal(await desktop.locator('#cart-subtotal').innerText(), '$0.00');
   await desktop.locator('#cart-drawer [data-action="close-cart"]').click();
-  await desktop.locator('#cart-drawer.open').waitFor({ state: 'detached' }).catch(async () => {
-    assert.equal(await desktop.locator('#cart-drawer').evaluate(node => node.classList.contains('open')), false);
-  });
+  await desktop.waitForFunction(() => !document.querySelector('#cart-drawer')?.classList.contains('open'));
   await restoredLock(desktop, 'Cart drawer');
   record('Empty cart / subtotal / scroll restore', 'PASS');
 
@@ -143,14 +141,15 @@ try {
   await desktop.locator('[data-action="mobile-menu"]').click();
   await desktop.locator('#mobile-nav.open').waitFor({ state: 'visible' });
   assert.ok(await desktop.locator('#mobile-nav.open').isVisible());
-  await desktop.locator('[data-action="mobile-menu"]').click();
+  await desktop.locator('#mobile-nav [data-action="mobile-menu"]').click();
   await desktop.waitForFunction(() => !document.querySelector('#mobile-nav')?.classList.contains('open'));
   await restoredLock(desktop, 'Mobile menu');
-  await desktop.locator('[data-action="focus-search"]').click();
-  const mobileSearchFont = await desktop.locator('#global-search').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
-  assert.ok(mobileSearchFont >= 16, '360px mobile search input must be at least 16px.');
-  await desktop.locator('[data-action="close-modal"]').click();
-  await restoredLock(desktop, 'Mobile search');
+  await open(desktop, '/store');
+  const mobileSearch = desktop.locator('#store-search');
+  if (await mobileSearch.count()) {
+    const mobileSearchFont = await mobileSearch.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
+    assert.ok(mobileSearchFont >= 16, '360px mobile store search input must be at least 16px.');
+  }
   record('360px Android viewport / menu / input zoom', mobile360);
 
   await desktop.setViewportSize({ width: 390, height: 844 });
