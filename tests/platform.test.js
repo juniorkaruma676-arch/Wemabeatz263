@@ -811,12 +811,12 @@ test('YouTube description sanitizer preserves title and removes raw promotional 
 
 test('WEMABEATZ Supabase Auth templates use the correct secure action variables', async () => {
   const templates = [
-    ['supabase/templates/confirmation.html','Confirm your WEMABEATZ account','{{ .ConfirmationURL }}'],
-    ['supabase/templates/recovery.html','Reset your WEMABEATZ password','{{ .ConfirmationURL }}'],
-    ['supabase/templates/magic-link.html','Your secure WEMABEATZ sign-in link','{{ .ConfirmationURL }}'],
-    ['supabase/templates/email-change.html','Confirm your new WEMABEATZ email address','{{ .NewEmail }}'],
-    ['supabase/templates/invite.html','You’ve been invited to WEMABEATZ','{{ .ConfirmationURL }}'],
-    ['supabase/templates/reauthentication.html','Your WEMABEATZ verification code','{{ .Token }}']
+    ['supabase/templates/confirmation.html','Confirm your email','{{ .ConfirmationURL }}'],
+    ['supabase/templates/recovery.html','Reset your password','{{ .ConfirmationURL }}'],
+    ['supabase/templates/magic-link.html','Your sign-in link','{{ .ConfirmationURL }}'],
+    ['supabase/templates/email-change.html','Confirm your new email','{{ .NewEmail }}'],
+    ['supabase/templates/invite.html','Your WEMABEATZ invitation','{{ .ConfirmationURL }}'],
+    ['supabase/templates/reauthentication.html','Verify it’s you','{{ .Token }}']
   ];
   for (const [file,brandText,variable] of templates) {
     const html = await readFile(join(root,file),'utf8');
