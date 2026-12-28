@@ -807,3 +807,47 @@ test('YouTube description sanitizer preserves title and removes raw promotional 
   assert.match(migration,/Listen to the official YouTube preview/);
   assert.match(migration,/where y\.video_id=b\.youtube_video_id/);
 });
+
+
+test('WEMABEATZ Supabase Auth templates use the correct secure action variables', async () => {
+  const templates = [
+    ['supabase/templates/confirmation.html','Confirm your WEMABEATZ account','{{ .ConfirmationURL }}'],
+    ['supabase/templates/recovery.html','Reset your WEMABEATZ password','{{ .ConfirmationURL }}'],
+    ['supabase/templates/magic-link.html','Your secure WEMABEATZ sign-in link','{{ .ConfirmationURL }}'],
+    ['supabase/templates/email-change.html','Confirm your new WEMABEATZ email address','{{ .NewEmail }}'],
+    ['supabase/templates/invite.html','You’ve been invited to WEMABEATZ','{{ .ConfirmationURL }}'],
+    ['supabase/templates/reauthentication.html','Your WEMABEATZ verification code','{{ .Token }}']
+  ];
+  for (const [file,brandText,variable] of templates) {
+    const html = await readFile(join(root,file),'utf8');
+    assert.match(html,/WEMABEATZ/);
+    assert.ok(html.includes(brandText),file+' subject text or brand copy missing');
+    assert.ok(html.includes(variable),file+' correct Supabase action variable missing');
+    assert.match(html,/#e0bd68|#d7b15c/);
+    assert.doesNotMatch(html,/\{\{BODY\}\}/);
+    assert.doesNotMatch(html,/YOUR_API_KEY|CHANGE_ME|INSERT_TOKEN/i);
+  }
+});
+
+test('Auth email setup guide requires verified SMTP and keeps credentials out of frontend config', async () => {
+  const guide = await readFile(join(root,'docs/SUPABASE-AUTH-EMAIL-SETUP.md'),'utf8');
+  const config = await readFile(join(root,'src/config.js'),'utf8');
+  assert.match(guide,/smtp\.resend\.com/);
+  assert.match(guide,/Authentication → Settings/);
+  assert.match(guide,/DKIM/);
+  assert.match(guide,/SPF/);
+  assert.match(guide,/DMARC/);
+  assert.match(guide,/{{ \.ConfirmationURL }}/);
+  assert.match(guide,/default built-in SMTP/);
+  assert.doesNotMatch(config,/SMTP_PASS|RESEND_API_KEY|SUPABASE_SECRET_KEY/);
+});
+
+test('mobile menu theme buttons use the delegated set-theme action', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  const start=main.indexOf('function mobileMenuMarkup()');
+  const end=main.indexOf('\nfunction drawerMarkup()',start);
+  assert.ok(start>=0 && end>start);
+  const menu=main.slice(start,end);
+  assert.match(menu,/data-action="set-theme"/);
+  assert.match(main,/else if\(action==='set-theme'\)/);
+});
