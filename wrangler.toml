@@ -9,6 +9,13 @@ SUPABASE_URL = "https://ykryezwminmmwhjmexjy.supabase.co"
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlrcnllendtaW5tbXdoam1leGp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNjgyMzUsImV4cCI6MjExMzc0NDIzNX0.hQ4inuGNch382JFpGv-eg7JHeS-yf1JVGzRopKmIXl4"
 SITE_URL = "https://wemabeatz263.pages.dev"
 
-# Add these as secrets in Cloudflare Pages > Settings > Variables and Secrets:
-# SUPABASE_SERVICE_ROLE_KEY
+# New Cloudflare-native identity store. The existing application remains on the
+# verified Supabase session path until the complete D1 auth/data migration is tested.
+[[d1_databases]]
+binding = "DB"
+database_name = "wemabeatz263-production"
+database_id = "2f351f49-c1ef-4b0d-aca9-240ecb3f93e8"
+
+# Existing Worker sync secrets remain in Cloudflare Pages > Settings > Variables and Secrets.
+# SUPABASE_SECRET_KEY is not configured in the live project.
 # YOUTUBE_SYNC_URL, YOUTUBE_SYNC_SECRET
