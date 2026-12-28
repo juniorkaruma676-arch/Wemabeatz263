@@ -1106,7 +1106,7 @@ test('published YouTube beats remain purchasable before media is attached during
 
 test('Admin order approval requires uploaded masters, while order creation permits delayed fulfilment', async () => {
   const migration = await readFile(join(root, 'supabase/migrations/20261228161000_wemabeatz263_order_time_media_fulfilment.sql'), 'utf8');
-  assert.match(migration, /Deliberately do not require a master here/);
+  assert.match(migration, /Master files are intentionally fulfilled by the producer during payment review/);
   assert.match(migration, /Payment is recorded, but delivery files are missing/);
   assert.match(migration, /oi\.license_code='premium'/);
   assert.match(migration, /bucket_id='beat-masters'/);

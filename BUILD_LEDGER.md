@@ -1217,3 +1217,6 @@ All 170 YouTube rows remain previews with existing licence/pricing data preserve
 ## 0.22 Order-time media fulfilment (2026-12-28)
 
 The live database has been changed so customers can place orders for all 170 published YouTube-linked beats without a pre-existing master file. The Admin must attach the original MP3 for Basic or MP3 + WAV for Premium from the payment-review screen before confirmation. The payment confirmation RPC verifies real private Storage objects and refuses to approve or issue documents if required delivery files are missing. Store cards, licence pages, cart and bulk selections must use active licence rows, not master availability. Added per-order Admin upload controls using resumable TUS uploads to `beat-masters` / `beat-stems`. The 170 published rows, 340 licence rows and bulk eligibility flags remain intact.
+
+
+CI note for commit `08d8f00188e64ccd102bf114ae2912f4f220aa4c`: 89 of 90 tests passed. The single failed assertion expected a different comment phrase in the new migration; its behaviour assertions and the catalogue-purchase workflow passed. Updated the test to match the actual explanatory SQL comment.
