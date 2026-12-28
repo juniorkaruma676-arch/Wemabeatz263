@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BULK_PACKS, LICENSE_DEFAULTS, CONFIG } from '../src/config.js';
 
-import { parseYouTubeAtomFeed } from '../functions/api/catalog.js';
+import { parseYouTubeAtomFeed, cleanPublicBeatTitle, sanitizePublicYouTubeVideo, resolvePublicBeatTitle } from '../functions/api/catalog.js';
 import { extractVideoId, durationSeconds, cleanTitle, parseBpm, parseKey, parseArtists } from '../functions/api/admin/youtube-lookup.js';
 
 
