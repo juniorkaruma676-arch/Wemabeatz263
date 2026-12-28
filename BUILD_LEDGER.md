@@ -1151,3 +1151,38 @@ This verifies consistency of configured link targets, not the existence of the e
 The purchase confirmation RPC records successfully reviewed purchases with status `approved` (and the auto-approved Free Non-Profit path uses `auto_approved`), while parts of the Account UI and payment-return page only recognised `paid`. That hid licensed-beat counts and download/license document actions after successful Admin approval even though the download authorisation RPC allowed the approved status.
 
 `src/main.js` now recognises `paid`, `approved`, and `auto_approved` for the licensed-beat KPI, completed-order styling, purchased media/document actions and verified payment-return state. Pending and rejected orders remain non-downloadable. A regression test checks the UI status guard.
+
+## 0.18 Critical interaction, public catalogue and buyer-download release candidate (2026-12-28)
+
+**Current-main baseline:** `fbcb6c9fee123db13e8548fde554561dbfbb8995` (approved-purchase Account UI update). (approved buyer download and private Storage RLS).
+**Release branch:** `fix/release-critical-catalogue-20261228`.
+**PR:** #2. The branch is not merged or production-deployed.
+
+### Verified production state (read-only)
+- 170 published beats and 170 YouTube imports.
+- All 170 published beats have active Basic ($29.99) and Premium ($49.99) licence rows.
+- 147 of 170 raw YouTube import descriptions contain legacy SEO/contact/link text; import history remains unchanged and the public catalogue response sanitizes descriptions.
+- Two canonical published beats have generic title `Dancehall Riddim Instrumental`; their linked YouTube titles resolve to `DESIGNER` and `WAVES`.
+- 96 YouTube-synced rows are missing BPM or musical key. No metadata was invented.
+- No production beat, slug, order, user or import row was altered.
+
+### Candidate changes
+- `src/main.js`: reconcile overlay lock owners after SPA shell replacement; release stale locks; fix focus trap to use the collection helper `qsa()`; guard delegated click targets; validate price values before cart insertion.
+- `src/lib/player.js`: remove duplicate expanded-player-open dispatches and log/display actionable audio playback failures. Current Minimize and Stop controls remain unchanged.
+- `functions/api/catalog.js`: preserve the public suppression RPC filter; sanitize public YouTube descriptions; clean YouTube release titles using the imported title while preserving manually curated names; use `source_type` only internally and omit it from public output.
+- `functions/api/download.js`: use the buyer's JWT and `get_approved_download_path` RPC with private Storage RLS; no service-role key for buyer download signing; improve error diagnostics.
+- `functions/api/admin/youtube-lookup.js`: retain admin JWT/RLS context, reject malformed request JSON, and log the Data API → saved catalogue → oEmbed fallback failures.
+- `docs/SUPABASE-AUTH-EMAIL-SETUP.md`: exact Google Cloud Console origin, Supabase callback and application `/auth/callback` return URL guidance.
+
+### Current-main security work preserved
+- YouTube suppression RPC, migration and recurring Worker prefilter remain present.
+- Buyer-owned download migration `20261228140000_wemabeatz263_secure_buyer_downloads.sql` remains present; it supports `approved`, `auto_approved`, and `paid` purchase states, with WAV restricted to Premium.
+- Current shared Supabase JWT/RLS helpers remain intact; no secret key was copied to browser code.
+
+### Automated verification and open gates
+- Candidate regression suite has 88 uniquely named tests. A fresh PR test/build run for the exact candidate HEAD remains required.
+- No SQL migration was executed and no production database write or secret update was performed by this pass.
+- Browser replay still required: Search, Sign In/Create Account switching, add-to-cart and subtotal, checkout, player Stop/Minimize, and modal scroll/touch restoration.
+- 360px Android and iPhone Safari physical-device checks remain open.
+- External Google OAuth, SMTP/custom Auth email delivery, DNS verification, live Admin YouTube sync, and an actual approved buyer download must be manually verified.
+- The full 30-point acceptance matrix and REQ-01..REQ-14 are not signed off.
