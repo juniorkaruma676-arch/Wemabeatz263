@@ -260,7 +260,7 @@ const links = {
   whatsapp: `https://wa.me/${CONFIG.contacts.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent('Hi WemaBeatz, I would like to enquire about your beats and services.')}`,
   call: `tel:${CONFIG.contacts.callNumber}`,
   email: `mailto:${CONFIG.contacts.email}?subject=${encodeURIComponent('WEMABEATZ enquiry')}`,
-  youtube: CONFIG.youtubeUrl,
+  youtube: 'https://www.youtube.com/@Prod.Wemabeatz263',
   beatstars: CONFIG.contacts.beatstars,
   tiktok: CONFIG.contacts.tiktok,
   instagram: CONFIG.contacts.instagram,
