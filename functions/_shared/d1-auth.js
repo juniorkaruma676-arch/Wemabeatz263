@@ -61,6 +61,8 @@ export async function getD1User(request, env) {
 export async function requireD1User(request, env) {
   const user = await getD1User(request, env);
   if (!user) throw Object.assign(new Error('Sign in to continue.'), { status: 401 });
+  if (!user.email_verified) throw Object.assign(new Error('Verify your email address before using your account.'), { status: 403, code: 'EMAIL_NOT_VERIFIED' });
+  if (user.must_reset_password) throw Object.assign(new Error('Set a new password before using your migrated account.'), { status: 403, code: 'PASSWORD_RESET_REQUIRED' });
   return user;
 }
 
