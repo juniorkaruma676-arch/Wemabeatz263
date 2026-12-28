@@ -47,7 +47,16 @@ async function sync(env) {
     pageToken=result.nextPageToken||'';
     if(!pageToken) break;
   }
-  const ids=[...new Set(playlistItems.map(item=>item.contentDetails?.videoId).filter(Boolean))];
+  const discoveredIds=[...new Set(playlistItems.map(item=>item.contentDetails?.videoId).filter(id=>/^[A-Za-z0-9_-]{11}$/.test(id||'')))];
+  const suppressedIds=new Set();
+  for(let start=0;start<discoveredIds.length;start+=250) {
+    const batch=discoveredIds.slice(start,start+250);
+    const query='suppressed_youtube_ids?is_active=eq.true&video_id=in.('+batch.join(',')+')&select=video_id&limit='+batch.length;
+    const rows=await supabase(env,query);
+    for(const row of rows||[]) if(row.video_id) suppressedIds.add(row.video_id);
+  }
+  const ids=discoveredIds.filter(id=>!suppressedIds.has(id));
+  const suppressedCount=discoveredIds.length-ids.length;
   let synced=0;
   for(let start=0;start<ids.length;start+=50) {
     const batch=ids.slice(start,start+50);
@@ -88,7 +97,7 @@ async function sync(env) {
       synced += publicRows.length;
     }
   }
-  return {ok:true,synced,channel:channel.snippet?.title || 'WEMABEATZ',checked:ids.length,updated_at:new Date().toISOString()};
+  return {ok:true,synced,channel:channel.snippet?.title || 'WEMABEATZ',checked:discoveredIds.length,suppressed:suppressedCount,updated_at:new Date().toISOString()};
 }
 
 

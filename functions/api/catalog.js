@@ -116,9 +116,25 @@ export async function onRequestGet({ env }) {
     // records: every fallback row comes from the channel's public Atom feed.
     const feedVideos = await fetchPublicChannelFeed(env.YOUTUBE_CHANNEL_HANDLE || 'prod.wemabeatz263');
     const knownVideoIds = new Set((databaseVideos || []).map(video => video.video_id));
+    const candidateVideoIds = [...new Set([
+      ...(databaseVideos || []).map(video => video.video_id),
+      ...feedVideos.map(video => video.video_id)
+    ].filter(Boolean))];
+    const visibleVideoRows = await sbRest(
+      env,
+      'rpc/filter_public_youtube_video_ids',
+      {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ p_video_ids: candidateVideoIds })
+      },
+      env.SUPABASE_ANON_KEY
+    );
+    const visibleVideoIds = new Set((visibleVideoRows || []).map(row => row.video_id));
+    const visibleDatabaseVideos = (databaseVideos || []).filter(video => visibleVideoIds.has(video.video_id));
     const youtube = [
-      ...(databaseVideos || []),
-      ...feedVideos.filter(video => !knownVideoIds.has(video.video_id))
+      ...visibleDatabaseVideos,
+      ...feedVideos.filter(video => !knownVideoIds.has(video.video_id) && visibleVideoIds.has(video.video_id))
     ].sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
 
     const normalized = (beats || []).map((beat) => ({

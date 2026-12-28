@@ -1109,3 +1109,19 @@ The new idempotent migration `20261228080000_wemabeatz263_admin_role_consistency
 - Revokes direct execution of `public.generate_doc_code(text)` from PUBLIC, anon and authenticated. Guarded order/approval SECURITY DEFINER functions, owned by the function owner, continue to call this internal helper.
 
 A regression test checks the new trigger and grants. Live verification of the migration and role counts is required before this item is marked complete.
+
+
+## 0.14 YouTube suppression is enforced at sync and public catalogue boundaries (2026-12-28)
+
+### Live cause
+The existing canonical import migration already excluded active suppressed_youtube_ids, but the recurring YouTube Worker still enumerated every public uploads-playlist ID and wrote public imports without consulting that table. The public catalogue endpoint separately returned every public youtube_imports row and appended RSS feed previews without checking suppression. A removed canonical beat could therefore remain visible as a YouTube preview, and a later sync could update that import row again.
+
+### Database protection
+Applied additive migration 20261228130000_wemabeatz263_suppressed_youtube_public_filter.sql. It defines public.filter_public_youtube_video_ids(text[]) as a SECURITY DEFINER, read-only function with an empty search path. It accepts only caller-supplied valid 11-character YouTube IDs, caps each call at 1,100 IDs, and returns only IDs that are not actively suppressed. It does not return suppression reasons, timestamps, user IDs or the suppression table itself. Execution is granted only to anon and authenticated for this narrow filtering operation.
+
+### Source correction
+- functions/api/catalog.js filters both persisted youtube_imports and RSS fallback items through the public allow-list RPC. If the RPC fails, the catalogue request fails closed rather than displaying suppressed records.
+- youtube-sync-worker/src/index.js checks active suppression records in bounded batches before the YouTube metadata API fetch and skips those IDs. The sync result reports checked and suppressed counts separately.
+- tests/platform.test.js adds regression assertions for catalogue suppression, RPC privacy, and Worker prefilter behaviour.
+
+The production table currently contains zero active suppression rows, so this change preserves every currently published beat. The Admin UI delete/suppression workflow and restore UI remain separate work; this patch ensures any active suppression is respected at both read and recurring-sync boundaries.

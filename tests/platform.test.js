@@ -71,8 +71,30 @@ test('YouTube catalogue REST request does not retain the previous 100-video cap'
   const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
   assert.match(catalog, /youtube_imports\?privacy_status=eq\.public[\s\S]*?limit=1000/);
   assert.doesNotMatch(catalog, /youtube_imports\?privacy_status=eq\.public[\s\S]*?limit=100(?:&|'|`)/);
+  assert.match(catalog, /rpc\/filter_public_youtube_video_ids/);
+  assert.match(catalog, /visibleDatabaseVideos = \(databaseVideos \|\| \[\]\)\.filter/);
 });
 
+
+test('suppressed YouTube videos are excluded from both persisted catalogue rows and RSS fallback', async () => {
+  const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
+  const migration = await readFile(join(root, 'supabase/migrations/20261228130000_wemabeatz263_suppressed_youtube_public_filter.sql'), 'utf8');
+  assert.match(catalog, /rpc\/filter_public_youtube_video_ids/);
+  assert.match(catalog, /candidateVideoIds/);
+  assert.match(catalog, /visibleVideoIds\.has\(video\.video_id\)/);
+  assert.match(migration, /security definer[\s\S]*?set search_path = ''/);
+  assert.match(migration, /not exists[\s\S]*?public\.suppressed_youtube_ids[\s\S]*?s\.is_active = true/);
+  assert.match(migration, /grant execute on function public\.filter_public_youtube_video_ids\(text\[\]\) to anon, authenticated/);
+  assert.doesNotMatch(migration, /select\s+video_id\s+from\s+public\.suppressed_youtube_ids/i);
+});
+
+test('YouTube sync Worker skips suppressed IDs before fetching or importing metadata', async () => {
+  const worker = await readFile(join(root, 'youtube-sync-worker/src/index.js'), 'utf8');
+  assert.match(worker, /suppressed_youtube_ids\?is_active=eq\.true&video_id=in\./);
+  assert.match(worker, /const ids=discoveredIds\.filter\(id=>!suppressedIds\.has\(id\)\)/);
+  assert.match(worker, /suppressed:suppressedCount/);
+  assert.ok(worker.indexOf('suppressed_youtube_ids?') < worker.indexOf('videos?part=snippet,statistics,status'));
+});
 test('My Account digital business card supports both faces, QR, vCard, PNG and print', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
