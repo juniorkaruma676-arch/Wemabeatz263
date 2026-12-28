@@ -140,6 +140,8 @@ try {
   record('POST /api/auth/login invalid-body route probe', { status: loginProbe.status(), body: loginProbeText });
   assert.equal(loginProbe.status(), 400, 'Login endpoint must parse and validate JSON instead of returning an SPA document.');
 
+  await desktop.locator('.site-footer').waitFor({ state: 'attached', timeout: 20000 });
+  await desktop.locator('a[href="https://www.youtube.com/@Prod.Wemabeatz263"]').waitFor({ state: 'attached', timeout: 10000 });
   const verifiedExternalLinks = [
     'https://www.youtube.com/@Prod.Wemabeatz263',
     'https://instagram.com/prod.wemabeatz',
