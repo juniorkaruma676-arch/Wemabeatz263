@@ -62,5 +62,6 @@ test('email verification and password reset consume tokens and change accounts i
   assert.equal((source.match(/await env\.DB\.batch\(\[/g) || []).length >= 3, true);
   assert.match(source, /purpose = 'verify_email' AND consumed_at = \?/);
   assert.match(source, /purpose = 'reset_password' AND consumed_at = \?/);
+  assert.equal((source.match(/const claim = now \+ ':' \+ randomToken\(8\)/g) || []).length, 2);
   assert.match(source, /DELETE FROM sessions WHERE user_id = \?/);
 });
