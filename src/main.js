@@ -1438,22 +1438,8 @@ async function openCheckout() {
     openAuth('login');
     return toast('Sign in to securely create your order.', 'info');
   }
-  if (!supabase) throw new Error('Secure checkout is temporarily unavailable. Please contact WEMABEATZ support.');
-
-  const settingsResult = await supabase
-    .from('site_settings')
-    .select('value')
-    .eq('key','manual_payment_methods')
-    .eq('is_public',true)
-    .maybeSingle();
-  if (settingsResult.error) {
-    console.error('[WEMABEATZ] Could not load public manual payment settings:',settingsResult.error);
-    throw new Error('Payment instructions are temporarily unavailable. Please try again later.');
-  }
-
-  const settings = settingsResult.data?.value && typeof settingsResult.data.value === 'object'
-    ? settingsResult.data.value
-    : {};
+  const settingsResult = await api('/api/commerce/payment-instructions');
+  const settings = settingsResult.payment_instructions || {};
   state.manualPaymentSettings = settings;
   const definitions = [
     { code:'ecocash', label:'EcoCash' },
@@ -1462,10 +1448,7 @@ async function openCheckout() {
   ];
   const available = definitions.filter(method => {
     const config = settings[method.code];
-    if (!config || config.enabled !== true) return false;
-    if (method.code === 'paypal') return Boolean(config.url || config.email);
-    if (method.code === 'western_union') return Boolean(config.receiver_name && (config.city || config.country));
-    return Boolean(config.recipient);
+    return Boolean(config && config.enabled === true && (config.recipient || config.account_reference));
   });
   if (!available.length) throw new Error('No manual payment method is currently configured. Please contact WEMABEATZ support.');
 
@@ -1519,140 +1502,146 @@ async function handleCheckout(form) {
   if (!['ecocash','paypal','western_union'].includes(method) || !enabled) {
     throw new Error('Choose one of the currently enabled manual payment methods.');
   }
-  const session = await currentSession();
-  const order = await authenticatedApi('/api/orders/create',session,{
-    method:'POST',
-    body:JSON.stringify({
-      items:state.cart.map(item=>({beat_id:item.beat_id,license_id:item.license_id})),
-      buyer_name:fd.get('buyer_name'),
-      buyer_signature_name:fd.get('signature'),
-      terms_version:CONFIG.termsVersion,
-      accepted:true,
-      bulk_pack_code:storageGet('wb-cart-pack') || null
+  const order = await api('/api/commerce/orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      items: state.cart.map(item => ({ beat_id: item.beat_id, license_id: item.license_id })),
+      buyer_name: String(fd.get('buyer_name') || ''),
+      buyer_signature_name: String(fd.get('signature') || ''),
+      terms_version: CONFIG.termsVersion,
+      accepted: true,
+      terms_accepted: true,
+      bulk_pack_code: storageGet('wb-cart-pack') || null
     })
   });
-  state.pendingManualOrder = {...order,method};
+  state.pendingManualOrder = { ...order, order_id: order.id, method };
   closeModal();
-  openManualPayment(order,method);
+  openManualPayment(order, method);
 }
+
 function openManualPayment(order, method) {
   const config = state.manualPaymentSettings?.[method];
   if (!config || config.enabled !== true) throw new Error('This payment method is not currently available.');
-  let instructions = '';
-
-  if (method === 'ecocash') {
-    instructions = '<p>' + esc(config.instructions || 'Send the exact order amount using EcoCash and submit your transaction reference.') +
-      '</p><p>Send <strong class="gold">' + money(order.total_cents) + '</strong> to <strong>' +
-      esc(config.display_name || 'WEMABEATZ') + ' · ' + esc(config.recipient) +
-      '</strong>.</p><a class="btn btn-primary" href="' + links.ecocashDial +
-      '">Open EcoCash USSD</a><p class="small muted">The USSD menu does not create a push request or pre-fill the amount. Never share your wallet PIN.</p>';
-  } else if (method === 'paypal') {
-    const receiver = config.email ? '<strong>' + esc(config.email) + '</strong>' : '';
-    const paymentLink = config.url
-      ? '<a class="btn btn-primary" href="' + esc(config.url) + '" target="_blank" rel="noopener noreferrer">Open PayPal payment page</a>'
-      : '';
-    instructions = '<p>' + esc(config.instructions || 'Pay the exact amount and include your order code in the payment note.') +
-      '</p><p>Amount: <strong class="gold">' + money(order.total_cents) + '</strong> ' + receiver + '</p>' + paymentLink;
-  } else if (method === 'western_union') {
-    instructions = '<p>' + esc(config.instructions || 'Send only after confirming the receiver details with WEMABEATZ.') +
-      '</p><p>Receiver: <strong>' + esc(config.receiver_name) + '</strong><br>Location: <strong>' +
-      esc([config.city,config.country].filter(Boolean).join(', ')) + '</strong><br>Amount: <strong class="gold">' +
-      money(order.total_cents) + '</strong></p>';
-  } else {
-    throw new Error('Choose one of the supported payment methods.');
-  }
-
+  const detailLines = [
+    config.instructions,
+    config.display_name ? 'Recipient: ' + config.display_name : '',
+    config.recipient ? 'Account / number: ' + config.recipient : '',
+    config.account_reference ? 'Reference / location: ' + config.account_reference : ''
+  ].filter(Boolean);
+  const instructions = '<div class="notice"><strong>Payment instructions</strong><p>' + esc(detailLines.join('\n\n')) + '</p><p>Use the exact amount below and keep your payment confirmation.</p></div>';
   const body = '<div class="notice"><strong>Order ' + esc(order.order_code) +
     '</strong><br>Amount due: <strong class="gold">' + money(order.total_cents) +
-    '</strong><br>Status: Pending Approval after you submit payment details</div>' +
+    '</strong><br>Status: Pending Payment</div>' +
     instructions +
     '<form id="manual-proof-form" style="margin-top:18px">' +
-    '<input type="hidden" name="order_id" value="' + esc(order.order_id) + '">' +
+    '<input type="hidden" name="order_id" value="' + esc(order.id) + '">' +
     '<input type="hidden" name="payment_method" value="' + esc(method) + '">' +
     '<div class="form-field"><label for="payment-reference">Payment reference / transaction ID *</label>' +
     '<input id="payment-reference" name="customer_reference" required minlength="3" maxlength="160" autocomplete="off" placeholder="Transaction reference or MTCN"></div>' +
-    '<div class="form-field"><label for="payment-proof">Proof of payment (optional image or PDF)</label>' +
-    '<input id="payment-proof" name="proof" type="file" accept="image/jpeg,image/png,image/webp,application/pdf">' +
-    '<small class="muted">Optional. Maximum 20 MB. Files are stored privately for administrator review.</small></div>' +
+    '<div class="form-field"><label for="payment-proof">Proof of payment (required)</label>' +
+    '<input id="payment-proof" name="proof" type="file" required accept="image/jpeg,image/png,image/webp,application/pdf">' +
+    '<small class="muted">Required for administrator review. Maximum 20 MB. The file is stored privately.</small></div>' +
     '<button class="btn btn-primary btn-block" type="submit">Submit payment details</button></form>' +
     '<p class="form-help">Your order remains Pending Approval until an administrator verifies the payment. Downloads and licence documents stay locked until approval.</p>';
-  showModal('Complete manual payment',body);
+  showModal('Complete manual payment', body);
 }
+
+async function uploadD1R2File(file, purpose, mediaType, orderId) {
+  if (!(file instanceof File) || file.size <= 0) throw new Error('Choose a payment proof file.');
+  const session = await currentSession();
+  if (!session) throw new Error('Sign in to upload payment proof.');
+  const start = await api('/api/storage/multipart/start', {
+    method: 'POST',
+    body: JSON.stringify({
+      purpose,
+      media_type: mediaType,
+      order_id: orderId,
+      file_name: file.name,
+      content_type: file.type || 'application/octet-stream',
+      size_bytes: file.size
+    })
+  });
+  const chunkSize = Number(start.part_size_bytes);
+  const totalParts = Number(start.total_parts);
+  if (!start.upload_id || !Number.isSafeInteger(chunkSize) || chunkSize < 1 || !Number.isInteger(totalParts) || totalParts < 1) {
+    throw new Error('The secure storage service returned an invalid upload session.');
+  }
+  for (let partNumber = 1; partNumber <= totalParts; partNumber += 1) {
+    const chunk = file.slice((partNumber - 1) * chunkSize, Math.min(partNumber * chunkSize, file.size));
+    const signed = await api('/api/storage/multipart/sign-part', {
+      method: 'POST',
+      body: JSON.stringify({ upload_id: start.upload_id, part_number: partNumber })
+    });
+    const uploaded = await fetch(signed.url, { method: 'PUT', body: chunk });
+    if (!uploaded.ok) throw new Error('Cloudflare R2 rejected upload part ' + partNumber + ' (HTTP ' + uploaded.status + ').');
+    const etag = uploaded.headers.get('etag');
+    if (!etag) throw new Error('Cloudflare R2 did not return the required ETag for upload part ' + partNumber + '. Check the bucket CORS configuration.');
+    await api('/api/storage/multipart/record-part', {
+      method: 'POST',
+      body: JSON.stringify({ upload_id: start.upload_id, part_number: partNumber, etag, size_bytes: chunk.size })
+    });
+    const status = $('#checkout-status') || $('#manual-proof-form .form-help');
+    if (status) status.textContent = 'Securely uploading proof: ' + Math.round(partNumber / totalParts * 100) + '%';
+  }
+  await api('/api/storage/multipart/complete', {
+    method: 'POST',
+    body: JSON.stringify({ upload_id: start.upload_id })
+  });
+  return true;
+}
+
 async function submitManualProof(form) {
-  if (!supabase || !state.user) throw new Error('Sign in to submit payment details.');
+  if (!state.user) throw new Error('Sign in to submit payment details.');
   const fd = new FormData(form);
   const file = fd.get('proof');
   const orderId = String(fd.get('order_id') || '');
   const method = String(fd.get('payment_method') || '');
   const reference = String(fd.get('customer_reference') || '').trim();
-
   if (!orderId) throw new Error('The order reference is missing. Reopen checkout and try again.');
   if (reference.length < 3 || reference.length > 160) throw new Error('Enter a valid transaction reference (3–160 characters).');
-  if (!['ecocash','paypal','western_union'].includes(method)) throw new Error('Choose a supported payment method.');
-
-  let path = null;
-  if (file instanceof File && file.size > 0) {
-    if (file.size > 20*1024*1024) throw new Error('Payment proof must be 20 MB or smaller.');
-    const allowed = ['image/jpeg','image/png','image/webp','application/pdf'];
-    if (!allowed.includes(file.type)) throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
-    const extension = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-    path = state.user.id + '/' + orderId + '/' + crypto.randomUUID() + '.' + extension;
-    const upload = await supabase.storage.from('payment-proofs').upload(path,file,{
-      upsert:false,
-      contentType:file.type
-    });
-    if (upload.error) throw new Error('The proof file could not be uploaded. Check your connection and try again.');
+  if (!['ecocash', 'paypal', 'western_union'].includes(method)) throw new Error('Choose a supported payment method.');
+  if (!(file instanceof File) || file.size <= 0) throw new Error('Upload proof of payment to submit this order.');
+  if (file.size > 20 * 1024 * 1024) throw new Error('Payment proof must be 20 MB or smaller.');
+  if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type)) {
+    throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
   }
-
+  const button = form.querySelector('[type="submit"]');
+  if (button) { button.disabled = true; button.textContent = 'Uploading proof…'; }
   try {
-    const result = await supabase.rpc('submit_manual_payment_proof_v2',{
-      p_order_id:orderId,
-      p_payment_method:method,
-      p_customer_reference:reference,
-      p_proof_path:path
+    await uploadD1R2File(file, 'payment-proofs', 'proof', orderId);
+    const result = await api('/api/commerce/orders/' + encodeURIComponent(orderId) + '/payment', {
+      method: 'POST',
+      body: JSON.stringify({ payment_method: method, customer_reference: reference })
     });
-    if (result.error) throw result.error;
-
     state.cart = [];
     state.pendingManualOrder = null;
     storageRemove('wb-cart-pack');
     saveCart();
     closeModal();
     showModal('Payment submitted for review', '<span class="success-mark">✓</span><h3>Payment details received.</h3><p class="muted">Order ' +
-      esc(result.data.order_code) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.</p>' +
+      esc(result.order_code || orderId) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.</p>' +
       '<a class="btn btn-primary" href="/account" data-link>View my account</a>');
-    toast('Payment submitted. Your order is Pending Approval.','success');
-  } catch (error) {
-    if (path) {
-      const cleanup = await supabase.storage.from('payment-proofs').remove([path]);
-      if (cleanup.error) console.error('[WEMABEATZ] Payment proof cleanup failed after a submission error:',cleanup.error);
-    }
-    throw error;
+    toast('Payment submitted. Your order is Pending Approval.', 'success');
+  } finally {
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Submit payment details'; }
   }
-}
-async function reviewManualPayment(orderId, approve) {
-  if (!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
-  if (!orderId) throw new Error('The order reference is missing.');
-  if (approve) {
-    const result = await supabase.rpc('confirm_order_payment_atomic',{p_order_id:orderId});
-    if (result.error) throw result.error;
-  } else {
-    const note = window.prompt('Reason for rejecting this proof (at least 5 characters):','Payment could not be verified. Please contact support.');
-    if (!note || note.trim().length < 5) throw new Error('A clear rejection reason of at least five characters is required.');
-    const result = await supabase.rpc('reject_order_atomic',{p_order_id:orderId,p_reason:note.trim()});
-    if (result.error) throw result.error;
-  }
-  await loadAdminTab();
-  toast(approve ? 'Payment confirmed. The official receipt and licence have been issued.' : 'Payment proof rejected.','success');
 }
 
-async function openAdminProof(orderId) {
-  const result = await api('/api/storage/admin/sign-proof', {
-    method: 'POST',
-    body: JSON.stringify({ order_id: orderId })
-  });
-  const opened = window.open(result.signed_url, '_blank', 'noopener,noreferrer');
-  if (!opened) toast('The proof link is ready, but your browser blocked the new tab. Allow pop-ups and try again.','warning',6500);
+async function reviewManualPayment(orderId, approve) {
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  if (!orderId) throw new Error('The order reference is missing.');
+  if (approve) {
+    await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/approve', { method: 'POST', body: JSON.stringify({}) });
+  } else {
+    const note = window.prompt('Reason for rejecting this proof (at least 5 characters):', 'Payment could not be verified. Please contact support.');
+    if (!note || note.trim().length < 5) throw new Error('A clear rejection reason of at least five characters is required.');
+    await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/reject', {
+      method: 'POST',
+      body: JSON.stringify({ reason: note.trim() })
+    });
+  }
+  await loadAdminTab();
+  toast(approve ? 'Payment confirmed. The official receipt and licence have been issued.' : 'Payment proof rejected.', 'success');
 }
 
 function closeDrawer() {
