@@ -1125,3 +1125,16 @@ Applied additive migration 20261228130000_wemabeatz263_suppressed_youtube_public
 - tests/platform.test.js adds regression assertions for catalogue suppression, RPC privacy, and Worker prefilter behaviour.
 
 The production table currently contains zero active suppression rows, so this change preserves every currently published beat. The Admin UI delete/suppression workflow and restore UI remain separate work; this patch ensures any active suppression is respected at both read and recurring-sync boundaries.
+
+## 0.15 Approved downloads aligned with payment approval and buyer-owned Storage RLS (2026-12-28)
+
+### Live root cause
+The production RPC public.confirm_order_payment_atomic(uuid) sets order.status = 'approved'. The existing download endpoint accepted only status 'paid', so a confirmed buyer could be denied a download even though the payment and receipt were approved. The endpoint also hard-required SUPABASE_SERVICE_ROLE_KEY while the Pages project has no populated binding under that name. The private beat-masters bucket had admin-only Storage object policies; buyers had no SELECT policy for eligible purchased master objects.
+
+### Database changes
+Applied additive migration 20261228140000_wemabeatz263_secure_buyer_downloads.sql. It adds private.can_download_master_object(text), which checks whether the authenticated buyer has an approved/auto-approved/paid order whose licence covers that exact master path; adds public.get_approved_download_path(uuid,text), which returns a master path only for an eligible owned order (or an admin); and adds storage policy buyer_download_beat_masters_select for the private beat-masters bucket. WAV is limited to Premium; MP3 is limited to Basic/Premium. Anonymous callers cannot execute the purchase-path RPC.
+
+### Code changes
+functions/api/download.js no longer requires or sends a service-role key. It resolves the eligible purchased path through the authenticated user's JWT, then requests a 120-second signed URL using that same JWT and Storage RLS. The approval check now agrees with the production approval RPC.
+
+Regression tests cover the approved status, caller JWT, private Storage SELECT policy and licence format restrictions. Verify with a real approved test order after deployment; no fake/test purchase was inserted into production.

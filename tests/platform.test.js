@@ -941,3 +941,18 @@ test('admin identity remains admin-only in user_roles and document-code helper i
   assert.doesNotMatch(migration, /update public\.profiles\s+set\s+role\s*=\s*'admin'/i);
 });
 
+
+test('approved buyer downloads use the actual approval statuses and caller JWT instead of a service key', async () => {
+  const download = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+  const migration = await readFile(join(root, 'supabase/migrations/20261228140000_wemabeatz263_secure_buyer_downloads.sql'), 'utf8');
+  assert.match(download, /requiredEnv\(env,\['SUPABASE_URL','SUPABASE_ANON_KEY'\]\)/);
+  assert.match(download, /rpc\/get_approved_download_path/);
+  assert.match(download, /sbRestAsUser\(/);
+  assert.match(download, /headers:userRequestHeaders\(env,user\)/);
+  assert.doesNotMatch(download, /SUPABASE_SERVICE_ROLE_KEY|status !== 'paid'/);
+  assert.match(migration, /o\.status in \('approved', 'auto_approved', 'paid'\)/);
+  assert.match(migration, /private\.can_download_master_object\(name\)/);
+  assert.match(migration, /bucket_id = 'beat-masters'/);
+  assert.match(migration, /p_type = 'wav' and oi\.license_code = 'premium'/);
+  assert.match(migration, /grant execute on function public\.get_approved_download_path\(uuid, text\) to authenticated/);
+});
