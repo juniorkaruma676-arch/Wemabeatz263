@@ -199,7 +199,7 @@ test('database migration contains server-authoritative order and immutable ticke
 test('legacy download route is retired and the D1 R2 storage route checks approved purchase ownership', async () => {
   const legacy = await readFile(join(root, 'functions/api/download.js'), 'utf8');
   const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
-  assert.match(legacy, /status: 410/);
+  assert.match(legacy, /, 410/);
   assert.match(legacy, /POST \/api\/storage\/sign-download/);
   assert.match(storage, /async function signDownload\(request, env, user\)/);
   assert.match(storage, /row\.status !== 'approved'/);
@@ -916,7 +916,7 @@ test('admin role checks resolve from D1 HttpOnly sessions and private proof uses
   assert.match(draft, /requireD1Admin\(request, env\)/);
   assert.match(storage, /async function signPaymentProof\(request, env, user\)/);
   assert.match(storage, /if \(!isAdmin\(user\)\)/);
-  assert.match(retiredProof, /status: 410/);
+  assert.match(retiredProof, /, 410/);
   assert.doesNotMatch(helper, /authorization: 'Bearer ' \+ user\.access_token/);
 });
 
@@ -935,7 +935,7 @@ test('approved buyer downloads use D1 ownership checks and private R2 presigned 
   const legacy = await readFile(join(root, 'functions/api/download.js'), 'utf8');
   const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
   const migration = await readFile(join(root, 'supabase/migrations/20261228140000_wemabeatz263_secure_buyer_downloads.sql'), 'utf8');
-  assert.match(legacy, /status: 410/);
+  assert.match(legacy, /, 410/);
   assert.match(storage, /row\.status !== 'approved'/);
   assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
   assert.match(storage, /PRIVATE_TTL/);
