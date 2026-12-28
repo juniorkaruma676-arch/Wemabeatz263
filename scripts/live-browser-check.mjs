@@ -20,7 +20,7 @@ const routes = [
 ];
 
 async function waitForLatestDeployment() {
-  const expectedRelease = "wema-20261228-r9";
+  const expectedRelease = "wema-20261228-r10";
   const deadline = Date.now() + 120000;
   let lastStatus = 0;
   let lastRelease = "";
@@ -139,7 +139,8 @@ try {
   ];
   for (const href of verifiedExternalLinks) {
     const count = await desktop.locator('a[href="' + href + '"]').count();
-    assert.ok(count > 0, 'Missing verified external destination: ' + href);
+    const actual = await desktop.locator('a[href*="youtube.com"]').evaluateAll(elements => elements.map(element => element.getAttribute('href')));
+    assert.ok(count > 0, 'Missing verified external destination: ' + href + '; current YouTube hrefs: ' + JSON.stringify(actual));
   }
   record('Official social and support destinations', 'PASS');
   await desktop.evaluate(() => window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight)));
