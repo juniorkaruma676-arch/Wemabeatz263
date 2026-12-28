@@ -851,3 +851,62 @@ test('mobile menu theme buttons use the delegated set-theme action', async () =>
   assert.match(menu,/data-action="set-theme"/);
   assert.match(main,/else if\(action==='set-theme'\)/);
 });
+
+test('modal focus trapping enumerates all focusable elements and stale overlay locks reconcile after rerender', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /const focusable=\$\$\(/);
+  assert.doesNotMatch(main, /const focusable=\$\(/);
+  assert.match(main, /function reconcile\(\)/);
+  assert.match(main, /ModalLockManager\.reconcile\(\);/);
+  assert.match(main, /function closeModal\(\)[\s\S]*?ModalLockManager\.unlock\('modal'\)/);
+  assert.match(main, /target instanceof Element/);
+});
+
+test('closing the expanded player stops both engines and removes duplicate expansion dispatches', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const player = await readFile(join(root, 'src/lib/player.js'), 'utf8');
+  const unified = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  const markupStart = main.indexOf('function playerMarkup()');
+  const markupEnd = main.indexOf('\nfunction mobileMenuMarkup()', markupStart);
+  assert.ok(markupStart >= 0 && markupEnd > markupStart);
+  const markup = main.slice(markupStart, markupEnd);
+  assert.match(markup, /data-action="stop-player"/);
+  assert.match(markup, /aria-label="Stop and close player"/);
+  assert.match(main, /action==='stop-player'[\s\S]*?WemaUnifiedPlayer\?\.stop/);
+  assert.match(unified, /function stopAll\(\)/);
+  assert.match(unified, /window\.dispatchEvent\(new CustomEvent\('wema:player-stop'\)\)/);
+  assert.equal((unified.match(/wema:player-open-expanded/g) || []).length, 1);
+  assert.equal((player.match(/wema:player-open-expanded/g) || []).length, 0);
+});
+
+test('cart pricing is validated, visible, recalculated on every save, and empty actions stay disabled', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const cartStart = main.indexOf('function addToCart(');
+  const cartEnd = main.indexOf('\nasync function openCheckout(', cartStart);
+  assert.ok(cartStart >= 0 && cartEnd > cartStart);
+  const addToCart = main.slice(cartStart, cartEnd);
+  assert.match(addToCart, /Number\.isSafeInteger\(priceCents\)/);
+  assert.match(addToCart, /price_cents: priceCents/);
+  assert.match(main, /class="cart-line-price"[\s\S]*?money\(item\.price_cents\)/);
+  assert.match(main, /id="cart-subtotal"/);
+  assert.match(main, /function updateCartDrawerState\(\)[\s\S]*?items\.innerHTML = renderCartItems\(\)[\s\S]*?button\.disabled = empty[\s\S]*?updateCartTotals\(\)/);
+  assert.match(main, /data-action="checkout"[\s\S]*?disabled aria-disabled="true"/);
+  assert.match(main, /data-action="clear-cart"[\s\S]*?disabled aria-disabled="true"/);
+});
+
+test('Google OAuth is wired to the PKCE callback and the application route is rewritten by Pages', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const client = await readFile(join(root, 'src/lib/supabase.js'), 'utf8');
+  const redirects = await readFile(join(root, 'public/_redirects'), 'utf8');
+  const guide = await readFile(join(root, 'docs/SUPABASE-AUTH-EMAIL-SETUP.md'), 'utf8');
+  assert.match(main, /Continue with Google/);
+  assert.match(main, /provider:\s*'google'/);
+  assert.match(main, /redirectTo = window\.location\.origin \+ '\/auth\/callback'/);
+  assert.match(main, /exchangeCodeForSession\(code\)/);
+  assert.match(main, /setSession\(\{ access_token: accessToken, refresh_token: refreshToken \}\)/);
+  assert.match(main, /safeAuthDestination\(desiredDestination, state\.isAdmin\)/);
+  assert.match(client, /flowType:\s*'pkce'/);
+  assert.match(redirects, /\/\* \/index\.html 200/);
+  assert.match(guide, /Google Cloud Console/);
+  assert.match(guide, /Authentication → Email Templates/);
+});
