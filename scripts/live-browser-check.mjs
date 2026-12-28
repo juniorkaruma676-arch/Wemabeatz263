@@ -83,6 +83,18 @@ try {
   for (const route of routes) await open(desktop, route);
 
   await open(desktop, '/');
+  const verifiedExternalLinks = [
+    'https://www.youtube.com/@Prod.Wemabeatz263',
+    'https://instagram.com/prod.wemabeatz',
+    'https://tiktok.com/@prod.wemabeatz',
+    'https://www.beatstars.com/Prodby_Wema',
+    'mailto:wemabeatz263@gmail.com'
+  ];
+  for (const href of verifiedExternalLinks) {
+    const count = await desktop.locator('a[href="' + href + '"]').count();
+    assert.ok(count > 0, 'Missing verified external destination: ' + href);
+  }
+  record('Official social and support destinations', 'PASS');
   await desktop.evaluate(() => window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight)));
   const initialScroll = await desktop.evaluate(() => window.scrollY);
 
@@ -219,14 +231,23 @@ try {
       clientWidth: node.clientWidth,
       scrollWidth: node.scrollWidth
     }));
-    assert.ok(miniBar.scrollWidth <= miniBar.clientWidth + 1, 'Mini-player bar overflows its row.');
+    assert.ok(miniBar.scrollWidth <= miniBar.clientWidth + 1, 'Desktop mini-player bar overflows its row.');
+    await desktop.setViewportSize({ width: 360, height: 800 });
+    const mobileMiniBar = await desktop.locator('#player-bar .player-inner').evaluate(node => ({
+      clientWidth: node.clientWidth,
+      scrollWidth: node.scrollWidth,
+      trackWhiteSpace: getComputedStyle(node.querySelector('.player-track strong')).whiteSpace
+    }));
+    assert.ok(mobileMiniBar.scrollWidth <= mobileMiniBar.clientWidth + 1, '360px mini-player bar overflows its single row.');
+    assert.equal(mobileMiniBar.trackWhiteSpace, 'nowrap', 'Mini-player title must remain on one line.');
+    await desktop.setViewportSize({ width: 1440, height: 960 });
     await desktop.locator('#expanded-player [data-wema-player-action="stop"]').click();
     await desktop.waitForFunction(() =>
       document.querySelectorAll('#youtube-preview-slot iframe, #expanded-player iframe').length === 0 &&
       !document.querySelector('#expanded-player')?.classList.contains('open')
     );
     await restoredLock(desktop, 'Expanded player stop');
-    record('Player Video mutual exclusion / mini-player / stop', mediaState);
+    record('Player Video mutual exclusion / desktop + 360px mini-player / stop', { ...mediaState, mobileMiniBar });
   } else {
     record('Player end-to-end', 'SKIPPED: no play control rendered for the selected beat.');
   }
