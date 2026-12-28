@@ -21,8 +21,8 @@ test('D1 auth schema stores only token hashes and supports account recovery and 
     assert.match(sql, new RegExp('CREATE TABLE IF NOT EXISTS ' + table + '\\b', 'i'));
   }
 
-  assert.match(sql, /role IN \\('user', 'admin', 'super_admin'\\)/i);
-  assert.match(sql, /token_hash TEXT PRIMARY KEY[\\s\\S]{0,100}length\\(token_hash\\) = 64/i);
+  assert.ok(sql.includes("role IN ('user', 'admin', 'super_admin')"));
+  assert.match(sql, /token_hash TEXT PRIMARY KEY[\s\S]{0,100}length\(token_hash\) = 64/i);
   assert.match(sql, /PBKDF2-SHA256/i);
   assert.match(sql, /ON DELETE CASCADE/i);
   assert.doesNotMatch(sql, /INSERT INTO users/i);
