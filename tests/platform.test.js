@@ -976,7 +976,8 @@ test('email sign-in validates visibly and posts to Cloudflare D1 login and recov
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const auth = await readFile(join(root, 'functions/api/auth/[[route]].js'), 'utf8');
   assert.match(main, /api\('\/api\/auth\/' \+ \(isSignup \? 'register' : 'login'\)/);
-  assert.match(main, /Email or password was not accepted/);
+  assert.match(main, /showAuthError\(form, error\.message/);
+  assert.match(main, /id="auth-error"/);
   assert.match(main, /id="auth-error"/);
   assert.match(main, /Signing in…/);
   assert.match(main, /api\('\/api\/auth\/forgot'/);
