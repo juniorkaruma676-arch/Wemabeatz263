@@ -171,3 +171,18 @@ Before sign-off, verify:
 - 360px, tablet, desktop and large-screen layouts have no clipping or horizontal overflow.
 
 Do not call the release production-verified until the external provider and real-device steps above have been performed.
+
+
+## 11. Branded email verification and password recovery
+
+Use the complete template and SMTP activation guide in docs/SUPABASE-AUTH-EMAIL-SETUP.md.
+
+- The template files are ready in supabase/templates/.
+- Verify a domain you own with your email provider and publish SPF, DKIM and DMARC records.
+- Set Supabase Auth custom SMTP in the Supabase Dashboard; do not set the SMTP password in Cloudflare Pages or GitHub.
+- Set the sender name to WEMABEATZ263 and use a sender address on that verified domain.
+- Paste the six files into their matching Supabase Auth Email Templates: confirmation, recovery, magic link, email change, invite and reauthentication.
+- Keep the production Site URL and auth callback allowlist exactly aligned to the deployed host.
+- Test delivery with external inboxes and check both Supabase Auth logs and the provider's bounce/defer logs.
+
+The templates are not live until these Dashboard steps have been completed. Do not advertise custom WEMABEATZ email verification as active until an external mailbox receives and successfully follows a real confirmation email.
