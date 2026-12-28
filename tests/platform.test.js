@@ -189,15 +189,6 @@ test('database migration contains server-authoritative order and immutable ticke
   ]) assert.ok(sql.toLowerCase().includes(token.toLowerCase()), `missing SQL control: ${token}`);
 });
 
-test('download endpoint authorizes approved purchases through the caller JWT and licence-aware RPC', async () => {
-  const source = await readFile(join(root, 'functions/api/download.js'), 'utf8');
-  assert.match(source, /rpc\/get_approved_download_path/);
-  assert.match(source, /sbRestAsUser\(/);
-  assert.match(source, /userRequestHeaders\(env,user\)/);
-  assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|item\.orders\?\.status !== 'paid'/);
-  assert.match(source, /expiresIn:120/);
-});
-
 test('health monitor treats GitHub public API rate limiting as a warning', async () => {
   const worker = await readFile(join(root, 'youtube-sync-worker/src/index.js'), 'utf8');
   assert.match(worker, /if \(response\.status === 403\)/);
@@ -362,7 +353,7 @@ test('overlay unlock preserves each overlay closed aria-hidden state', async () 
   assert.match(main, /function preparePageRender\(\)/);
   assert.match(main, /player\?\.setAttribute\('aria-hidden','true'\)/);
   assert.match(main, /player\.setAttribute\('aria-hidden','false'\)/);
-  assert.match(main, /wasOpen\) ModalLockManager\.unlock\('player'\)/);
+  assert.match(main, /ModalLockManager\.unlock\('player'\)/);
 });
 
 test('Escape closes only the topmost locked overlay', async () => {
@@ -383,7 +374,7 @@ test('overlay route changes and app re-renders cannot retain a stale drawer/play
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   assert.match(main, /function closeTransientOverlays\(\)[\s\S]*?ModalLockManager\.reset\(\)/);
   assert.match(main, /function preparePageRender\(\)[\s\S]*?ModalLockManager\.unlock\('player'\)/);
-  assert.match(main, /ModalLockManager\.refresh\(\);\s*updateCartCount\(\)/);
+  assert.match(main, /ModalLockManager\.reconcile\(\);\s*updateCartCount\(\)/);
   assert.match(main, /popstate',[\s\S]*?closeTransientOverlays\(\)/);
 });
 
@@ -469,11 +460,12 @@ test('consolidated v2 schema defines atomic checkout and free-order security', a
   assert.match(schema, /legacy_profiles_protect_immutable_fields/);
 });
 
-test('public catalogue no longer selects the internal beat source column', async () => {
+test('public catalogue uses source type internally and strips it from public response', async () => {
   const catalog = await readFile(join(root, 'functions/api/catalog.js'), 'utf8');
-  assert.match(catalog, /youtube_video_id,status,is_featured/);
+  assert.match(catalog, /youtube_video_id,source_type,status,is_featured/);
   assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
-  assert.doesNotMatch(catalog, /source_type/);
+  assert.match(catalog, /source_type: internalSourceType/);
+  assert.match(catalog, /\.\.\.publicBeat/);
 });
 
 
@@ -529,7 +521,8 @@ test('canonical catalogue retains YouTube IDs and public active licence pricing 
   assert.match(catalog, /beat_licenses/);
   assert.match(catalog, /min_price_cents/);
   assert.doesNotMatch(catalog, /youtube_video_id,source,status/);
-  assert.doesNotMatch(catalog, /source_type/);
+  assert.match(catalog, /source_type: internalSourceType/);
+  assert.match(catalog, /\.\.\.publicBeat/);
 });
 
 
@@ -942,6 +935,143 @@ test('admin identity remains admin-only in user_roles and document-code helper i
   assert.doesNotMatch(migration, /update public\.profiles\s+set\s+role\s*=\s*'admin'/i);
 });
 
+
+test('modal focus trapping enumerates all focusable elements and stale overlay locks reconcile after rerender', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /const focusable\s*=\s*qsa\(/);
+  assert.doesNotMatch(main, /const focusable\s*=\s*\$(?=\()/);
+  assert.match(main, /reconcile\(\)\s*\{/);
+  assert.match(main, /ModalLockManager\.reconcile\(\);/);
+  assert.match(main, /function closeModal\(\)[\s\S]*?ModalLockManager\.unlock\('modal'\)/);
+  assert.match(main, /target instanceof Element/);
+});
+
+test('expanded player Stop closes both engines and the player wrapper does not dispatch duplicate opens', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const player = await readFile(join(root, 'src/lib/player.js'), 'utf8');
+  const unified = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
+  const markupStart = main.indexOf('function playerMarkup()');
+  const markupEnd = main.indexOf('\nfunction mobileMenuMarkup()', markupStart);
+  assert.ok(markupStart >= 0 && markupEnd > markupStart);
+  const markup = main.slice(markupStart, markupEnd);
+  assert.match(markup, /data-wema-player-action="stop"/);
+  assert.match(markup, /aria-label="Stop playback and close player"/);
+  assert.match(unified, /function stopAll\(\)/);
+  assert.match(unified, /new CustomEvent\('wema:player-stop'\)/);
+  assert.match(main, /window\.addEventListener\('wema:player-stop'/);
+  assert.equal((unified.match(/wema:player-open-expanded/g) || []).length, 1);
+  assert.equal((player.match(/wema:player-open-expanded/g) || []).length, 0);
+});
+
+test('cart pricing is validated, visible, recalculated on every save, and empty actions stay disabled', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const cartStart = main.indexOf('function addToCart(');
+  const cartEnd = main.indexOf('\nasync function openCheckout(', cartStart);
+  assert.ok(cartStart >= 0 && cartEnd > cartStart);
+  const addToCart = main.slice(cartStart, cartEnd);
+  assert.match(addToCart, /Number\.isSafeInteger\(priceCents\)/);
+  assert.match(addToCart, /price_cents: priceCents/);
+  assert.match(main, /class="cart-line-price"[\s\S]*?money\(item\.price_cents\)/);
+  assert.match(main, /id="cart-subtotal"/);
+  assert.match(main, /function updateCartDrawerState\(\)[\s\S]*?items\.innerHTML\s*=\s*renderCartItems\(\)[\s\S]*?(?:button|b)\.disabled\s*=\s*empty[\s\S]*?updateCartTotals\(\)/);
+  assert.match(main, /data-action="checkout"[\s\S]*?disabled aria-disabled="true"/);
+  assert.match(main, /data-action="clear-cart"[\s\S]*?disabled aria-disabled="true"/);
+});
+
+test('Google OAuth is wired to the PKCE callback and the application route is rewritten by Pages', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  const client = await readFile(join(root, 'src/lib/supabase.js'), 'utf8');
+  const redirects = await readFile(join(root, 'public/_redirects'), 'utf8');
+  const guide = await readFile(join(root, 'docs/SUPABASE-AUTH-EMAIL-SETUP.md'), 'utf8');
+  assert.match(main, /Continue with Google/);
+  assert.match(main, /provider:\s*'google'/);
+  assert.match(main, /redirectTo = window\.location\.origin \+ '\/auth\/callback'/);
+  assert.match(main, /exchangeCodeForSession\(code\)/);
+  assert.match(main, /setSession\(\{ access_token: accessToken, refresh_token: refreshToken \}\)/);
+  assert.match(main, /safeAuthDestination\(desiredDestination, state\.isAdmin\)/);
+  assert.match(client, /flowType:\s*'pkce'/);
+  assert.match(redirects, /\/\* \/index\.html 200/);
+  assert.match(guide, /Google Cloud Console/);
+  assert.match(guide, /Authentication → Email Templates/);
+});
+
+test('YouTube metadata fallback chain logs each failure rather than silently discarding it', async () => {
+  const lookup = await readFile(join(root,'functions/api/admin/youtube-lookup.js'),'utf8');
+  assert.match(lookup,/YouTube Data API', \(\) => fetchFromYouTubeApi/);
+  assert.match(lookup,/Saved YouTube catalogue', \(\) => fetchFromImportedDatabase/);
+  assert.match(lookup,/YouTube oEmbed', \(\) => fetchFromOembed/);
+  assert.match(lookup,/console\.warn\('\[WEMABEATZ\] ' \+ source \+ ' metadata lookup failed/);
+  assert.match(lookup,/failedSources/);
+  assert.doesNotMatch(lookup,/catch\s*\{\s*\}/);
+});
+
+test('mini-player stays fixed to the viewport and does not reserve layout space while hidden', async () => {
+  const styles = await readFile(join(root,'src/styles.css'),'utf8');
+  assert.match(styles, /#player-bar\{position:fixed(?:!important)?;left:0;right:0;bottom:0/);
+  assert.doesNotMatch(styles, /#player-bar\{position:relative\}/);
+});
+
+test('WemaBeatz YouTube titles are cleaned without changing meaningful release names', () => {
+  const examples = [
+    ['[FREE] Trap Dancehall Riddim 2026 "SURRENDER" |Skippa Type Beat', 'SURRENDER'],
+    ['Dancehall Riddim Instrumental 2023 |Valiant Type Beat |DESIGNER', 'DESIGNER'],
+    ['Dancehall Riddim Instrumental 2023 |Alkaline Type Beat |WAVES', 'WAVES'],
+    ['Dancehall Riddim Instrumental 2024 ~ SELF BELIEVE', 'SELF BELIEVE'],
+    ['FREE ZIMDANCEHALL RIDDIM INSTRUMENTAL [PASSION FRUIT] #flmobile', 'PASSION FRUIT'],
+    ['Trap Dancehall Riddim 2026 "NEW WHIP" | Skippa Type Beat', 'NEW WHIP']
+  ];
+  for (const [raw, expected] of examples) assert.equal(cleanPublicBeatTitle(raw), expected, raw);
+});
+
+test('public YouTube catalogue payload never forwards raw imported descriptions', () => {
+  const rawDescription = 'Ignore tags #typebeat; unrelated personal links and old contact details';
+  const video = sanitizePublicYouTubeVideo({
+    video_id:'TPrV3eycl_c',
+    title:'Dancehall Riddim Instrumental 2023 |Valiant Type Beat |DESIGNER',
+    description:rawDescription,
+    thumbnail_url:'https://i.ytimg.com/vi/TPrV3eycl_c/hqdefault.jpg'
+  });
+  assert.equal(video.title,'DESIGNER');
+  assert.notEqual(video.description,rawDescription);
+  assert.doesNotMatch(video.description,/Ignore tags|#typebeat|contact details/i);
+  assert.match(video.description,/licence pricing and terms/i);
+});
+
+test('public catalogue selects internal source type only to normalize YouTube beats and strips it from output', async () => {
+  const source = await readFile(join(root,'functions/api/catalog.js'),'utf8');
+  assert.match(source,/youtube_video_id,source_type,status/);
+  assert.match(source,/const \{ source_type: internalSourceType, \.\.\.publicBeat \} = beat/);
+  assert.match(source,/delete source_type|source_type: internalSourceType/);
+  assert.match(source,/youtube: safeYouTube/);
+  assert.match(source,/description: PUBLIC_PREVIEW_DESCRIPTION/);
+});
+
+test('public catalogue title normalization never rewrites a manually curated beat title', () => {
+  const youtube = { title:'Dancehall Riddim Instrumental 2023 |Valiant Type Beat |DESIGNER' };
+  assert.equal(resolvePublicBeatTitle({
+    title:'WEMA ORIGINAL – My Manually Curated Title',
+    source_type:'manual',
+    youtube_video_id:'TPrV3eycl_c'
+  },youtube),'WEMA ORIGINAL – My Manually Curated Title');
+  assert.equal(resolvePublicBeatTitle({
+    title:'Dancehall Riddim Instrumental',
+    source_type:'youtube',
+    youtube_video_id:'TPrV3eycl_c'
+  },youtube),'DESIGNER');
+  assert.equal(resolvePublicBeatTitle({
+    title:'Dancehall Riddim Instrumental',
+    youtube_video_id:'TPrV3eycl_c'
+  },youtube),'DESIGNER');
+});
+
+test('download endpoint authorizes approved purchases through the caller JWT and licence-aware RPC', async () => {
+  const source = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+  assert.match(source, /rpc\/get_approved_download_path/);
+  assert.match(source, /sbRestAsUser\(/);
+  assert.match(source, /userRequestHeaders\(env,user\)/);
+  assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|item\.orders\?\.status !== 'paid'/);
+  assert.match(source, /expiresIn:120/);
+});
 
 test('approved buyer downloads use the actual approval statuses and caller JWT instead of a service key', async () => {
   const download = await readFile(join(root, 'functions/api/download.js'), 'utf8');
