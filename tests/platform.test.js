@@ -825,6 +825,16 @@ test('cart snapshots the selected versioned licence terms', async () => {
   assert.match(add,/terms_version: license\.terms_version \|\| ''/);
 });
 
+test('footer exposes the verified YouTube, Instagram, TikTok, BeatStars and support links', async () => {
+  const main = await readFile(join(root,'src/main.js'),'utf8');
+  assert.ok(main.includes('href="${links.youtube}"'));
+  assert.ok(main.includes('href="${links.instagram}"'));
+  assert.ok(main.includes('href="${links.tiktok}"'));
+  assert.ok(main.includes('href="${links.beatstars}"'));
+  assert.ok(main.includes('href="${links.email}"'));
+  assert.ok(main.includes('Official social profiles'));
+});
+
 test('official social share links and accessible icon names are present', async () => {
   const main = await readFile(join(root,'src/main.js'),'utf8');
   assert.match(main,/wa\.me\/\?text=/);
