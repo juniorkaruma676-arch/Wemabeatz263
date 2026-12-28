@@ -189,11 +189,12 @@ test('database migration contains server-authoritative order and immutable ticke
   ]) assert.ok(sql.toLowerCase().includes(token.toLowerCase()), `missing SQL control: ${token}`);
 });
 
-test('download endpoint checks paid ownership and licence file permissions', async () => {
+test('download endpoint authorizes approved purchases through the caller JWT and licence-aware RPC', async () => {
   const source = await readFile(join(root, 'functions/api/download.js'), 'utf8');
-  assert.match(source, /item\.orders\?\.user_id !== user\.id/);
-  assert.match(source, /item\.orders\?\.status !== 'paid'/);
-  assert.match(source, /type === 'wav' && item\.license_code !== 'premium'/);
+  assert.match(source, /rpc\/get_approved_download_path/);
+  assert.match(source, /sbRestAsUser\(/);
+  assert.match(source, /userRequestHeaders\(env,user\)/);
+  assert.doesNotMatch(source, /SUPABASE_SERVICE_ROLE_KEY|item\.orders\?\.status !== 'paid'/);
   assert.match(source, /expiresIn:120/);
 });
 

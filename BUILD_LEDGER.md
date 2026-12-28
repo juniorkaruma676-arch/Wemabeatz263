@@ -1138,3 +1138,5 @@ Applied additive migration 20261228140000_wemabeatz263_secure_buyer_downloads.sq
 functions/api/download.js no longer requires or sends a service-role key. It resolves the eligible purchased path through the authenticated user's JWT, then requests a 120-second signed URL using that same JWT and Storage RLS. The approval check now agrees with the production approval RPC.
 
 Regression tests cover the approved status, caller JWT, private Storage SELECT policy and licence format restrictions. Verify with a real approved test order after deployment; no fake/test purchase was inserted into production.
+### Download regression-test adjustment
+The legacy test expected a direct nested order row and status = paid, which was the defect being corrected. Replaced it with assertions for the authenticated get_approved_download_path RPC, caller JWT Storage signing, rejection of direct service-role credentials, and short-lived signed URL expiry. This changes the test to match the production approval state machine, including approved and auto_approved orders.
