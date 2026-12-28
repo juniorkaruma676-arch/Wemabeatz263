@@ -1264,3 +1264,21 @@ body textarea {
     min-height: 44px;
   }
 }
+
+.footer-official-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 14px;
+}
+.footer-official-links a {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  text-decoration: underline;
+  text-decoration-color: var(--gold);
+  text-underline-offset: 3px;
+}
+.footer-official-links a:hover,
+.footer-official-links a:focus-visible {
+  color: var(--gold);
+}
