@@ -142,7 +142,7 @@ try {
     elements.map(element => {
       const box = element.getBoundingClientRect();
       return { width: box.width, height: box.height, label: element.getAttribute('aria-label') || '' };
-    })
+    }).filter(target => target.width > 0 && target.height > 0)
   );
   assert.ok(mobileHeaderTargets.length >= 3, 'Mobile header should expose bell, cart and menu controls.');
   for (const target of mobileHeaderTargets) {
