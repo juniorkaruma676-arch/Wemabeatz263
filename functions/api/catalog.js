@@ -41,6 +41,91 @@ function xmlThumbnailUrl(entry) {
  * youtube_imports. RSS-only items are previews; they do not have licences,
  * prices or downloadable master files.
  */
+const PUBLIC_PREVIEW_DESCRIPTION = 'Official video preview. Check this page for WEMABEATZ availability, licence pricing and terms.';
+
+function normalizeCandidate(value) {
+  return String(value || '')
+    .replace(/\s*\|\s*/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s"'“”‘’|~:–—-]+|[\s"'“”‘’|~:–—-]+$/g, '')
+    .replace(/\s+#\S+(?:\s+#\S+)*$/g, '')
+    .replace(/\s+(?:19|20)\d{2}\s*$/g, '')
+    .trim();
+}
+
+function isBoilerplateTitle(value) {
+  const text = String(value || '').trim();
+  return !text ||
+    /^(?:free|download|official|instrumental|dancehall(?:\s+riddim)?(?:\s+instrumental)?|trap(?:\s+dancehall)?(?:\s+riddim)?(?:\s+instrumental)?|(?:[a-z0-9_.-]+\s+)?type\s*beat|prod\.?\s*wemabeatz|prod\.?\s*[a-z0-9_.-]+)$/i.test(text) ||
+    /\b(?:type\s*beat|instrumental|riddim)\b/i.test(text) ||
+    /^(?:19|20)\d{2}$/.test(text);
+}
+
+/**
+ * Extract a distinct release name from WemaBeatz-style YouTube titles.
+ * It deliberately does not read the description: raw YouTube descriptions
+ * can contain unrelated links, personal contact details and SEO keyword spam.
+ */
+export function cleanPublicBeatTitle(rawTitle) {
+  const original = String(rawTitle || '').replace(/\s*\|\s*/g, ' | ').replace(/\s+/g, ' ').trim();
+  if (!original) return 'WEMABEATZ Production';
+
+  const quoted = original.match(/["“]([^"”]{2,90})["”]/);
+  if (quoted) {
+    const candidate = normalizeCandidate(quoted[1]);
+    if (!isBoilerplateTitle(candidate)) return candidate.slice(0, 120);
+  }
+
+  const brackets = [...original.matchAll(/\[([^\]]{2,90})\]/g)]
+    .map(match => normalizeCandidate(match[1]))
+    .filter(candidate => !/^(?:free|download|official|19\d{2}|20\d{2}|flmobile)$/i.test(candidate) && !isBoilerplateTitle(candidate));
+  if (brackets.length) return brackets[brackets.length - 1].slice(0, 120);
+
+  const pipeParts = original.split('|').map(normalizeCandidate).filter(Boolean);
+  for (let index = pipeParts.length - 1; index >= 0; index -= 1) {
+    const candidate = pipeParts[index]
+      .replace(/\b(?:19|20)\d{2}\b/g, ' ')
+      .replace(/\b(?:skippa|valiant|alkaline|type)\s+type\s*beat\b/ig, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!isBoilerplateTitle(candidate)) return candidate.slice(0, 120);
+  }
+
+  const tildeParts = original.split(/\s+(?:~|–|—|:)\s+/).map(normalizeCandidate);
+  if (tildeParts.length > 1) {
+    for (let index = tildeParts.length - 1; index >= 1; index -= 1) {
+      const candidate = tildeParts[index];
+      if (!isBoilerplateTitle(candidate)) return candidate.slice(0, 120);
+    }
+  }
+
+  const withoutPrefix = original
+    .replace(/^\s*\[(?:free|download|official)[^\]]*\]\s*/i, '')
+    .replace(/\b(?:free|download)\b/ig, ' ')
+    .replace(/\b(?:19|20)\d{2}\b/g, ' ')
+    .replace(/\s*#\S+/g, ' ')
+    .replace(/\s*\|\s*.*$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const cleaned = normalizeCandidate(withoutPrefix);
+  return cleaned.slice(0, 120) || 'WEMABEATZ Production';
+}
+
+export function resolvePublicBeatTitle(beat, sourceVideo) {
+  const sourceType = String(beat?.source_type || '').toLowerCase();
+  const isYouTubeSynced = sourceType === 'youtube' || sourceType === 'hybrid' || (!sourceType && Boolean(beat?.youtube_video_id));
+  if (!isYouTubeSynced) return String(beat?.title || 'Untitled beat');
+  return cleanPublicBeatTitle(sourceVideo?.title || beat?.title);
+}
+
+export function sanitizePublicYouTubeVideo(video) {
+  return {
+    ...video,
+    title: cleanPublicBeatTitle(video?.title),
+    description: PUBLIC_PREVIEW_DESCRIPTION
+  };
+}
+
 export function parseYouTubeAtomFeed(xml) {
   const entries = String(xml || '').match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   const videos = [];
@@ -106,7 +191,7 @@ export async function onRequestGet({ env }) {
   try {
     requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
     const [beats, databaseVideos, licenseTemplates] = await Promise.all([
-      sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,status,is_featured,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
+      sbRest(env, 'beats?status=eq.published&select=id,title,slug,featured_artist,producer,genre,bpm,musical_key,description,cover_url,preview_url,youtube_video_id,source_type,status,is_featured,play_count,like_count,published_at,created_at,beat_licenses(id,license_code,price_cents,is_active,license_templates(code,name,description,terms,version,is_active))&order=published_at.desc.nullslast', {}, env.SUPABASE_ANON_KEY),
       sbRest(env, 'youtube_imports?privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,comment_count,trending_score,video_url&order=published_at.desc&limit=1000', {}, env.SUPABASE_ANON_KEY),
       sbRest(env, 'license_templates?is_active=eq.true&select=code,name,description,terms,price_cents,version,is_exclusive,is_active&order=price_cents.asc.nullslast', {}, env.SUPABASE_ANON_KEY)
     ]);
@@ -137,20 +222,28 @@ export async function onRequestGet({ env }) {
       ...feedVideos.filter(video => !knownVideoIds.has(video.video_id) && visibleVideoIds.has(video.video_id))
     ].sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
 
-    const normalized = (beats || []).map((beat) => ({
-      ...beat,
-      licenses: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).map((x) => ({
-        id: x.id,
-        code: x.license_code,
-        name: x.license_templates.name,
-        description: x.license_templates.description,
-        terms: x.license_templates.terms,
-        price_cents: x.price_cents,
-        terms_version: x.license_templates.version
-      })),
-      min_price_cents: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).reduce((min,x) => min == null ? x.price_cents : Math.min(min,x.price_cents), null)
-    }));
-    return json({ status: 'ready', beats: normalized, license_templates: licenseTemplates || [], youtube, generated_at: new Date().toISOString() }, 200, {
+    const videoById = new Map(youtube.map(video => [video.video_id, video]));
+    const normalized = (beats || []).map((beat) => {
+      const { source_type: internalSourceType, ...publicBeat } = beat;
+      const sourceVideo = beat.youtube_video_id ? videoById.get(beat.youtube_video_id) : null;
+      const titleBeat = { ...publicBeat, source_type: internalSourceType };
+      return {
+        ...publicBeat,
+        title: resolvePublicBeatTitle(titleBeat, sourceVideo),
+        licenses: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).map((x) => ({
+          id: x.id,
+          code: x.license_code,
+          name: x.license_templates.name,
+          description: x.license_templates.description,
+          terms: x.license_templates.terms,
+          price_cents: x.price_cents,
+          terms_version: x.license_templates.version
+        })),
+        min_price_cents: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).reduce((min,x) => min == null ? x.price_cents : Math.min(min,x.price_cents), null)
+      };
+    });
+    const safeYouTube = youtube.map(sanitizePublicYouTubeVideo);
+    return json({ status: 'ready', beats: normalized, license_templates: licenseTemplates || [], youtube: safeYouTube, generated_at: new Date().toISOString() }, 200, {
       'cache-control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300'
     });
   } catch (error) {
