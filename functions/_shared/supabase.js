@@ -1,6 +1,6 @@
 import { requiredEnv } from './http.js';
 
-export function serviceKey(env) {
+function serviceKey(env) {
   return env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY || '';
 }
 
