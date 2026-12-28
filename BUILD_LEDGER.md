@@ -925,3 +925,97 @@ The live migration history now contains 19 versions.
 3. Fix remaining visual/content QA issues: sanitize raw YouTube descriptions; deduplicate homepage Top/New release IDs; correct SCAM/GRIND display titles; check cover watermarks; improve play-circle contrast; align Bulk pack buttons; complete usage caps and Exclusive quote CTA; speed reveals; add MADBOSS/1 LETHAL placement subtitles; stop repeated splash; add Home/Discover to footer; fix button types and empty SVG alt text; test image loading; expose social share links.
 4. Finish BUG-06 selected-file persistence and large resumable upload; collaborator credits Admin CRUD; YouTube suppression Worker; notification/Inbox/favourites/Reatime; official PDF/delivery pipeline; Admin analytics and CSVs.
 5. Run the 30-point acceptance matrix. Real browser, Google consent, SMTP delivery, real EcoCash payment and Android/iPhone tests remain MANUAL until actually performed.
+
+
+## v2 Phase 6/8 continuation — legal terms, branded Auth email and latest verified deployment (2026-12-28)
+
+### Database-backed licence terms
+
+- functions/api/catalog.js now selects active public.license_templates including name, description, terms, price, version and exclusivity metadata.
+- Each beat's nested active beat_licenses response includes the licence template terms. The API also returns the list of active licence templates for the royalties page.
+- src/main.js cart rows now snapshot licence_terms and terms_version when a buyer selects a licence. If an old persisted cart predates those fields, checkout hydrates terms from the live catalogue record by beat ID and licence ID.
+- Checkout renders the full terms for each cart item, requires a checkbox acceptance and captures buyer legal name plus typed signature. If an item's full terms are missing, checkout is blocked with a retry message rather than silently accepting generic terms.
+- Beat detail licence cards and /royalties now display the actual Postgres template terms. Numeric stream, video and distribution caps are explicitly stated as "not specified" because the current database templates contain no numeric values. No legal caps were invented.
+- Exclusive Rights is a quote request, not an automatic checkout tier; ownership assignment, existing licences, publishing, master rights and royalty terms require a separate written agreement.
+- The public template read respects the license_templates active-row RLS policy. Active templates only are returned.
+- The create_order database RPC was inspected and snapshots the current licence terms/version at order creation; the browser's rendered terms are not the authoritative legal source.
+
+### Public YouTube text/title correction
+
+- Applied migration 20261228120000_wemabeatz263_clean_public_beat_metadata.sql.
+- Public beat description is now a clean WEMABEATZ-written editorial sentence using the canonical genre and verified BPM/key where present. Raw promotional text, contradictory free/non-free copy, contact strings and SEO-tag blocks remain in youtube_imports for internal reference but are no longer displayed in public beats.description.
+- The title parser now also takes a meaningful suffix after the pipe when there are no quotation marks, fixing generic display titles for suffix names such as SCAM and GRIND.
+- The one-time query was checked for SURRENDER, SCAM and GRIND after application; the public record descriptions no longer contain raw promotional/contact/SEO content.
+- The homepage channel preview card now looks up the canonical beat by youtube_video_id and uses the cleaned public title instead of the long raw YouTube title.
+
+### Homepage, player, visual and content QA fixes in the current source
+
+- Homepage Top, New releases and Trending now use distinct beat-ID sets; the same record cannot be repeated in multiple sections.
+- Removed the duplicate floating stat strip under the hero.
+- Added Home and Discover to footer Explore links.
+- Corrected social icon image alternative text to use the accessible provider label instead of empty alt/aria-hidden.
+- Social-share panel on beat detail provides share URL patterns for WhatsApp, Facebook, X, Telegram, Instagram, TikTok and YouTube Studio. Instagram/TikTok open their official profiles; the user copies the beat URL when posting.
+- Corrected TikTok profile URL to https://www.tiktok.com/@prod.wemabeatz.
+- Added mobile theme selector inside the menu, keeps secondary navigation/admin controls within the menu below 760px, and reduces navbar action crowding.
+- Default hero text/button color is explicitly light over the dark gradient/photo; gradient has a feathered seam. Success toast contrast was improved.
+- Reveal transition duration reduced to 220ms; bulk pack cards use stretch alignment and bottom-aligned actions.
+- Producer portrait is rendered in a 3:4 crop with zero padding/gap below the image.
+- Beat-card play glyph now uses dark icon contrast on the gold circle.
+- Mobile form input/select/textarea font-size is explicitly 16px.
+- First Store row thumbnails are eager/high priority and other cards lazy/decode async.
+- Same-tab repeated page loads suppress the full splash after the first load in that tab.
+- The old trackless mini-player is now hidden until a playable selection exists.
+- A track card key formatter was added for common key names; verify the function and its regex in the current source before relying on uncommon modes.
+- A set-theme button was added to the mobile drawer; automated source test confirms the action handler exists.
+
+### Branded Supabase Auth email templates
+
+- Added source templates:
+  - supabase/templates/confirmation.html
+  - supabase/templates/recovery.html
+  - supabase/templates/magic-link.html
+  - supabase/templates/email-change.html
+  - supabase/templates/invite.html
+  - supabase/templates/reauthentication.html
+- These use Supabase-supported one-time variables (.ConfirmationURL, .Email, .NewEmail and .Token) and do not construct manual Auth tokens.
+- Added docs/SUPABASE-AUTH-EMAIL-SETUP.md, covering domain verification, SPF/DKIM/DMARC, custom SMTP, subjects, Supabase callback allowlist and real mailbox testing.
+- README.md and DEPLOYMENT-START-HERE.md link to the email template/SMTP guide.
+- Regression tests check the six template sources and SMTP guide, and verify that SMTP/secret values do not enter src/config.js.
+- Important: templates are source files only, not activated in live Supabase Auth. Supabase dashboard templates have not been updated because this connection does not expose Auth template mutation and the sending domain/SMTP credentials still need owner verification. Custom sender setup must be completed in Supabase Dashboard. The sender cannot safely be changed to an unverified address.
+
+### Supabase Auth email operations required
+
+1. Verify a domain owned/controlled by WEMABEATZ and publish provider-supplied SPF, DKIM and DMARC DNS records.
+2. Configure a dedicated SMTP provider account (the repository guide documents Resend SMTP values); create a dedicated API key.
+3. In Supabase Dashboard → Authentication → SMTP Settings, configure the verified From address, sender name WEMABEATZ263, SMTP host/port/username, and secret password.
+4. In Authentication → Email Templates, paste each matching file and set the documented subject.
+5. Keep email confirmation enabled; use the correct Supabase Site URL and callback allowlist.
+6. Verify signup confirmation, recovery, magic link, change-email and reauthentication with an external mailbox; inspect provider delivery/bounce logs and Supabase Auth logs.
+7. Supabase built-in SMTP has low test-only sending limits and is not appropriate for customer verification. The documentation notes the current vendor-published limit; re-check the dashboard plan's actual quota before launch.
+
+### Latest CI and Production Pages verification
+
+- GitHub Actions run #252 succeeded: https://github.com/juniorkaruma676-arch/Wemabeatz263/actions/runs/52192162993
+- Run #252 commit: 769cdcf9ef52294115ab512c58f157f01f0d16d0.
+- Cloudflare Pages Production deployment 57f348dd-ed58-4911-9b32-4d88781744e5 for the same commit completed with deploy status success.
+- Cloudflare Production environment key names and types were read back without printing secret values. Production currently has:
+  - Public build values: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_SITE_URL, VITE_YOUTUBE_CHANNEL_URL, VITE_YOUTUBE_CHANNEL_HANDLE, VITE_GOOGLE_OAUTH_ENABLED=true.
+  - Server bindings: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SECRET_KEY (secret_text), SYNC_SECRET (secret_text), YOUTUBE_API_KEY (secret_text), YOUTUBE_CHANNEL_HANDLE, SITE_URL and YOUTUBE_SYNC_URL.
+  - YOUTUBE_SYNC_URL is https://wemabeatz-youtube-sync.lilmjk0fficial.workers.dev.
+- Preview currently has the public build variables and YOUTUBE_SYNC_URL but does not have the server-side secret bindings. Do not assume YouTube Admin sync or secret-dependent server functions work from Preview until its secret environment is separately configured.
+- Worker workers.dev route is enabled. Required binding names exist (values not displayed). Worker URL and Pages URL names are aligned; Pages endpoint uses YOUTUBE_SYNC_SECRET or server-side SYNC_SECRET fallback.
+- The Pages env map was restored by reading and merging the whole existing Production/Preview maps, keeping secret objects intact. This replaces earlier partial env updates that accidentally dropped public values.
+- Auth redirect allowlist and custom SMTP remain dashboard tasks; no real Google OAuth round-trip or email delivery is claimed.
+
+### Remaining precise high-priority work
+
+1. Full Auth flow verification: real Google OAuth from external browser, signup confirmation from verified sender, password recovery, mobile callback redirect and admin-role redirect.
+2. Admin Studio YouTube suppression restore UI and Worker sync filtering from suppressed_youtube_ids.
+3. Admin CRUD for YouTube and manual beats; collaborator/royalty split management.
+4. BUG-06 selected-file persistence and resumable uploads to verified project file-size limit.
+5. Verify the player on real Android Chrome/iPhone Safari; no physical browser test has been performed here.
+6. Re-check mobile 360px targets: current compact header icons are 38px in a narrow 420px rule, below the requested 44px minimum. Tune without reintroducing overlap.
+7. Complete licence/legal document PDF generation and actual signed download entitlement; no master files exist for the imported YouTube-only rows.
+8. Notification/inbox/favourite frontend Realtime completion, broadcast UI and admin analytics/CSV exports.
+9. Complete whole-repository link/API/storage/CSS reference cross-check and all 30 acceptance tests.
+10. Run an external customer EcoCash transaction only after separately verifying the actual merchant recipient and test with admin approval; current SQL tests were rollback-only and did not debit real funds.
