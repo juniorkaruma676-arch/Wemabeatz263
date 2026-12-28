@@ -226,6 +226,7 @@ async function onRegister(request, env) {
   const delivery = await deliverTokenEmail(env, { id: userId, full_name: fullName, email }, 'verify_email', verificationToken);
   await auditD1(env, userId, 'auth.register', 'user', userId, { role, terms_accepted: true });
   return json({
+    ok: true,
     user: sanitizedUser({ id: userId, email, full_name: fullName, role, member_code: memberCode, email_verified: false, country, phone }),
     redirect: role === 'super_admin' ? '/admin' : '/account',
     verification_email_sent: delivery.sent === true,
@@ -254,6 +255,7 @@ async function onLogin(request, env) {
   const session = await createD1Session(user.id, env, request);
   await auditD1(env, user.id, 'auth.login', 'user', user.id);
   return json({
+    ok: true,
     user: sanitizedUser(user),
     redirect: ['admin', 'super_admin'].includes(user.role) ? '/admin' : '/account'
   }, 200, { 'set-cookie': sessionCookie(session.token) });
@@ -272,7 +274,29 @@ async function onLogout(request, env) {
 
 async function onMe(request, env) {
   const user = await getD1User(request, env);
-  return json({ user: user ? sanitizedUser(user) : null }, 200);
+  return json({
+    authenticated: Boolean(user),
+    user: user ? sanitizedUser(user) : null
+  }, 200, { 'cache-control': 'no-store' });
+}
+
+async function onProfileUpdate(request, env) {
+  assertSameOrigin(request, env);
+  const current = await getD1User(request, env);
+  if (!current) return errorJson('Sign in to update your account preferences.', 401);
+  if (!current.email_verified || current.must_reset_password) {
+    return errorJson('Verify your email and complete any required password reset before changing account settings.', 403);
+  }
+  const body = await readJson(request, 8000);
+  const country = String(body.country || '').trim();
+  if (country.length > 80) return errorJson('Country must be 80 characters or fewer.', 400);
+  await env.DB.prepare('UPDATE users SET country = ?, updated_at = ? WHERE id = ?')
+    .bind(country || 'Zimbabwe', new Date().toISOString(), current.id).run();
+  const user = await env.DB.prepare(
+    'SELECT id,email,full_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,must_reset_password FROM users WHERE id = ?'
+  ).bind(current.id).first();
+  await auditD1(env, current.id, 'profile.country_updated', 'user', current.id);
+  return json({ ok: true, user: sanitizedUser(user) });
 }
 
 async function onVerify(request, env) {
@@ -543,6 +567,7 @@ export async function onRequest({ request, env }) {
     if (path === '/api/auth/login' && method === 'POST') return await onLogin(request, env);
     if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
     if (path === '/api/auth/me' && method === 'GET') return await onMe(request, env);
+    if (path === '/api/auth/profile' && method === 'PUT') return await onProfileUpdate(request, env);
     if (path === '/api/auth/verify' && method === 'GET') return await onVerify(request, env);
     if (path === '/api/auth/forgot' && method === 'POST') return await onForgot(request, env);
     if (path === '/api/auth/reset' && method === 'POST') return await onReset(request, env);
