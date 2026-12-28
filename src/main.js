@@ -1276,34 +1276,8 @@ async function loadAccountData() {
   }
 }
 
-async function uploadOrderDeliveryFile(fieldName,bucket,file,beatId,extension){
-  const entry=selectedAdminFiles.get(fieldName);
-  const path=entry?.uploadPath||beatId+'/order-fulfilment-'+crypto.randomUUID()+'.'+extension;
-  if(entry)entry.uploadPath=path;
-  const contentType=inferUploadMime(file);
-  if(file.size<=6*1024*1024){
-    const {error}=await supabase.storage.from(bucket).upload(path,file,{upsert:false,contentType});
-    if(error)throw error;
-    if(entry)entry.uploadedPath=path;
-    return path;
-  }
-  const sessionResult=await supabase.auth.getSession(),session=sessionResult.data?.session;
-  if(sessionResult.error||!session?.access_token)throw new Error('Your administrator session expired. Sign in again before uploading delivery files.');
-  const endpoint='https://'+new URL(CONFIG.supabaseUrl).hostname.split('.')[0]+'.storage.supabase.co/storage/v1/upload/resumable';
-  const key=bucket+':'+path;
-  return await new Promise((resolve,reject)=>{
-    let settled=false,lastBytes=0,lastTime=performance.now();
-    const fail=error=>{if(settled)return;settled=true;activeTusUploads.delete(key);reject(error);};
-    const succeed=()=>{if(settled)return;settled=true;activeTusUploads.delete(key);if(entry)entry.uploadedPath=path;resolve(path);};
-    const task=new tus.Upload(file,{endpoint,retryDelays:[0,3000,5000,10000,20000],headers:{authorization:'Bearer '+session.access_token,apikey:CONFIG.supabaseAnonKey,'x-upsert':'false'},metadata:{bucketName:bucket,objectName:path,contentType,cacheControl:'3600'},chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,
-      onError:error=>fail(error instanceof Error?error:new Error(String(error))),
-      onProgress:(uploaded,total)=>{const now=performance.now(),elapsed=Math.max(1,now-lastTime),speed=Math.max(0,(uploaded-lastBytes)*1000/elapsed);lastBytes=uploaded;lastTime=now;updateAdminUploadProgress(file,uploaded,total,speed);},
-      onSuccess:succeed
-    });
-    activeTusUploads.set(key,{upload:task,cancel:async()=>{if(settled)return;try{await task.abort(true);}catch(error){console.warn('[WEMABEATZ] Delivery upload cancellation failed:',error.message||error);}fail(new DOMException('Upload cancelled.','AbortError'));}});
-    const cancel=document.querySelector('[data-action="cancel-admin-upload"]');if(cancel)cancel.hidden=false;
-    task.findPreviousUploads().then(previous=>{if(adminUploadCancelRequested){fail(new DOMException('Upload cancelled.','AbortError'));return;}const prior=previous.find(item=>item.metadata?.bucketName===bucket&&item.metadata?.objectName===path);if(prior)task.resumeFromPreviousUpload(prior);task.start();}).catch(fail);
-  });
+async function uploadOrderDeliveryFile() {
+  throw new Error('Order delivery files now use Cloudflare R2 private storage. The R2 bucket and MEDIA_BUCKET binding must be activated before these files can be uploaded.');
 }
 
 function openOrderDeliveryModal(orderId,beatId,licenseCode,title,hasMp3,hasWav){
@@ -1666,10 +1640,12 @@ async function reviewManualPayment(orderId, approve) {
   toast(approve ? 'Payment confirmed. The official receipt and licence have been issued.' : 'Payment proof rejected.','success');
 }
 
-async function openAdminProof(paymentId) {
-  const session = await currentSession();
-  const result = await authenticatedApi(`/api/admin/payment-proof?payment_id=${encodeURIComponent(paymentId)}`,session);
-  const opened = window.open(result.url,'_blank','noopener,noreferrer');
+async function openAdminProof(orderId) {
+  const result = await api('/api/storage/admin/sign-proof', {
+    method: 'POST',
+    body: JSON.stringify({ order_id: orderId })
+  });
+  const opened = window.open(result.signed_url, '_blank', 'noopener,noreferrer');
   if (!opened) toast('The proof link is ready, but your browser blocked the new tab. Allow pop-ups and try again.','warning',6500);
 }
 
@@ -1808,85 +1784,8 @@ async function setBeatVisibility(beatId,published) {
   await refreshCatalog(); renderPage(); toast(published?'Beat republished.':'Beat unpublished. Historic orders and licences remain intact.','success');
 }
 
-async function adminUpload(form) {
-  if(!supabase||!state.isAdmin)throw new Error('Administrator authentication is required.');
-  const fd=new FormData(form);
-  const title=String(fd.get('title')||'').trim();
-  const genre=String(fd.get('genre')||'').trim();
-  if(genre.length<2||genre.length>40)throw new Error('Beat genre must contain between 2 and 40 characters.');
-  if(title.length<2)throw new Error('Enter a beat title.');
-  const files={cover:adminFileFor('cover',fd),preview:adminFileFor('preview',fd),masterMp3:adminFileFor('master_mp3',fd),masterWav:adminFileFor('master_wav',fd),stems:adminFileFor('stems',fd)};
-  if(!files.cover?.size||!files.preview?.size||!files.masterMp3?.size)throw new Error('Cover artwork, an audio preview and a master MP3 are required before a beat can be published for sale.');
-  const coverMime=inferUploadMime(files.cover),previewMime=inferUploadMime(files.preview),mp3Mime=inferUploadMime(files.masterMp3);
-  const wavMime=files.masterWav?.size?inferUploadMime(files.masterWav):null;
-  const stemsMime=files.stems?.size?inferUploadMime(files.stems):null;
-  if(!['image/jpeg','image/png','image/webp'].includes(coverMime))throw new Error('Cover artwork must be JPEG, PNG or WebP.');
-  if(!['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/flac','audio/mp4','audio/aac','audio/ogg','audio/x-m4a'].includes(previewMime))throw new Error('Preview must be MP3, WAV, FLAC, M4A, AAC or OGG audio.');
-  if(!['audio/mpeg','audio/mp3'].includes(mp3Mime)||!/\.mp3$/i.test(files.masterMp3.name))throw new Error('The saleable master must be an MP3 file.');
-  if(files.masterWav?.size&&(!['audio/wav','audio/x-wav'].includes(wavMime)||!/\.wav$/i.test(files.masterWav.name)))throw new Error('Premium WAV master must be a WAV file.');
-  if(files.stems?.size&&!/\.(zip|rar|7z)$/i.test(files.stems.name))throw new Error('Trackout stems must be a ZIP, RAR or 7Z archive.');
-  if(files.stems?.size&&!['application/zip','application/x-zip-compressed','application/vnd.rar','application/x-rar-compressed','application/x-7z-compressed'].includes(stemsMime))throw new Error('The stems archive format is not supported by private Storage.');
-  if(files.stems?.size&&!files.masterWav?.size)throw new Error('A stems archive requires a WAV master and Premium licence.');
-  const maxBytes=100*1024*1024;
-  if(files.cover.size>8*1024*1024||files.preview.size>35*1024*1024||files.masterMp3.size>maxBytes||files.masterWav?.size>maxBytes||files.stems?.size>maxBytes)throw new Error('One of the selected files exceeds its bucket limit. Masters and stems support up to 100 MiB each.');
-  const id=crypto.randomUUID(),slug=slugify(title)+'-'+id.slice(0,7),uploaded=[];
-  adminUploadCancelRequested=false;
-  const safeExt=(file,fallback)=>String(file?.name||'').split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'')||fallback;
-  async function upload(bucket,file,path){
-    if(!file?.size)return null;
-    if(adminUploadCancelRequested)throw new DOMException('Upload cancelled.','AbortError');
-    const contentType=inferUploadMime(file);
-    if(file.size<=6*1024*1024){
-      const status=document.querySelector('#admin-upload-status');
-      if(status)status.textContent='Uploading '+file.name+'…';
-      const {error}=await supabase.storage.from(bucket).upload(path,file,{upsert:false,contentType});
-      if(error)throw error;
-      uploaded.push({bucket,path});
-      return path;
-    }
-    const sessionResult=await supabase.auth.getSession(),session=sessionResult.data?.session;
-    if(sessionResult.error||!session?.access_token)throw new Error('Your administrator session expired. Sign in again before uploading large files.');
-    const projectRef=new URL(CONFIG.supabaseUrl).hostname.split('.')[0];
-    const endpoint='https://'+projectRef+'.storage.supabase.co/storage/v1/upload/resumable';
-    const key=bucket+':'+path;
-    return await new Promise((resolve,reject)=>{
-      let settled=false,lastBytes=0,lastTime=performance.now();
-      const fail=error=>{if(settled)return;settled=true;activeTusUploads.delete(key);reject(error);};
-      const succeed=actualPath=>{if(settled)return;settled=true;activeTusUploads.delete(key);uploaded.push({bucket,path:actualPath});resolve(actualPath);};
-      const task=new tus.Upload(file,{
-        endpoint,retryDelays:[0,3000,5000,10000,20000],
-        headers:{authorization:'Bearer '+session.access_token,apikey:CONFIG.supabaseAnonKey,'x-upsert':'false'},
-        metadata:{bucketName:bucket,objectName:path,contentType,cacheControl:'3600'},
-        chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,
-        onError:error=>fail(error instanceof Error?error:new Error(String(error))),
-        onProgress:(bytesUploaded,bytesTotal)=>{const now=performance.now(),elapsed=Math.max(1,now-lastTime),speed=Math.max(0,(bytesUploaded-lastBytes)*1000/elapsed);lastBytes=bytesUploaded;lastTime=now;updateAdminUploadProgress(file,bytesUploaded,bytesTotal,speed);},
-        onSuccess:()=>succeed(path)
-      });
-      activeTusUploads.set(key,{upload:task,cancel:async()=>{if(settled)return;try{await task.abort(true);}catch(error){console.warn('[WEMABEATZ] TUS abort request could not finish:',error.message||error);}fail(new DOMException('Upload cancelled.','AbortError'));}});
-      const cancelButton=document.querySelector('[data-action="cancel-admin-upload"]');if(cancelButton)cancelButton.hidden=false;
-      task.findPreviousUploads().then(previousUploads=>{if(adminUploadCancelRequested){fail(new DOMException('Upload cancelled.','AbortError'));return;}const resumable=previousUploads.find(previous=>previous.metadata?.bucketName===bucket&&previous.metadata?.objectName);if(resumable){task.resumeFromPreviousUpload(resumable);path=resumable.metadata.objectName;}task.start();}).catch(fail);
-    });
-  }
-  try{
-    const coverPath=await upload('beat-covers',files.cover,id+'/cover-'+crypto.randomUUID()+'.'+safeExt(files.cover,'webp'));
-    const previewPath=await upload('beat-previews',files.preview,id+'/preview-'+crypto.randomUUID()+'.'+safeExt(files.preview,'mp3'));
-    const masterMp3Path=await upload('beat-masters',files.masterMp3,id+'/master-'+crypto.randomUUID()+'.mp3');
-    const masterWavPath=files.masterWav?.size?await upload('beat-masters',files.masterWav,id+'/master-'+crypto.randomUUID()+'.wav'):null;
-    const stemsPath=files.stems?.size?await upload('beat-stems',files.stems,id+'/stems-'+crypto.randomUUID()+'.'+safeExt(files.stems,'zip')):null;
-    const coverUrl=supabase.storage.from('beat-covers').getPublicUrl(coverPath).data.publicUrl;
-    const previewUrl=supabase.storage.from('beat-previews').getPublicUrl(previewPath).data.publicUrl;
-    const basic=Number(fd.get('basic_price')),premium=Number(fd.get('premium_price'));
-    if(!Number.isFinite(basic)||Math.round(basic*100)%100!==99||basic<.99)throw new Error('Basic licence prices must end in .99.');
-    if(files.masterWav?.size&&(!Number.isFinite(premium)||Math.round(premium*100)%100!==99||premium<.99))throw new Error('Add a valid Premium licence price ending in .99 when you upload a WAV master.');
-    const beatPayload={id,title,slug,featured_artist:fd.get('featured_artist')||null,producer:'Prod. WemaBeatz',genre,bpm:fd.get('bpm')?Number(fd.get('bpm')):null,musical_key:fd.get('musical_key')||null,description:fd.get('description')||'',cover_url:coverUrl,preview_url:previewUrl,master_mp3_path:masterMp3Path,master_wav_path:masterWavPath,stems_path:stemsPath,youtube_video_id:String(fd.get('youtube_video_id')||'').trim()||null,is_featured:fd.get('featured')==='true'};
-    const licences=[{license_code:'basic',price_cents:Math.round(basic*100)}];
-    if(files.masterWav?.size)licences.push({license_code:'premium',price_cents:Math.round(premium*100)});
-    const {data:published,error}=await supabase.rpc('admin_publish_beat',{p_beat:beatPayload,p_licenses:licences});
-    if(error)throw error;
-    clearAdminFiles(form);form.reset();resetAdminUploadProgress('Upload complete. Your beat and private media files were saved.');
-    await refreshCatalog();toast((published?.title||title)+' uploaded and published.','success');renderPage();
-  }catch(error){await Promise.allSettled(uploaded.map(item=>supabase.storage.from(item.bucket).remove([item.path])));if(error?.name==='AbortError'||adminUploadCancelRequested){resetAdminUploadProgress('Upload cancelled. Selected files and the rest of the form have been kept. Press Upload and publish beat to retry.');return;}throw error;}
-  finally{adminUploadCancelRequested=false;activeTusUploads.clear();const cancelButton=document.querySelector('[data-action="cancel-admin-upload"]');if(cancelButton)cancelButton.hidden=true;}
+async function adminUpload() {
+  throw new Error('Admin beat publishing has not yet been migrated to the D1/R2 publishing pipeline. No files were uploaded or changed. Please do not retry until the Cloudflare media bucket is activated and the D1 publishing endpoint is deployed.');
 }
 
 async function submitProfileChangeRequest(form) {
@@ -2123,25 +2022,26 @@ function paymentReturnPage() {
   return `${pageHeading('Secure payment status','Your order is being confirmed.','The return from a payment provider is not proof of payment. WEMABEATZ checks the provider status on the server before issuing your ticket or downloads.')}<section class="section"><div class="container form-card" style="max-width:680px"><div id="payment-return-status"><span class="eyebrow">Checking order status</span><h2>Waiting for payment confirmation…</h2><p class="muted">Keep this page open or visit My Account to see the final status.</p></div><div class="hero-ctas"><a class="btn btn-ghost" href="/account" data-link>My account</a><a class="btn btn-primary" href="/store" data-link>Back to store</a></div></div></section>`;
 }
 async function refreshPaymentReturn() {
-  const orderId=new URLSearchParams(location.search).get('order');
-  const target=$('#payment-return-status');
-  if(!target) return;
-  if(!orderId || !supabase || !state.user) {target.innerHTML='<h2>Sign in to check your order.</h2><p class="muted">Your payment return is not a payment confirmation. Sign in to view your order status.</p>';return;}
+  const orderId = new URLSearchParams(location.search).get('order');
+  const target = $('#payment-return-status');
+  if (!target) return;
+  if (!orderId || !state.user) {
+    target.innerHTML = '<h2>Sign in to check your order.</h2><p class="muted">Your payment return is not proof of payment. Sign in to view the final order status.</p>';
+    return;
+  }
   try {
-    const session=await currentSession();
-    if(session?.access_token) await authenticatedApi('/api/payments/status',session,{method:'POST',body:JSON.stringify({order_id:orderId})});
-    const {data,error}=await supabase.from('orders').select('id,order_code,ticket_code,status,total_cents,payment_method,payment_reference').eq('id',orderId).eq('user_id',state.user.id).single();
-    if(error) throw error;
-    if(['paid','approved','auto_approved'].includes(data.status)) target.innerHTML=`<span class="success-mark">✓</span><span class="eyebrow">Verified payment</span><h2>Successfully purchased.</h2><p>${esc(data.order_code)} · ${money(data.total_cents)}</p><p class="gold">Unique WEMABEATZ ticket: ${esc(data.ticket_code)}</p><button class="btn btn-primary" data-action="download-ticket" data-order="${esc(data.id)}">Download ticket PDF</button>`;
-    else {
-      target.innerHTML=`<span class="eyebrow">${esc(data.status)}</span><h2>Payment is not confirmed yet.</h2><p class="muted">Order ${esc(data.order_code)} remains ${esc(data.status)}. Do not pay again until the first attempt is resolved.</p><button class="btn btn-ghost" data-action="refresh-payment">Refresh status</button>`;
-      const attempt=Number(target.dataset.pollAttempt||'0');
-      if(attempt<10 && ['pending','awaiting_customer_payment','processing'].includes(data.status)) {
-        target.dataset.pollAttempt=String(attempt+1);
-        setTimeout(()=>{if(location.pathname==='/payment-return') refreshPaymentReturn();},5000);
-      }
+    const data = await api('/api/commerce/orders');
+    const order = (data.orders || []).find(item => item.id === orderId);
+    if (!order) throw new Error('This order could not be found in your account.');
+    if (order.status === 'approved') {
+      target.innerHTML = '<span class="success-mark">✓</span><span class="eyebrow">Payment approved</span><h2>Your order is approved.</h2><p>' + esc(order.order_code) + ' · ' + money(order.total_cents) + '</p>' +
+        (order.receipt_number ? '<p class="gold">Official receipt: ' + esc(order.receipt_number) + '</p>' : '');
+    } else {
+      target.innerHTML = '<span class="eyebrow">' + esc(order.status) + '</span><h2>Payment is not approved yet.</h2><p class="muted">Order ' + esc(order.order_code) + ' remains ' + esc(order.status) + '. The payment review is handled by WEMABEATZ.</p><button class="btn btn-ghost" data-action="refresh-payment">Refresh status</button>';
     }
-  } catch(error) { target.innerHTML=`<h2>We could not check this order.</h2><p class="muted">${esc(error.message)}</p><a class="btn btn-primary" href="/account" data-link>Open My Account</a>`; }
+  } catch (error) {
+    target.innerHTML = '<h2>We could not check this order.</h2><p class="muted">' + esc(error.message || 'Order status is unavailable.') + '</p><a class="btn btn-primary" href="/account" data-link>Open My Account</a>';
+  }
 }
 
 async function lookupYoutubeVideo(form) {
@@ -2419,7 +2319,7 @@ document.addEventListener('click', async event => {
     else if(action==='refresh-payment') await refreshPaymentReturn();
     else if(action==='admin-review-payment') await reviewManualPayment(button.dataset.order,button.dataset.approve==='true');
     else if(action==='admin-payment-proof') await openAdminProof(button.dataset.payment);
-    else if(action==='download-file') { const session=await currentSession(); const response=await fetch(`/api/download?order_item=${encodeURIComponent(button.dataset.item)}&type=${encodeURIComponent(button.dataset.type)}`,{headers:{Authorization:`Bearer ${session?.access_token||''}`}}); const data=await response.json().catch(()=>({})); if(!response.ok) throw new Error(data.error||'Download is unavailable.'); if(!data.signed_url) throw new Error('Secure download link was not returned.'); location.href=data.signed_url; }
+    else if(action==='download-file') { const result=await api('/api/storage/sign-download',{method:'POST',body:JSON.stringify({order_item_id:button.dataset.item,media_type:button.dataset.type})}); if(!result.signed_url) throw new Error('Secure download link was not returned.'); location.href=result.signed_url; }
     else if(action==='notifications') {
       if(!state.user) {openAuth('login','Sign in to view your notifications, receipts, and Account Inbox.');return;}
       if(state.notifications.length) showModal('Your notifications',state.notifications.map(n=>`<div class="order-card"><strong>${esc(n.title)}</strong><p class="small muted">${esc(n.body||'')} · ${date(n.created_at)}</p></div>`).join(''));
