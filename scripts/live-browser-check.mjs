@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const baseUrl = (process.env.BASE_URL || 'https://wemabeatz263.pages.dev').replace(/\/+$/, '');
+const routes = [
+  '/',
+  '/discover',
+  '/store',
+  '/bulk',
+  '/beat/money-talk-iwpojh4op54',
+  '/about',
+  '/placements',
+  '/services',
+  '/contact',
+  '/collab',
+  '/terms',
+  '/royalties',
+  '/account',
+  '/admin'
+];
+
+const browser = await chromium.launch({ headless: true });
+const errors = [];
+const results = [];
+
+function record(label, detail) {
+  results.push({ label, detail });
+}
+
+async function restoredLock(page, label) {
+  const state = await page.evaluate(() => ({
+    modalOpen: document.body.classList.contains('modal-open'),
+    bodyPosition: document.body.style.position,
+    bodyOverflow: document.body.style.overflow,
+    htmlOverflow: document.documentElement.style.overflow
+  }));
+  assert.equal(state.modalOpen, false, label + ': body.modal-open remained after closing');
+  assert.notEqual(state.bodyPosition, 'fixed', label + ': body remained position:fixed');
+  assert.notEqual(state.bodyOverflow, 'hidden', label + ': body overflow remained hidden');
+  assert.notEqual(state.htmlOverflow, 'hidden', label + ': html overflow remained hidden');
+}
+
+async function open(page, path) {
+  const response = await page.goto(baseUrl + path, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  assert.ok(response, 'No HTTP response for ' + path);
+  assert.equal(response.status(), 200, path + ' returned HTTP ' + response.status());
+  await page.locator('#app').waitFor({ state: 'attached', timeout: 15000 });
+  await page.waitForTimeout(250);
+  const bodyText = await page.locator('body').innerText();
+  assert.equal(bodyText.includes('! c is not a function'), false, path + ' exposed the known application crash');
+  assert.equal(bodyText.includes('Supabase server key is not configured.'), false, path + ' exposed the missing server-key error toast');
+  record('route ' + path, response.status());
+}
+
+const desktop = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 });
+desktop.on('pageerror', error => errors.push('pageerror: ' + error.message));
+desktop.on('console', message => {
+  if (message.type() === 'error') errors.push('console: ' + message.text());
+});
+
+try {
+  for (const route of routes) await open(desktop, route);
+
+  await open(desktop, '/');
+  await desktop.evaluate(() => window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight)));
+  const initialScroll = await desktop.evaluate(() => window.scrollY);
+
+  await desktop.locator('[data-action="focus-search"]').click();
+  await desktop.locator('#global-search').waitFor({ state: 'visible' });
+  const searchFont = await desktop.locator('#global-search').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
+  assert.ok(searchFont >= 16, 'Search input font-size must be at least 16px.');
+  await desktop.locator('#global-search').fill('Traphall');
+  assert.equal(await desktop.locator('body').evaluate(element => element.classList.contains('modal-open')), true);
+  await desktop.locator('[data-action="close-modal"]').click();
+  await desktop.locator('#active-modal').waitFor({ state: 'detached' });
+  await restoredLock(desktop, 'Search');
+  const afterSearchScroll = await desktop.evaluate(() => window.scrollY);
+  assert.ok(Math.abs(afterSearchScroll - initialScroll) <= 3, 'Search modal did not restore the original scroll position.');
+  record('Search modal / scroll restore', 'PASS');
+
+  await desktop.locator('[data-action="auth"]').click();
+  await desktop.locator('#auth-form').waitFor({ state: 'visible' });
+  assert.equal(await desktop.locator('.google-login').innerText(), 'Continue with Google');
+  await desktop.locator('#auth-tab-signup').click();
+  await desktop.locator('#auth-terms').waitFor({ state: 'visible' });
+  assert.equal(await desktop.locator('#auth-terms').getAttribute('required'), '');
+  assert.equal(await desktop.locator('.google-login').isVisible(), true);
+  assert.equal(await desktop.locator('a.auth-terms-link[href="/terms"]').count(), 1);
+  assert.equal(await desktop.locator('a.auth-terms-link[href="/terms#privacy"]').count(), 1);
+  await desktop.locator('[data-action="close-modal"]').click();
+  await desktop.locator('#active-modal').waitFor({ state: 'detached' });
+  await restoredLock(desktop, 'Account modal');
+  record('Sign In / Create Account tabs / Google button / Terms links', 'PASS');
+
+  await desktop.locator('[data-action="notifications"]').click();
+  await desktop.locator('.auth-context-notice').waitFor({ state: 'visible' });
+  assert.equal(
+    (await desktop.locator('.auth-context-notice').innerText()).trim(),
+    'Sign in to view your notifications, receipts, and Account Inbox.'
+  );
+  await desktop.locator('[data-action="close-modal"]').click();
+  await restoredLock(desktop, 'Notification Bell');
+  record('Logged-out Notification Bell prompt', 'PASS');
+
+  await desktop.locator('[data-action="cart"]').click();
+  await desktop.locator('#cart-drawer.open').waitFor({ state: 'visible' });
+  assert.equal(await desktop.locator('#cart-drawer [data-action="checkout"]').isDisabled(), true);
+  assert.equal(await desktop.locator('#cart-drawer [data-action="clear-cart"]').isDisabled(), true);
+  assert.equal(await desktop.locator('#cart-subtotal').innerText(), '$0.00');
+  await desktop.locator('#cart-drawer [data-action="close-cart"]').click();
+  await desktop.locator('#cart-drawer.open').waitFor({ state: 'detached' }).catch(async () => {
+    assert.equal(await desktop.locator('#cart-drawer').evaluate(node => node.classList.contains('open')), false);
+  });
+  await restoredLock(desktop, 'Cart drawer');
+  record('Empty cart / subtotal / scroll restore', 'PASS');
+
+  const authMe = await desktop.request.get(baseUrl + '/api/auth/me');
+  assert.equal(authMe.status(), 200, 'D1 auth/me must be routed to Pages Functions.');
+  const authMeBody = await authMe.json();
+  assert.equal(authMeBody.user, null, 'A logged-out request must not return a user.');
+  const google = await desktop.request.get(baseUrl + '/api/auth/google', { maxRedirects: 0 });
+  assert.ok([302, 503].includes(google.status()), 'Google OAuth should redirect when configured or return explicit 503 while secrets are absent; got ' + google.status());
+  if (google.status() === 302) {
+    assert.match(google.headers().location || '', /^https:\/\/accounts\.google\.com\//);
+  } else {
+    const body = await google.json();
+    assert.match(body.error || '', /Google sign-in is not configured/i);
+  }
+  const protectedOrders = await desktop.request.get(baseUrl + '/api/commerce/orders');
+  assert.equal(protectedOrders.status(), 401, 'Unauthenticated D1 orders must return HTTP 401.');
+  record('D1 auth / Google route / protected commerce route', {
+    authMe: authMe.status(), google: google.status(), orders: protectedOrders.status()
+  });
+
+  await desktop.setViewportSize({ width: 360, height: 800 });
+  await open(desktop, '/');
+  const mobile360 = await desktop.evaluate(() => ({
+    width: window.innerWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+    headerHeight: document.querySelector('.site-header')?.getBoundingClientRect().height || 0
+  }));
+  assert.ok(mobile360.scrollWidth <= mobile360.width + 1, '360px layout has horizontal overflow.');
+  await desktop.locator('[data-action="mobile-menu"]').click();
+  await desktop.locator('#mobile-nav.open').waitFor({ state: 'visible' });
+  assert.ok(await desktop.locator('#mobile-nav.open').isVisible());
+  await desktop.locator('[data-action="mobile-menu"]').click();
+  await desktop.waitForFunction(() => !document.querySelector('#mobile-nav')?.classList.contains('open'));
+  await restoredLock(desktop, 'Mobile menu');
+  await desktop.locator('[data-action="focus-search"]').click();
+  const mobileSearchFont = await desktop.locator('#global-search').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
+  assert.ok(mobileSearchFont >= 16, '360px mobile search input must be at least 16px.');
+  await desktop.locator('[data-action="close-modal"]').click();
+  await restoredLock(desktop, 'Mobile search');
+  record('360px Android viewport / menu / input zoom', mobile360);
+
+  await desktop.setViewportSize({ width: 390, height: 844 });
+  await open(desktop, '/store');
+  const mobile390 = await desktop.evaluate(() => ({
+    width: window.innerWidth,
+    scrollWidth: document.documentElement.scrollWidth
+  }));
+  assert.ok(mobile390.scrollWidth <= mobile390.width + 1, '390px layout has horizontal overflow.');
+  record('390px mobile viewport', mobile390);
+
+  await desktop.setViewportSize({ width: 1440, height: 960 });
+  await open(desktop, '/beat/money-talk-iwpojh4op54');
+  const playButton = desktop.locator('[data-action="play-track"]').first();
+  if (await playButton.count()) {
+    await playButton.click();
+    await desktop.locator('#player-bar:not([hidden])').waitFor({ state: 'visible', timeout: 15000 });
+    await desktop.locator('[data-action="expand-player"]').click();
+    await desktop.locator('#expanded-player.open').waitFor({ state: 'visible' });
+    await desktop.locator('[data-wema-player-mode="video"]').waitFor({ state: 'visible' });
+    await desktop.locator('[data-wema-player-mode="video"]').click();
+    await desktop.locator('#wema-youtube-player iframe').waitFor({ state: 'attached', timeout: 20000 });
+    const mediaState = await desktop.evaluate(() => ({
+      iframes: document.querySelectorAll('#youtube-preview-slot iframe, #expanded-player iframe').length,
+      activeAudio: Array.from(document.querySelectorAll('audio')).filter(audio => audio.currentSrc || audio.getAttribute('src') || audio.querySelector('source[src]')).length,
+      videoSelected: document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true'
+    }));
+    assert.ok(mediaState.iframes >= 1, 'Video mode must mount a YouTube iframe.');
+    assert.equal(mediaState.activeAudio, 0, 'Video mode must not retain a sourced audio element.');
+    assert.equal(mediaState.videoSelected, true);
+    const miniBar = await desktop.locator('#player-bar .player-inner').evaluate(node => ({
+      clientWidth: node.clientWidth,
+      scrollWidth: node.scrollWidth
+    }));
+    assert.ok(miniBar.scrollWidth <= miniBar.clientWidth + 1, 'Mini-player bar overflows its row.');
+    await desktop.locator('[data-wema-player-action="stop"]').click();
+    await desktop.waitForFunction(() => document.querySelectorAll('#youtube-preview-slot iframe, #expanded-player iframe').length === 0);
+    await restoredLock(desktop, 'Expanded player stop');
+    record('Player Video mutual exclusion / mini-player / stop', mediaState);
+  } else {
+    record('Player end-to-end', 'SKIPPED: no play control rendered for the selected beat.');
+  }
+
+  assert.equal(errors.length, 0, 'Browser console/page errors:\n' + errors.join('\n'));
+  process.stdout.write(JSON.stringify({
+    status: 'PASS',
+    base_url: baseUrl,
+    browser: 'Chromium',
+    viewports: [1440, 360, 390],
+    routes: routes.length,
+    checks: results
+  }, null, 2) + '\n');
+} catch (error) {
+  process.stderr.write(JSON.stringify({
+    status: 'FAIL',
+    base_url: baseUrl,
+    errors,
+    completed_checks: results,
+    failure: error.stack || error.message
+  }, null, 2) + '\n');
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}
