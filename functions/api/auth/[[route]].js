@@ -422,6 +422,105 @@ async function onEmailStatus(request, env) {
   });
 }
 
+async function onProfileChangeRequest(request, env) {
+  assertSameOrigin(request, env);
+  const user = await requireD1User(request, env);
+  const body = await readJson(request, 10000);
+  const fields = Array.isArray(body.requested_fields) ? body.requested_fields : [];
+  const proposed = body.proposed_values && typeof body.proposed_values === 'object' ? body.proposed_values : {};
+  const allowed = new Set(['full_name', 'phone', 'username', 'artist_name']);
+  const requested = [...new Set(fields.map(value => String(value || '').trim()))];
+  if (!requested.length || requested.length > 4 || requested.some(field => !allowed.has(field))) {
+    return errorJson('Choose supported identity details. Email-address changes require a separate verified email-change process.', 400);
+  }
+  const changes = {};
+  for (const field of requested) {
+    const value = String(proposed[field] || '').trim();
+    const max = field === 'full_name' || field === 'artist_name' ? 120 : 80;
+    if (!value || value.length > max || (field === 'full_name' && value.length < 2)) {
+      return errorJson('Enter a valid proposed value for ' + field.replace('_', ' ') + '.', 400);
+    }
+    changes[field] = value;
+  }
+  const reason = String(body.reason || '').trim();
+  if (reason.length < 10 || reason.length > 1000) return errorJson('Explain the requested change in 10–1000 characters.', 400);
+  const id = randomId();
+  await env.DB.prepare(
+    'INSERT INTO profile_change_requests(id,user_id,requested_changes_json,status) VALUES(?,?,?,?)'
+  ).bind(id, user.id, JSON.stringify({ requested_fields: requested, proposed_values: changes, reason }), 'pending').run();
+  await auditD1(env, user.id, 'profile.change_requested', 'profile_change_request', id, { fields: requested });
+  return json({ ok: true, request_id: id, status: 'pending' }, 201);
+}
+
+async function onAdminProfileChanges(request, env) {
+  const admin = await requireD1Admin(request, env);
+  const result = await env.DB.prepare(
+    'SELECT r.id,r.user_id,r.requested_changes_json,r.status,r.review_reason,r.created_at,u.email,u.full_name AS account_name ' +
+    'FROM profile_change_requests r JOIN users u ON u.id=r.user_id ORDER BY r.created_at DESC LIMIT 100'
+  ).all();
+  const requests = (result.results || []).map(row => {
+    let parsed = {};
+    try { parsed = JSON.parse(row.requested_changes_json || '{}'); }
+    catch {
+      console.error('[WEMABEATZ] Invalid profile-change payload in D1:', { request_id: row.id });
+    }
+    return {
+      id: row.id,
+      user_id: row.user_id,
+      email: row.email,
+      account_name: row.account_name,
+      requested_fields: Array.isArray(parsed.requested_fields) ? parsed.requested_fields : [],
+      proposed_values: parsed.proposed_values || {},
+      old_values: {},
+      reason: parsed.reason || '',
+      status: row.status,
+      review_note: row.review_reason || null,
+      created_at: row.created_at
+    };
+  });
+  return json({ requests, checked_by: admin.id });
+}
+
+async function onReviewProfileChange(request, env, requestId) {
+  const admin = await requireD1Admin(request, env);
+  const body = await readJson(request, 5000);
+  const approve = body.approve === true;
+  const note = String(body.note || '').trim();
+  if (!approve && note.length < 5) return errorJson('Enter a clear rejection reason of at least 5 characters.', 400);
+  const item = await env.DB.prepare(
+    "SELECT id,user_id,requested_changes_json FROM profile_change_requests WHERE id=? AND status='pending' LIMIT 1"
+  ).bind(requestId).first();
+  if (!item) return errorJson('This identity request is no longer pending.', 409);
+  let payload;
+  try { payload = JSON.parse(item.requested_changes_json || '{}'); }
+  catch { return errorJson('This identity request contains invalid data and cannot be approved.', 409); }
+  const changes = payload.proposed_values && typeof payload.proposed_values === 'object' ? payload.proposed_values : {};
+  const allowed = new Set(['full_name', 'phone', 'username', 'artist_name']);
+  const statements = [];
+  const now = new Date().toISOString();
+  if (approve) {
+    for (const [field, value] of Object.entries(changes)) {
+      if (!allowed.has(field)) return errorJson('This request includes an unsupported identity field.', 409);
+      const text = String(value || '').trim();
+      if (!text) return errorJson('This request contains an empty identity value.', 409);
+      statements.push(env.DB.prepare('UPDATE users SET ' + field + '=?,updated_at=? WHERE id=?')
+        .bind(text, now, item.user_id));
+    }
+  }
+  statements.push(env.DB.prepare(
+    "UPDATE profile_change_requests SET status=?,reviewed_by=?,review_reason=?,reviewed_at=? WHERE id=? AND status='pending'"
+  ).bind(approve ? 'approved' : 'rejected', admin.id, note || (approve ? 'Approved after administrator review.' : null), now, requestId));
+  const results = await env.DB.batch(statements);
+  const last = results[results.length - 1];
+  if (Number(last?.meta?.changes || 0) !== 1) return errorJson('This identity request was already reviewed.', 409);
+  await auditD1(env, admin.id, approve ? 'profile.change_approved' : 'profile.change_rejected', 'profile_change_request', requestId, {
+    target_user_id: item.user_id,
+    fields: Object.keys(changes),
+    note: note || null
+  });
+  return json({ ok: true, status: approve ? 'approved' : 'rejected' });
+}
+
 async function onGoogleStart(request, env) {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     return errorJson('Google sign-in is not configured on this deployment yet.', 503);
@@ -568,6 +667,10 @@ export async function onRequest({ request, env }) {
     if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
     if (path === '/api/auth/me' && method === 'GET') return await onMe(request, env);
     if (path === '/api/auth/profile' && method === 'PUT') return await onProfileUpdate(request, env);
+    if (path === '/api/auth/profile-change-requests' && method === 'POST') return await onProfileChangeRequest(request, env);
+    if (path === '/api/auth/profile-change-requests' && method === 'GET') return await onAdminProfileChanges(request, env);
+    const profileReview = path.match(/^\/api\/auth\/profile-change-requests\/([0-9a-f-]{36})\/review$/i);
+    if (profileReview && method === 'POST') return await onReviewProfileChange(request, env, profileReview[1]);
     if (path === '/api/auth/verify' && method === 'GET') return await onVerify(request, env);
     if (path === '/api/auth/forgot' && method === 'POST') return await onForgot(request, env);
     if (path === '/api/auth/reset' && method === 'POST') return await onReset(request, env);
