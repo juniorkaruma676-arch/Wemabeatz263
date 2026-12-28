@@ -1079,3 +1079,22 @@ No production SQL migration, payment operation, environment-secret change, or pr
 
 The first GitHub Actions run for commit `590f591f6f02162365ef212c8b17c26ec45bcd10` exposed a source-edit issue before the build step: the multi-selector helper had been written under the existing single-selector name rather than a separate helper name, causing a duplicate declaration and leaving the new helper call sites unresolved. The original manager-count assertion also expected two query loops after one loop had correctly been removed from the unlock path. This follow-up changes the collection helper to `qsa()`, updates all of its call sites, and adjusts the regression expectations to the one remaining background collection loop. The failed run is retained as evidence; no pass is recorded until the next workflow completes successfully.
 
+
+## 0.12 Admin RLS authentication hotfix (2026-12-28)
+
+### Live root cause
+
+The Pages Functions used `serviceKey(env)` for `requireAdmin()`, making the role check dependent on `SUPABASE_SECRET_KEY` / `SUPABASE_SERVICE_ROLE_KEY`. The production `SUPABASE_SECRET_KEY` binding was empty and no `SUPABASE_SERVICE_ROLE_KEY` binding was present, so the API could throw the server-key error before checking administrator status.
+
+The live policy inspection confirmed `profiles_select_own` permits an authenticated user to read their own profile; `public.is_admin()` checks profile role and suspension state; the YouTube draft queue has an admin-only RLS policy; payment rows and private `payment-proofs` Storage objects are protected by owner/admin RLS. The `payment-proofs` bucket is private and its current 20 MiB upload limit is not enough for the separately requested 100MB+ audio/stem architecture.
+
+### Code correction
+
+- `functions/_shared/supabase.js`: added `userRequestHeaders()` and `sbRestAsUser()`, sending the public anon key as `apikey` and the authenticated user's JWT as `Authorization: Bearer`; `requireAdmin()` now reads the caller's own `profiles` row through RLS instead of needing a server secret.
+- `functions/api/admin/youtube-lookup.js`: imported-catalogue metadata lookup uses the signed-in admin JWT and RLS; YouTube Data API and oEmbed fallbacks remain, and fallback failures log context.
+- `functions/api/admin/youtube-save-draft.js`: queue read and upsert use the admin JWT and the deployed `youtube_store_queue_admin_manage` policy.
+- `functions/api/admin/payment-proof.js`: payment row lookup and signed proof preview use the admin JWT and the existing private Storage RLS policies.
+
+No SQL schema or RLS policy was changed. This patch uses already-deployed rules. Server secrets remain necessary for privileged background operations, notably the YouTube sync Worker. The Pages `SYNC_SECRET` and `YOUTUBE_API_KEY` bindings were observed empty, so channel sync and richer YouTube API metadata still require valid server-side configuration.
+
+A regression test was added to verify these routine admin actions use authenticated JWT + PostgreSQL RLS. CI and Pages deployment must pass before this patch is treated as deployed.

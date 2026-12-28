@@ -888,3 +888,23 @@ test('mobile menu theme buttons use the delegated set-theme action', async () =>
   assert.match(menu,/data-action="set-theme"/);
   assert.match(main,/else if\(action==='set-theme'\)/);
 });
+
+test('admin role checks and routine admin data actions use the signed-in JWT with PostgreSQL RLS', async () => {
+  const helper = await readFile(join(root, 'functions/_shared/supabase.js'), 'utf8');
+  const lookup = await readFile(join(root, 'functions/api/admin/youtube-lookup.js'), 'utf8');
+  const draft = await readFile(join(root, 'functions/api/admin/youtube-save-draft.js'), 'utf8');
+  const proof = await readFile(join(root, 'functions/api/admin/payment-proof.js'), 'utf8');
+  assert.match(helper, /export function userRequestHeaders\(env, user, extraHeaders = \{\}\)/);
+  assert.match(helper, /apikey: env\.SUPABASE_ANON_KEY/);
+  assert.match(helper, /authorization: 'Bearer ' \+ user\.access_token/);
+  assert.match(helper, /export async function sbRestAsUser\(env, path, user, options = \{\}\)/);
+  assert.match(helper, /const rows = await sbRestAsUser\([\s\S]*?profiles\?id=eq\./);
+  assert.doesNotMatch(helper.slice(helper.indexOf('export async function requireAdmin')), /await sbRest\(/);
+  assert.match(lookup, /fetchFromImportedDatabase\(env, id, user\)/);
+  assert.match(lookup, /sbRestAsUser\(/);
+  assert.doesNotMatch(lookup, /import \{ requireAdmin, sbRest \}/);
+  assert.match(draft, /sbRestAsUser\([\s\S]*?youtube_store_queue/);
+  assert.match(proof, /sbRestAsUser\(env,[\s\S]*?payments\?id=eq\./);
+  assert.match(proof, /storageHeaders\(env, user\)/);
+  assert.doesNotMatch(proof, /SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY/);
+});

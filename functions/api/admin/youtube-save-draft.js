@@ -1,5 +1,5 @@
 import { json, errorJson } from '../../_shared/http.js';
-import { requireAdmin, sbRest } from '../../_shared/supabase.js';
+import { requireAdmin, sbRestAsUser } from '../../_shared/supabase.js';
 
 function text(value, max, label, required = false) {
   const result = String(value ?? '').trim();
@@ -23,9 +23,10 @@ export async function onRequestPost({ request, env }) {
     const videoId = text(video.video_id, 11, 'YouTube video ID', true);
     if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return errorJson('The YouTube video ID is invalid.', 400);
 
-    const existing = await sbRest(
+    const existing = await sbRestAsUser(
       env,
-      'youtube_store_queue?video_id=eq.' + encodeURIComponent(videoId) + '&select=status&limit=1'
+      'youtube_store_queue?video_id=eq.' + encodeURIComponent(videoId) + '&select=status&limit=1',
+      user
     );
     if (existing?.[0]?.status === 'published') {
       return errorJson('This YouTube video is already linked to a published store beat.', 409);
@@ -79,9 +80,10 @@ export async function onRequestPost({ request, env }) {
       reviewed_at: null
     };
 
-    const result = await sbRest(
+    const result = await sbRestAsUser(
       env,
       'youtube_store_queue?on_conflict=video_id',
+      user,
       {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates,return=representation' },

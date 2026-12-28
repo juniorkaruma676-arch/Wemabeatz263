@@ -1,25 +1,18 @@
 import { json, errorJson, requiredEnv } from '../../_shared/http.js';
-import { requireAdmin, sbRest } from '../../_shared/supabase.js';
+import { requireAdmin, sbRestAsUser, userRequestHeaders } from '../../_shared/supabase.js';
 
-function storageHeaders(env) {
-  const key = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) throw new Error('Supabase server key is not configured.');
-  const headers = {
-    apikey: key,
-    'content-type': 'application/json'
-  };
-  if (/^eyJ/.test(key)) headers.authorization = 'Bearer ' + key;
-  return headers;
+function storageHeaders(env, user) {
+  return userRequestHeaders(env, user);
 }
 
 export async function onRequestGet({ request, env }) {
   try {
     requiredEnv(env, ['SUPABASE_URL', 'SUPABASE_ANON_KEY']);
-    await requireAdmin(request, env);
+    const user = await requireAdmin(request, env);
     const paymentId = new URL(request.url).searchParams.get('payment_id');
     if (!paymentId) return errorJson('Payment ID is required.', 400);
 
-    const rows = await sbRest(env, `payments?id=eq.${encodeURIComponent(paymentId)}&select=id,proof_path,status&limit=1`);
+    const rows = await sbRestAsUser(env, `payments?id=eq.${encodeURIComponent(paymentId)}&select=id,proof_path,status&limit=1`, user);
     const payment = rows?.[0];
     if (!payment?.proof_path || !['manual_review', 'paid', 'failed'].includes(payment.status)) {
       return errorJson('Payment proof not found.', 404);
@@ -30,7 +23,7 @@ export async function onRequestGet({ request, env }) {
       `${env.SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/sign/payment-proofs/${path}`,
       {
         method: 'POST',
-        headers: storageHeaders(env),
+        headers: storageHeaders(env, user),
         body: JSON.stringify({ expiresIn: 180 })
       }
     );

@@ -1,5 +1,5 @@
 import { json, errorJson } from '../../_shared/http.js';
-import { requireAdmin, sbRest } from '../../_shared/supabase.js';
+import { requireAdmin, sbRestAsUser } from '../../_shared/supabase.js';
 
 export function extractVideoId(input) {
   const raw = String(input || '').trim();
@@ -147,10 +147,11 @@ async function fetchFromYouTubeApi(env, id) {
   });
 }
 
-async function fetchFromImportedDatabase(env, id) {
-  const rows = await sbRest(
+async function fetchFromImportedDatabase(env, id, user) {
+  const rows = await sbRestAsUser(
     env,
-    'youtube_imports?video_id=eq.' + encodeURIComponent(id) + '&privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,video_url&limit=1'
+    'youtube_imports?video_id=eq.' + encodeURIComponent(id) + '&privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,video_url&limit=1',
+    user
   );
   const item = rows?.[0];
   if (!item) return null;
@@ -183,13 +184,13 @@ async function fetchFromOembed(id) {
 
 export async function onRequestPost({ request, env }) {
   try {
-    await requireAdmin(request, env);
+    const user = await requireAdmin(request, env);
     const body = await request.json().catch(() => ({}));
     const id = extractVideoId(body.url || body.video_id);
     let video = null;
-    try { video = await fetchFromYouTubeApi(env, id); } catch {}
+    try { video = await fetchFromYouTubeApi(env, id); } catch (error) { console.warn('[WEMABEATZ] YouTube Data API lookup unavailable; trying the imported catalogue:', error.message); }
     if (!video) {
-      try { video = await fetchFromImportedDatabase(env, id); } catch {}
+      try { video = await fetchFromImportedDatabase(env, id, user); } catch (error) { console.warn('[WEMABEATZ] Imported YouTube metadata lookup unavailable; trying oEmbed:', error.message); }
     }
     if (!video) {
       try { video = await fetchFromOembed(id); } catch {}
