@@ -1,5 +1,5 @@
 import { json, errorJson } from '../../_shared/http.js';
-import { requireAdmin, sbRest } from '../../_shared/supabase.js';
+import { requireAdmin, sbRestAsUser } from '../../_shared/supabase.js';
 
 export function extractVideoId(input) {
   const raw = String(input || '').trim();
@@ -147,10 +147,11 @@ async function fetchFromYouTubeApi(env, id) {
   });
 }
 
-async function fetchFromImportedDatabase(env, id) {
-  const rows = await sbRest(
+async function fetchFromImportedDatabase(env, id, user) {
+  const rows = await sbRestAsUser(
     env,
-    'youtube_imports?video_id=eq.' + encodeURIComponent(id) + '&privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,video_url&limit=1'
+    'youtube_imports?video_id=eq.' + encodeURIComponent(id) + '&privacy_status=eq.public&select=video_id,title,description,thumbnail_url,published_at,view_count,like_count,video_url&limit=1',
+    user
   );
   const item = rows?.[0];
   if (!item) return null;
@@ -183,28 +184,40 @@ async function fetchFromOembed(id) {
 
 export async function onRequestPost({ request, env }) {
   try {
-    await requireAdmin(request, env);
-    const body = await request.json().catch(() => ({}));
+    const user = await requireAdmin(request, env);
+    let body;
+    try {
+      body = await request.json();
+    } catch (parseError) {
+      console.warn('[WEMABEATZ] Admin YouTube lookup received invalid JSON:', parseError instanceof Error ? parseError.message : 'Invalid request body');
+      return errorJson('Provide a valid request with a YouTube URL or video ID.', 400);
+    }
     const id = extractVideoId(body.url || body.video_id);
     const attempts = [
       ['YouTube Data API', () => fetchFromYouTubeApi(env, id)],
-      ['saved YouTube catalogue', () => fetchFromImportedDatabase(env, id)],
+      ['Saved YouTube catalogue', () => fetchFromImportedDatabase(env, id, user)],
       ['YouTube oEmbed', () => fetchFromOembed(id)]
     ];
+    const failedSources = [];
     let video = null;
-    const failures = [];
     for (const [source, load] of attempts) {
       if (video) break;
       try {
         video = await load();
       } catch (sourceError) {
         const message = sourceError instanceof Error ? sourceError.message : 'Unknown metadata error';
-        failures.push(source);
-        console.warn('[WEMABEATZ] ' + source + ' metadata lookup failed; trying the next source.', { videoId:id, message });
+        failedSources.push(source);
+        console.warn('[WEMABEATZ] ' + source + ' metadata lookup failed; trying the next source.', {
+          videoId:id,
+          message
+        });
       }
     }
     if (!video) {
-      console.error('[WEMABEATZ] No YouTube metadata source returned this public video.', { videoId:id, failedSources:failures });
+      console.error('[WEMABEATZ] No YouTube metadata source returned this public video.', {
+        videoId:id,
+        failedSources
+      });
       return errorJson('Could not read this video from YouTube. Confirm it is public, check the YouTube API and server configuration, then retry.', 502);
     }
     return json({ video }, 200, { 'cache-control': 'no-store' });
