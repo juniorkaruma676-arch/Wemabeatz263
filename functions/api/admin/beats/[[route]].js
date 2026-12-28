@@ -83,17 +83,20 @@ export async function onRequest({ request, env }) {
         templates[code] = row;
       }
       const now = new Date().toISOString();
-      await env.DB.batch([
+      const statements = [
         env.DB.prepare(
           'INSERT INTO beats(id,slug,youtube_video_id,title,producer,featured_artist,genre,bpm,musical_key,description,status,is_featured,bulk_eligible,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,\'draft\',?,?,?,?)'
         ).bind(id, slug, youtubeId, title, 'Prod.Wemabeatz', featuredArtist, genre, bpm, musicalKey, description, body.featured === true ? 1 : 0, 0, now, now),
         env.DB.prepare(
           'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
-        ).bind(crypto.randomUUID(), id, 'basic', 'Basic Licence', basicPrice, templates.basic.terms_version, templates.basic.terms_text),
-        env.DB.prepare(
+        ).bind(crypto.randomUUID(), id, 'basic', 'Basic Licence', basicPrice, templates.basic.terms_version, templates.basic.terms_text)
+      ];
+      if (body.include_premium === true) {
+        statements.push(env.DB.prepare(
           'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
-        ).bind(crypto.randomUUID(), id, 'premium', 'Premium Licence', premiumPrice, templates.premium.terms_version, templates.premium.terms_text)
-      ]);
+        ).bind(crypto.randomUUID(), id, 'premium', 'Premium Licence', premiumPrice, templates.premium.terms_version, templates.premium.terms_text));
+      }
+      await env.DB.batch(statements);
       await env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
         .bind(crypto.randomUUID(), admin.id, 'beat.draft_created', 'beat', id, JSON.stringify({ title, genre, youtube_video_id: youtubeId })).run();
       return json({ ok: true, beat_id: id, slug, status: 'draft' }, 201);
