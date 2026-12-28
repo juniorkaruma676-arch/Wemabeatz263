@@ -8,6 +8,7 @@ compatibility_flags = ["nodejs_compat"]
 SUPABASE_URL = "https://ykryezwminmmwhjmexjy.supabase.co"
 SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlrcnllendtaW5tbXdoam1leGp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxNjgyMzUsImV4cCI6MjExMzc0NDIzNX0.hQ4inuGNch382JFpGv-eg7JHeS-yf1JVGzRopKmIXl4"
 SITE_URL = "https://wemabeatz263.pages.dev"
+ADMIN_EMAIL = "wemabeatz263@gmail.com"
 
 # New Cloudflare-native identity store. The existing application remains on the
 # verified Supabase session path until the complete D1 auth/data migration is tested.
