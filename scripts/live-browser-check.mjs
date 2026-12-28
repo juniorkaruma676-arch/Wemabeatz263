@@ -78,7 +78,7 @@ try {
   assert.ok(Math.abs(afterSearchScroll - initialScroll) <= 3, 'Search modal did not restore the original scroll position.');
   record('Search modal / scroll restore', 'PASS');
 
-  await desktop.locator('[data-action="auth"]').click();
+  await desktop.locator('[data-action="auth"]:visible').first().click();
   await desktop.locator('#auth-form').waitFor({ state: 'visible' });
   assert.equal(await desktop.locator('.google-login').innerText(), 'Continue with Google');
   await desktop.locator('#auth-tab-signup').click();
