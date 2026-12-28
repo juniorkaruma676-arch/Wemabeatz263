@@ -1324,24 +1324,38 @@ async function saveOrderDeliveryMedia(form){
   }finally{adminUploadCancelRequested=false;activeTusUploads.clear();}
 }
 async function loadAdminTab() {
-  if (!supabase || !state.isAdmin) return;
+  if (!state.isAdmin) return;
   if (state.adminTab === 'youtube') {
-    const { data, error } = await supabase.from('youtube_store_queue')
-      .select('video_id,video_url,clean_title,title,thumbnail_url,bpm,musical_key,artist_tags,genre,status,metadata_source,created_at')
-      .order('created_at',{ascending:false}).limit(100);
+    let drafts = [];
+    let loadError = null;
+    try {
+      const response = await api('/api/admin/youtube-drafts');
+      drafts = response.drafts || [];
+    } catch (error) { loadError = error; }
     const host = $('#youtube-draft-queue');
-    if (host) host.innerHTML = error
-      ? '<p class="notice" role="alert">The YouTube draft queue could not be loaded. Check the administrator database permissions.</p>'
-      : (data || []).map(item => {
-        const tags = Array.isArray(item.artist_tags) ? item.artist_tags.join(', ') : '';
-        return '<article class="youtube-queue-row"><img src="' + esc(item.thumbnail_url || '/assets/brand-logo.webp') + '" alt="" loading="lazy"><div class="youtube-queue-copy"><strong>' + esc(item.clean_title || item.title) + '</strong><p class="small muted">' + esc(item.video_id) + ' · ' + esc(item.genre || 'Traphall') + (item.bpm ? ' · ' + esc(item.bpm) + ' BPM' : '') + (item.musical_key ? ' · ' + esc(item.musical_key) : '') + '</p><p class="small muted">' + esc(tags) + ' · ' + esc(item.metadata_source || 'YouTube') + '</p><a class="text-link" href="' + esc(item.video_url) + '" target="_blank" rel="noopener noreferrer">Open source video</a></div><span class="status-pill">' + esc(item.status) + '</span></article>';
-      }).join('') || '<p class="muted">No YouTube drafts saved yet. Fetch a public video above to create the first draft.';
+    if (host) host.innerHTML = loadError
+      ? '<p class="notice" role="alert">The D1 YouTube draft queue could not be loaded: ' + esc(loadError.message) + '</p>'
+      : drafts.map(item => {
+          const tags = Array.isArray(item.artist_tags) ? item.artist_tags.join(', ') : '';
+          return '<article class="youtube-queue-row"><img src="' + esc(item.thumbnail_url || '/assets/brand-logo.webp') + '" alt="" loading="lazy"><div class="youtube-queue-copy"><strong>' + esc(item.clean_title || item.title) + '</strong><p class="small muted">' + esc(item.video_id) + ' · ' + esc(item.genre || 'Traphall') + (item.bpm ? ' · ' + esc(item.bpm) + ' BPM' : '') + (item.musical_key ? ' · ' + esc(item.musical_key) : '') + '</p><p class="small muted">' + esc(tags) + ' · ' + esc(item.metadata_source || 'YouTube') + '</p><a class="text-link" href="' + esc(item.video_url) + '" target="_blank" rel="noopener noreferrer">Open source video</a></div><span class="status-pill">' + esc(item.status) + '</span></article>';
+        }).join('') || '<p class="muted">No YouTube drafts saved yet. Fetch a public video above to create the first D1 draft.</p>';
   }
   if (state.adminTab === 'beats') {
-    const { data, error } = await supabase.from('beats').select('id,title,slug,genre,status,is_featured,bpm,musical_key,description,beat_licenses(id,license_code,price_cents,is_active)').order('created_at',{ascending:false}).limit(150);
+    let data = [];
+    let error = null;
+    try {
+      const response = await api('/api/admin/beats');
+      data = response.beats || [];
+    } catch (caught) { error = caught; }
     state.adminBeats = data || [];
-    const host=$('#admin-beat-inventory');
-    if(host) host.innerHTML = error ? 'Unable to load beat inventory.' : (data||[]).map(beat=>`<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>${esc(beat.title)}</strong><p class="small muted">${esc(beat.slug)} · ${esc(beat.genre)} · ${esc(beat.status)}</p><p class="small muted">${(beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>`${esc(l.license_code)} ${money(l.price_cents)}`).join(' · ') || 'No active licences'}</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="${esc(beat.id)}">Edit details</button>${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="${esc(beat.id)}" data-featured="${beat.is_featured?'true':'false'}">${beat.is_featured?'Remove feature':'Feature'}</button>`:''}${beat.status==='published'?`<button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="false">Unpublish</button>`:beat.status==='unpublished'?`<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="${esc(beat.id)}" data-published="true">Republish</button>`:''}</div></div></article>`).join('') || '<p class="muted">No manual beats have been uploaded yet.</p>';
+    const host = $('#admin-beat-inventory');
+    if (host) host.innerHTML = error ? 'Unable to load D1 beat inventory: ' + esc(error.message) : (data || []).map(beat =>
+      '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>' + esc(beat.title) + '</strong><p class="small muted">' + esc(beat.slug) + ' · ' + esc(beat.genre || '') + ' · ' + esc(beat.status) + '</p><p class="small muted">' +
+      (beat.beat_licenses || []).filter(license => license.is_active).map(license => esc(license.license_code) + ' ' + money(license.price_cents)).join(' · ') + '</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="' + esc(beat.id) + '">Edit details</button>' +
+      (beat.status === 'published' ? '<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="' + esc(beat.id) + '" data-featured="' + String(Boolean(beat.is_featured)) + '">' + (beat.is_featured ? 'Remove feature' : 'Feature') + '</button><button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="false">Unpublish</button>' :
+      '<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="true">Publish</button>') +
+      '</div></div></article>'
+    ).join('') || '<p class="muted">No beats are currently recorded in D1.</p>';
   }
   if (state.adminTab === 'orders') {
     let orders = [];
@@ -1389,12 +1403,30 @@ async function loadAdminTab() {
     }).join('') || '<p class="muted">No identity change requests have been submitted.</p>';
   }
   if (state.adminTab === 'collabs') {
-    const { data, error } = await supabase.from('collaboration_requests').select('id,name,email,country,request_type,details,status,created_at').order('created_at',{ascending:false}).limit(100);
-    const host=$('#admin-collabs');
-    if(host) host.innerHTML = error ? 'Unable to load collaboration enquiries.' : (data||[]).map(item=>`<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>${esc(item.name)}</strong><span class="status-pill">${esc(item.status)}</span></div><p class="small muted">${esc(item.email)} · ${esc(item.country||'Country not supplied')} · ${esc(item.request_type)} · ${date(item.created_at)}</p><p class="small">${esc(item.details)}</p><label class="small muted" for="collab-${esc(item.id)}">Update enquiry status</label><select id="collab-${esc(item.id)}" data-collab-status data-id="${esc(item.id)}"><option value="new" ${item.status==='new'?'selected':''}>New</option><option value="reviewing" ${item.status==='reviewing'?'selected':''}>Reviewing</option><option value="responded" ${item.status==='responded'?'selected':''}>Responded</option><option value="closed" ${item.status==='closed'?'selected':''}>Closed</option></select></article>`).join('') || '<p class="muted">No collaboration enquiries yet.</p>';
+    let data = [];
+    let error = null;
+    try {
+      const response = await api('/api/admin/collabs');
+      data = response.requests || [];
+    } catch (caught) { error = caught; }
+    const host = $('#admin-collabs');
+    if (host) host.innerHTML = error ? 'Unable to load D1 collaboration enquiries: ' + esc(error.message) : (data || []).map(item =>
+      '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>' + esc(item.name) + '</strong><span class="status-pill">' + esc(item.status) + '</span></div><p class="small muted">' + esc(item.email) + ' · ' + esc(item.country || 'Country not supplied') + ' · ' + esc(item.request_type) + ' · ' + date(item.created_at) + '</p><p class="small">' + esc(item.details) + '</p><label class="small muted" for="collab-' + esc(item.id) + '">Update enquiry status</label><select id="collab-' + esc(item.id) + '" data-collab-status data-id="' + esc(item.id) + '"><option value="new" ' + (item.status === 'new' ? 'selected' : '') + '>New</option><option value="reviewing" ' + (item.status === 'reviewing' ? 'selected' : '') + '>Reviewing</option><option value="responded" ' + (item.status === 'responded' ? 'selected' : '') + '>Responded</option><option value="closed" ' + (item.status === 'closed' ? 'selected' : '') + '>Closed</option></select></article>'
+    ).join('') || '<p class="muted">No collaboration enquiries yet.</p>';
   }
   if (state.adminTab === 'licenses') {
-    const { data, error } = await supabase.from('license_templates').select('id,code,name,price_cents,version,is_active,terms').order('name');
+    let data = [];
+    let error = null;
+    try {
+      const response = await api('/api/admin/licenses');
+      data = response.licenses || [];
+    } catch (caught) { error = caught; }
+    const host = $('#admin-licenses');
+    if (host) host.innerHTML = error ? 'Unable to load D1 licence data: ' + esc(error.message) : (data || []).map(license =>
+      '<div class="order-card"><strong>' + esc(license.name) + '</strong><p class="small muted">' + esc(license.code) + ' · ' + esc(license.version) + ' · ' + (license.is_active ? 'Active' : 'Inactive') + ' · ' + money(license.price_cents) + '</p><p class="small">' + esc(license.terms).slice(0, 260) + '…</p></div>'
+    ).join('') || '<p class="muted">No D1 licence records are available.</p>';
+  }
+} = await supabase.from('license_templates').select('id,code,name,price_cents,version,is_active,terms').order('name');
     const host=$('#admin-licenses');
     if(host) host.innerHTML = error ? 'Unable to load licence templates.' : (data||[]).map(l=>`<div class="order-card"><strong>${esc(l.name)}</strong><p class="small muted">${esc(l.code)} · v${esc(l.version)} · ${l.is_active?'Active':'Inactive'} · ${money(l.price_cents)}</p><p class="small">${esc(l.terms).slice(0,260)}…</p></div>`).join('') || '<p class="muted">No templates configured.</p>';
   }
@@ -1722,13 +1754,19 @@ async function toggleEngagement(kind, beatId) {
 }
 
 async function submitCollab(form) {
-  if(!supabase) throw new Error('Collaboration submissions are not connected yet. Please use WhatsApp or email instead.');
-  const fd=new FormData(form);
-  const payload={name:String(fd.get('name')).trim(),email:String(fd.get('email')).trim(),country:String(fd.get('country')||'').trim(),request_type:String(fd.get('request_type')),details:String(fd.get('details')).trim()};
-  const { error }=await supabase.from('collaboration_requests').insert(payload);
-  if(error) throw error;
-  form.reset(); $('#collab-status').textContent='Your request has been received. WEMABEATZ will contact you using the email provided.';
-  toast('Collaboration request received.','success');
+  const fd = new FormData(form);
+  const payload = {
+    name: String(fd.get('name') || '').trim(),
+    email: String(fd.get('email') || '').trim(),
+    country: String(fd.get('country') || '').trim(),
+    request_type: String(fd.get('request_type') || '').trim(),
+    details: String(fd.get('details') || '').trim()
+  };
+  await api('/api/collabs', { method: 'POST', body: JSON.stringify(payload) });
+  form.reset();
+  const status = $('#collab-status');
+  if (status) status.textContent = 'Your request has been received. WEMABEATZ will contact you using the email provided.';
+  toast('Collaboration request received.', 'success');
 }
 
 function editBeat(beatId) {
@@ -1741,36 +1779,60 @@ function editBeat(beatId) {
 }
 
 async function saveBeatEdits(form) {
-  if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
-  const fd=new FormData(form);
-  const beatId=String(fd.get('id')||'');
-  const title=String(fd.get('title')||'').trim();
-  const bpm=String(fd.get('bpm')||'').trim();
-  if(title.length<2) throw new Error('Beat title must contain at least two characters.');
-  if(bpm && (!Number.isInteger(Number(bpm)) || Number(bpm)<40 || Number(bpm)>240)) throw new Error('BPM must be a whole number between 40 and 240.');
-  const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
-  if(!beat) throw new Error('Beat not found in the administrator inventory. Refresh and try again.');
-  const licenses=beat.licenses || (beat.beat_licenses||[]).filter(item=>item.is_active).map(item=>({id:item.id,code:item.license_code,price_cents:item.price_cents,name:item.license_code}));
-  const prices=[];
-  for(const license of licenses) {
-    const field=license.code==='basic'?'basic_price':license.code==='premium'?'premium_price':null;
-    if(!field) continue;
-    const value=Number(fd.get(field));
-    if(!Number.isFinite(value) || value<0.99 || Math.round(value*100)%100!==99) throw new Error(`${license.name} price must be positive and end in .99.`);
-    prices.push({license_id:license.id,price_cents:Math.round(value*100)});
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  const fd = new FormData(form);
+  const beatId = String(fd.get('id') || '');
+  const title = String(fd.get('title') || '').trim();
+  const bpmRaw = String(fd.get('bpm') || '').trim();
+  const bpm = bpmRaw ? Number(bpmRaw) : null;
+  if (title.length < 2) throw new Error('Beat title must contain at least two characters.');
+  if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) throw new Error('BPM must be a whole number between 40 and 240.');
+  const beat = state.adminBeats.find(item => item.id === beatId) || state.catalog.beats.find(item => item.id === beatId);
+  if (!beat) throw new Error('Beat not found in the administrator inventory. Refresh and try again.');
+  const licences = beat.beat_licenses || [];
+  const prices = [];
+  for (const licence of licences) {
+    if (!licence.is_active) continue;
+    const field = licence.license_code === 'basic' ? 'basic_price' : licence.license_code === 'premium' ? 'premium_price' : null;
+    if (!field) continue;
+    const value = Number(fd.get(field));
+    if (!Number.isFinite(value) || value < 0.99 || Math.round(value * 100) % 100 !== 99) {
+      throw new Error(licence.license_name + ' price must be positive and end in .99.');
+    }
+    prices.push({ license_id: licence.id, price_cents: Math.round(value * 100) });
   }
-  const genre=String(fd.get('genre')||'').trim();if(genre.length<2||genre.length>40)throw new Error('Genre must contain between 2 and 40 characters.');
-  const payload={title,featured_artist:String(fd.get('featured_artist')||'').trim()||null,genre,bpm:bpm?Number(bpm):null,musical_key:String(fd.get('musical_key')||'').trim()||null,description:String(fd.get('description')||'').trim(),is_featured:fd.has('featured')};
-  const {error}=await supabase.rpc('admin_update_beat',{p_beat_id:beatId,p_beat:payload,p_licenses:prices});
-  if(error) throw error;
-  closeModal(); await refreshCatalog(); renderPage(); toast('Beat details and prices updated.','success');
+  const genre = String(fd.get('genre') || '').trim();
+  if (genre.length < 2 || genre.length > 40) throw new Error('Genre must contain between 2 and 40 characters.');
+  await api('/api/admin/beats/' + encodeURIComponent(beatId), {
+    method: 'PUT',
+    body: JSON.stringify({
+      title,
+      featured_artist: String(fd.get('featured_artist') || '').trim(),
+      genre,
+      bpm,
+      musical_key: String(fd.get('musical_key') || '').trim(),
+      description: String(fd.get('description') || '').trim(),
+      is_featured: fd.has('featured'),
+      prices
+    })
+  });
+  closeModal();
+  await refreshCatalog();
+  await loadAdminTab();
+  renderPage();
+  toast('Beat details and prices updated in D1.', 'success');
 }
 
-async function setBeatVisibility(beatId,published) {
-  if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
-  const {error}=await supabase.rpc('admin_set_beat_visibility',{p_beat_id:beatId,p_published:published});
-  if(error) throw error;
-  await refreshCatalog(); renderPage(); toast(published?'Beat republished.':'Beat unpublished. Historic orders and licences remain intact.','success');
+async function setBeatVisibility(beatId, published) {
+  if (!state.isAdmin) throw new Error('Administrator access is required.');
+  await api('/api/admin/beats/' + encodeURIComponent(beatId) + '/visibility', {
+    method: 'POST',
+    body: JSON.stringify({ published })
+  });
+  await refreshCatalog();
+  await loadAdminTab();
+  renderPage();
+  toast(published ? 'Beat published.' : 'Beat unpublished. Historic orders and licences remain intact.', 'success');
 }
 
 async function adminUpload() {
@@ -2282,7 +2344,7 @@ document.addEventListener('click', async event => {
     else if(action==='cancel-admin-upload') await cancelAdminUpload();
     else if(action==='admin-attach-order-media') openOrderDeliveryModal(button.dataset.order,button.dataset.beat,button.dataset.license,button.dataset.title,button.dataset.hasMp3==='true',button.dataset.hasWav==='true');
     else if(action==='edit-beat') editBeat(button.dataset.beat);
-    else if(action==='feature-beat') { if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.'); const {error}=await supabase.rpc('admin_set_beat_featured',{p_beat_id:button.dataset.beat,p_featured:button.dataset.featured!=='true'}); if(error) throw error; await refreshCatalog(); renderPage(); toast('Homepage feature setting updated.','success'); }
+    else if(action==='feature-beat') { if(!state.isAdmin) throw new Error('Administrator access is required.'); await api('/api/admin/beats/' + encodeURIComponent(button.dataset.beat) + '/feature',{method:'POST',body:JSON.stringify({featured:button.dataset.featured!=='true'})}); await refreshCatalog(); await loadAdminTab(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
     else if(action==='sync-youtube') await syncYoutube();
     else if(action==='clear-youtube-draft') {state.youtubeDraft=null;state.youtubeDraftError=null;renderPage();}
@@ -2348,10 +2410,12 @@ document.addEventListener('change',async event=>{
   if(event.target.id==='player-seek'||event.target.id==='expanded-seek')seek(event.target.value);
   if(event.target.matches('[data-collab-status]')) {
     try {
-      if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.');
-      const {error}=await supabase.from('collaboration_requests').update({status:event.target.value}).eq('id',event.target.dataset.id);
-      if(error) throw error;
-      toast('Enquiry status updated.','success');
+      if(!state.isAdmin) throw new Error('Administrator access is required.');
+      await api('/api/admin/collabs/' + encodeURIComponent(event.target.dataset.id), {
+        method: 'PUT',
+        body: JSON.stringify({ status: event.target.value })
+      });
+      toast('Enquiry status updated in D1.','success');
     } catch(error) { toast(error.message||'Could not update the enquiry.','error'); }
   }
 });
