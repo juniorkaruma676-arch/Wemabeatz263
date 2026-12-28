@@ -1,0 +1,502 @@
+import { json, errorJson, readJson } from '../../_shared/http.js';
+import {
+  auditD1,
+  clearSessionCookie,
+  createD1Session,
+  getD1User,
+  readCookie,
+  requireD1Admin,
+  requireD1User,
+  sessionCookie,
+  sha256Hex
+} from '../../_shared/d1-auth.js';
+import {
+  passwordResetEmail,
+  sendEmail,
+  verificationEmail
+} from '../../lib/email.js';
+
+const ADMIN_EMAIL_DEFAULT = 'wemabeatz263@gmail.com';
+const PBKDF2_ITERATIONS = 100000;
+const SESSION_COOKIE = 'wb_session';
+const OAUTH_COOKIE = 'wb_oauth_state';
+const TOKEN_LIFETIME = 60 * 60 * 24;
+const RESET_LIFETIME = 60 * 60;
+
+function siteOrigin(env) {
+  const url = new URL(env.SITE_URL || 'https://wemabeatz263.pages.dev');
+  if (url.protocol !== 'https:' || url.hostname !== 'wemabeatz263.pages.dev') {
+    throw Object.assign(new Error('Authentication site origin is not configured safely.'), { status: 503 });
+  }
+  return url.origin;
+}
+
+function assertSameOrigin(request, env) {
+  const origin = request.headers.get('origin');
+  if (origin && origin !== siteOrigin(env)) {
+    throw Object.assign(new Error('Cross-site requests are not accepted.'), { status: 403 });
+  }
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(value) {
+  const normalized = String(value).replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - normalized.length % 4) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+function randomToken(bytes = 32) {
+  const data = crypto.getRandomValues(new Uint8Array(bytes));
+  return bytesToBase64Url(data);
+}
+
+function randomId() {
+  return crypto.randomUUID();
+}
+
+function constantTimeEqual(left, right) {
+  const a = new TextEncoder().encode(String(left));
+  const b = new TextEncoder().encode(String(right));
+  let diff = a.length ^ b.length;
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i += 1) diff |= (a[i] || 0) ^ (b[i] || 0);
+  return diff === 0;
+}
+
+async function hashPassword(password, saltBytes = crypto.getRandomValues(new Uint8Array(16))) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: PBKDF2_ITERATIONS },
+    key,
+    256
+  );
+  return {
+    password_hash: bytesToBase64Url(new Uint8Array(bits)),
+    password_salt: bytesToBase64Url(saltBytes)
+  };
+}
+
+async function verifyPassword(password, hash, salt) {
+  const saltBytes = salt ? base64UrlToBytes(salt) : new Uint8Array(16);
+  const derived = await hashPassword(password, saltBytes);
+  return constantTimeEqual(derived.password_hash, hash || randomToken(32));
+}
+
+async function limited(request, env, action, identity, limit = 8, windowSeconds = 900) {
+  const now = Math.floor(Date.now() / 1000);
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const key = await sha256Hex(action + ':' + ip + ':' + String(identity || '').toLowerCase());
+  await env.DB.prepare(
+    `INSERT INTO auth_rate_limits(bucket_key, window_started_at, attempts)
+     VALUES (?, ?, 1)
+     ON CONFLICT(bucket_key) DO UPDATE SET
+       attempts = CASE WHEN ? - auth_rate_limits.window_started_at >= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END,
+       window_started_at = CASE WHEN ? - auth_rate_limits.window_started_at >= ? THEN ? ELSE auth_rate_limits.window_started_at END,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+  ).bind(key, now, now, windowSeconds, now, windowSeconds, now).run();
+  const row = await env.DB.prepare('SELECT attempts FROM auth_rate_limits WHERE bucket_key = ?').bind(key).first();
+  if (Number(row?.attempts || 0) > limit) {
+    throw Object.assign(new Error('Too many attempts. Please try again later.'), { status: 429 });
+  }
+}
+
+async function createActionToken(env, userId, purpose, expirySeconds) {
+  const token = randomToken(32);
+  const tokenHash = await sha256Hex(token);
+  const expiresAt = Math.floor(Date.now() / 1000) + expirySeconds;
+  await env.DB.prepare(
+    'INSERT INTO auth_tokens(token_hash, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)'
+  ).bind(tokenHash, userId, purpose, expiresAt).run();
+  return token;
+}
+
+async function deliverTokenEmail(env, user, purpose, token) {
+  const message = purpose === 'verify_email'
+    ? verificationEmail(env, user, token)
+    : passwordResetEmail(env, user, token);
+  try {
+    return await sendEmail(env, { to: user.email, ...message });
+  } catch (error) {
+    console.error('[WEMABEATZ] Authentication email delivery failed:', {
+      purpose,
+      status: error?.status || 502
+    });
+    return { sent: false, reason: 'provider_error' };
+  }
+}
+
+function sanitizedUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    full_name: user.full_name,
+    role: user.role,
+    member_code: user.member_code,
+    email_verified: Boolean(user.email_verified),
+    country: user.country || 'Zimbabwe',
+    phone: user.phone || null,
+    username: user.username || null,
+    avatar_url: user.avatar_url || null,
+    artist_name: user.artist_name || null
+  };
+}
+
+function redirectResponse(url, cookies = []) {
+  const headers = new Headers({ location: url, 'cache-control': 'no-store' });
+  for (const value of cookies) headers.append('set-cookie', value);
+  return new Response(null, { status: 302, headers });
+}
+
+function safeNext(value, role) {
+  const path = String(value || '/account');
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) {
+    return role === 'admin' || role === 'super_admin' ? '/admin' : '/account';
+  }
+  const pathname = new URL(path, 'https://wemabeatz263.pages.dev').pathname;
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    return role === 'admin' || role === 'super_admin' ? path : '/account';
+  }
+  return path;
+}
+
+function oauthCookie(state, maxAge = 600) {
+  return OAUTH_COOKIE + '=' + encodeURIComponent(state) + '; Path=/api/auth; Max-Age=' + maxAge + '; HttpOnly; Secure; SameSite=Lax';
+}
+
+function clearOauthCookie() {
+  return OAUTH_COOKIE + '=; Path=/api/auth; Max-Age=0; HttpOnly; Secure; SameSite=Lax';
+}
+
+async function onRegister(request, env) {
+  assertSameOrigin(request, env);
+  const body = await readJson(request, 16000);
+  const fullName = String(body.full_name || body.name || '').trim();
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  const termsAccepted = body.terms_accepted === true || body.accepted_terms === true || body.terms === true;
+  if (fullName.length < 2 || fullName.length > 120) return errorJson('Enter your full name (2–120 characters).', 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return errorJson('Enter a valid email address.', 400);
+  if (password.length < 8 || password.length > 256) return errorJson('Your password must contain at least 8 characters.', 400);
+  if (!termsAccepted) return errorJson('Accept the WEMABEATZ Terms and Privacy information to create an account.', 400);
+  await limited(request, env, 'register', email, 5, 3600);
+  const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
+  if (existing) return errorJson('An account already exists for this email. Sign in or use Forgot password?', 409);
+
+  const passwordData = await hashPassword(password);
+  const userId = randomId();
+  const memberCode = 'WMZ-' + new Date().getUTCFullYear() + '-' + randomToken(2).slice(0, 4).toUpperCase();
+  const role = email === String(env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim().toLowerCase() ? 'super_admin' : 'user';
+  const country = String(body.country || 'Zimbabwe').trim().slice(0, 80) || 'Zimbabwe';
+  const phone = String(body.phone || '').trim().slice(0, 32) || null;
+  const now = new Date().toISOString();
+  const verificationToken = randomToken(32);
+  const verificationHash = await sha256Hex(verificationToken);
+  const verificationExpiry = Math.floor(Date.now() / 1000) + TOKEN_LIFETIME;
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users(id, member_code, full_name, email, password_hash, password_salt, role,
+        email_verified, country, phone, must_reset_password, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)`
+    ).bind(userId, memberCode, fullName, email, passwordData.password_hash, passwordData.password_salt, role, country, phone, now, now),
+    env.DB.prepare(
+      'INSERT INTO auth_tokens(token_hash, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)'
+    ).bind(verificationHash, userId, 'verify_email', verificationExpiry)
+  ]);
+  const session = await createD1Session(userId, env, request);
+  const delivery = await deliverTokenEmail(env, { id: userId, full_name: fullName, email }, 'verify_email', verificationToken);
+  await auditD1(env, userId, 'auth.register', 'user', userId, { role, terms_accepted: true });
+  return json({
+    user: sanitizedUser({ id: userId, email, full_name: fullName, role, member_code: memberCode, email_verified: false, country, phone }),
+    redirect: role === 'super_admin' ? '/admin' : '/account',
+    verification_email_sent: delivery.sent === true,
+    verification_required: true
+  }, 201, { 'set-cookie': sessionCookie(session.token) });
+}
+
+async function onLogin(request, env) {
+  assertSameOrigin(request, env);
+  const body = await readJson(request, 12000);
+  const email = String(body.email || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  if (!email || !password || email.length > 200 || password.length > 256) return errorJson('Enter your email address and password.', 400);
+  await limited(request, env, 'login', email, 10, 900);
+  const user = await env.DB.prepare(
+    `SELECT id, email, full_name, role, member_code, email_verified, country, phone, username,
+            avatar_url, artist_name, is_suspended, must_reset_password, password_hash, password_salt
+       FROM users WHERE email = ? COLLATE NOCASE LIMIT 1`
+  ).bind(email).first();
+  const valid = await verifyPassword(password, user?.password_hash, user?.password_salt);
+  if (!user || !user.password_hash || !valid) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.', 401);
+  if (user.is_suspended) return errorJson('This account is currently restricted. Contact WEMABEATZ support.', 403);
+  if (user.must_reset_password) return json({ error: 'Set a new password for your migrated account before signing in.', code: 'PASSWORD_RESET_REQUIRED', redirect: '/account' }, 403);
+  if (!user.email_verified) return json({ error: 'Confirm your email address before signing in. Use Resend verification to receive a new link.', code: 'EMAIL_NOT_VERIFIED' }, 403);
+  const session = await createD1Session(user.id, env, request);
+  await auditD1(env, user.id, 'auth.login', 'user', user.id);
+  return json({
+    user: sanitizedUser(user),
+    redirect: ['admin', 'super_admin'].includes(user.role) ? '/admin' : '/account'
+  }, 200, { 'set-cookie': sessionCookie(session.token) });
+}
+
+async function onLogout(request, env) {
+  const token = readCookie(request, SESSION_COOKIE);
+  if (token && env.DB) {
+    const hash = await sha256Hex(token);
+    const session = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ? LIMIT 1').bind(hash).first();
+    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run();
+    if (session?.user_id) await auditD1(env, session.user_id, 'auth.logout', 'user', session.user_id);
+  }
+  return json({ success: true }, 200, { 'set-cookie': clearSessionCookie() });
+}
+
+async function onMe(request, env) {
+  const user = await getD1User(request, env);
+  return json({ user: user ? sanitizedUser(user) : null }, 200);
+}
+
+async function onVerify(request, env) {
+  const token = new URL(request.url).searchParams.get('token') || '';
+  const tokenHash = await sha256Hex(token);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const now = new Date().toISOString();
+  const row = await env.DB.prepare(
+    `SELECT user_id FROM auth_tokens
+      WHERE token_hash = ? AND purpose = 'verify_email' AND consumed_at IS NULL AND expires_at > ? LIMIT 1`
+  ).bind(tokenHash, nowSeconds).first();
+  if (!row) return redirectResponse(siteOrigin(env) + '/account?verified=expired');
+  const result = await env.DB.prepare(
+    `UPDATE auth_tokens SET consumed_at = ?
+      WHERE token_hash = ? AND purpose = 'verify_email' AND consumed_at IS NULL AND expires_at > ?`
+  ).bind(now, tokenHash, nowSeconds).run();
+  if (Number(result.meta?.changes || 0) !== 1) return redirectResponse(siteOrigin(env) + '/account?verified=expired');
+  await env.DB.prepare('UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?').bind(now, row.user_id).run();
+  await auditD1(env, row.user_id, 'auth.email_verified', 'user', row.user_id);
+  return redirectResponse(siteOrigin(env) + '/account?verified=1');
+}
+
+async function onForgot(request, env) {
+  assertSameOrigin(request, env);
+  const body = await readJson(request, 8000);
+  const email = String(body.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return errorJson('Enter a valid email address.', 400);
+  await limited(request, env, 'forgot', email, 5, 3600);
+  const user = await env.DB.prepare(
+    'SELECT id, email, full_name FROM users WHERE email = ? COLLATE NOCASE AND is_suspended = 0 LIMIT 1'
+  ).bind(email).first();
+  if (user) {
+    const token = await createActionToken(env, user.id, 'reset_password', RESET_LIFETIME);
+    const delivery = await deliverTokenEmail(env, user, 'reset_password', token);
+    await auditD1(env, user.id, 'auth.password_reset_requested', 'user', user.id, { email_delivery_sent: delivery.sent === true });
+  }
+  return json({ success: true, message: 'If an account matches that address, a password reset email has been sent.' });
+}
+
+async function onReset(request, env) {
+  assertSameOrigin(request, env);
+  const body = await readJson(request, 10000);
+  const token = String(body.token || '');
+  const password = String(body.password || '');
+  const confirm = String(body.confirm_password || body.confirmPassword || '');
+  if (password.length < 8 || password.length > 256 || password !== confirm) return errorJson('Passwords must match and contain at least 8 characters.', 400);
+  if (token.length < 20 || token.length > 256) return errorJson('This password reset link is invalid or expired.', 400);
+  const tokenHash = await sha256Hex(token);
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const now = new Date().toISOString();
+  const tokenRow = await env.DB.prepare(
+    `SELECT user_id FROM auth_tokens
+      WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at IS NULL AND expires_at > ? LIMIT 1`
+  ).bind(tokenHash, nowSeconds).first();
+  if (!tokenRow) return errorJson('This password reset link is invalid or expired.', 400);
+  const passwordData = await hashPassword(password);
+  const batch = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE auth_tokens SET consumed_at = ?
+        WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at IS NULL AND expires_at > ?`
+    ).bind(now, tokenHash, nowSeconds),
+    env.DB.prepare(
+      `UPDATE users SET password_hash = ?, password_salt = ?, must_reset_password = 0,
+        password_changed_at = ?, updated_at = ? WHERE id = ? AND is_suspended = 0`
+    ).bind(passwordData.password_hash, passwordData.password_salt, now, now, tokenRow.user_id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(tokenRow.user_id)
+  ]);
+  if (Number(batch[0]?.meta?.changes || 0) !== 1 || Number(batch[1]?.meta?.changes || 0) !== 1) {
+    return errorJson('This password reset link is invalid or expired.', 400);
+  }
+  const user = await env.DB.prepare('SELECT id, email, full_name FROM users WHERE id = ?').bind(tokenRow.user_id).first();
+  await auditD1(env, tokenRow.user_id, 'auth.password_changed', 'user', tokenRow.user_id);
+  if (user) {
+    const { securityNoticeEmail } = await import('../../lib/email.js');
+    const message = securityNoticeEmail(env, user, 'Your account password was changed. All previous sessions were signed out');
+    await sendEmail(env, { to: user.email, ...message }).catch(error => {
+      console.error('[WEMABEATZ] Security notice email failed:', { status: error?.status || 502 });
+    });
+  }
+  return json({ success: true, redirect: '/account?password=updated' });
+}
+
+async function onResendVerification(request, env) {
+  assertSameOrigin(request, env);
+  const user = await requireD1User(request, env);
+  if (user.email_verified) return json({ success: true, message: 'Your email address is already verified.' });
+  await limited(request, env, 'resend_verification', user.email, 3, 3600);
+  const token = await createActionToken(env, user.id, 'verify_email', TOKEN_LIFETIME);
+  const delivery = await deliverTokenEmail(env, user, 'verify_email', token);
+  return json({ success: true, email_sent: delivery.sent === true });
+}
+
+async function onEmailStatus(request, env) {
+  const user = await requireD1Admin(request, env);
+  return json({
+    configured: Boolean(env.RESEND_API_KEY && env.EMAIL_FROM),
+    sender: env.EMAIL_FROM || null,
+    provider: 'resend',
+    checked_by: user.email
+  });
+}
+
+async function onGoogleStart(request, env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return errorJson('Google sign-in is not configured on this deployment yet.', 503);
+  }
+  const url = new URL(request.url);
+  const nextPath = safeNext(url.searchParams.get('next'), 'user');
+  const state = randomToken(32);
+  const verifier = randomToken(48);
+  const challengeBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  const challenge = bytesToBase64Url(new Uint8Array(challengeBytes));
+  const stateHash = await sha256Hex(state);
+  const expiresAt = Math.floor(Date.now() / 1000) + 600;
+  await env.DB.prepare(
+    'INSERT INTO google_oauth_states(state_hash, code_verifier, next_path, expires_at) VALUES (?, ?, ?, ?)'
+  ).bind(stateHash, verifier, nextPath, expiresAt).run();
+  const callback = siteOrigin(env) + '/api/auth/callback';
+  const authorize = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  authorize.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
+  authorize.searchParams.set('redirect_uri', callback);
+  authorize.searchParams.set('response_type', 'code');
+  authorize.searchParams.set('scope', 'openid email profile');
+  authorize.searchParams.set('state', state);
+  authorize.searchParams.set('code_challenge', challenge);
+  authorize.searchParams.set('code_challenge_method', 'S256');
+  authorize.searchParams.set('prompt', 'select_account');
+  return redirectResponse(authorize.toString(), [oauthCookie(state)]);
+}
+
+async function onGoogleCallback(request, env) {
+  const url = new URL(request.url);
+  const state = url.searchParams.get('state') || '';
+  const code = url.searchParams.get('code') || '';
+  const cookieState = readCookie(request, OAUTH_COOKIE);
+  if (!state || !code || !cookieState || !constantTimeEqual(state, cookieState)) {
+    return redirectResponse(siteOrigin(env) + '/account?oauth=invalid', [clearOauthCookie()]);
+  }
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    return redirectResponse(siteOrigin(env) + '/account?oauth=not_configured', [clearOauthCookie()]);
+  }
+  const stateHash = await sha256Hex(state);
+  const saved = await env.DB.prepare(
+    'SELECT code_verifier, next_path FROM google_oauth_states WHERE state_hash = ? AND expires_at > ? LIMIT 1'
+  ).bind(stateHash, Math.floor(Date.now() / 1000)).first();
+  if (!saved) return redirectResponse(siteOrigin(env) + '/account?oauth=expired', [clearOauthCookie()]);
+  await env.DB.prepare('DELETE FROM google_oauth_states WHERE state_hash = ?').bind(stateHash).run();
+
+  const callback = siteOrigin(env) + '/api/auth/callback';
+  const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: callback,
+      grant_type: 'authorization_code',
+      code_verifier: saved.code_verifier
+    })
+  });
+  if (!tokenResponse.ok) return redirectResponse(siteOrigin(env) + '/account?oauth=failed', [clearOauthCookie()]);
+  const tokenData = await tokenResponse.json();
+  const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+    headers: { authorization: 'Bearer ' + tokenData.access_token }
+  });
+  if (!profileResponse.ok) return redirectResponse(siteOrigin(env) + '/account?oauth=failed', [clearOauthCookie()]);
+  const profile = await profileResponse.json();
+  const email = String(profile.email || '').trim().toLowerCase();
+  const providerId = String(profile.sub || '');
+  if (!email || !providerId || profile.email_verified !== true) {
+    return redirectResponse(siteOrigin(env) + '/account?oauth=unverified_email', [clearOauthCookie()]);
+  }
+
+  const linked = await env.DB.prepare(
+    'SELECT user_id FROM oauth_accounts WHERE provider = ? AND provider_user_id = ? LIMIT 1'
+  ).bind('google', providerId).first();
+  let user = linked
+    ? await env.DB.prepare('SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?').bind(linked.user_id).first()
+    : await env.DB.prepare('SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
+
+  if (user && user.email.toLowerCase() !== email) {
+    return redirectResponse(siteOrigin(env) + '/account?oauth=account_mismatch', [clearOauthCookie()]);
+  }
+  const adminEmail = String(env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim().toLowerCase();
+  if (!user) {
+    const id = randomId();
+    const memberCode = 'WMZ-' + new Date().getUTCFullYear() + '-' + randomToken(2).slice(0, 4).toUpperCase();
+    const fullName = String(profile.name || email.split('@')[0]).trim().slice(0, 120);
+    await env.DB.prepare(
+      `INSERT INTO users(id, member_code, full_name, email, role, email_verified, avatar_url, country, must_reset_password)
+       VALUES (?, ?, ?, ?, ?, 1, ?, 'Zimbabwe', 0)`
+    ).bind(id, memberCode, fullName, email, email === adminEmail ? 'super_admin' : 'user', profile.picture || null).run();
+    user = await env.DB.prepare(
+      'SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?'
+    ).bind(id).first();
+  } else {
+    const nextRole = user.email.toLowerCase() === adminEmail ? 'super_admin' : user.role;
+    await env.DB.prepare(
+      'UPDATE users SET email_verified = 1, avatar_url = COALESCE(avatar_url, ?), role = ?, updated_at = ? WHERE id = ?'
+    ).bind(profile.picture || null, nextRole, new Date().toISOString(), user.id).run();
+    user.role = nextRole;
+    user.email_verified = 1;
+  }
+  if (user.is_suspended) return redirectResponse(siteOrigin(env) + '/account?oauth=suspended', [clearOauthCookie()]);
+  await env.DB.prepare(
+    'INSERT OR IGNORE INTO oauth_accounts(id, user_id, provider, provider_user_id, provider_email) VALUES (?, ?, ?, ?, ?)'
+  ).bind(randomId(), user.id, 'google', providerId, email).run();
+  const session = await createD1Session(user.id, env, request);
+  await auditD1(env, user.id, 'auth.google_login', 'user', user.id, { provider: 'google' });
+  const destination = ['admin', 'super_admin'].includes(user.role) ? '/admin' : safeNext(saved.next_path, user.role);
+  return redirectResponse(siteOrigin(env) + destination, [sessionCookie(session.token), clearOauthCookie()]);
+}
+
+export async function onRequest({ request, env }) {
+  if (!env.DB) return errorJson('Cloudflare D1 identity storage is unavailable.', 503);
+  try {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '');
+    const method = request.method.toUpperCase();
+    if (path === '/api/auth/register' && method === 'POST') return await onRegister(request, env);
+    if (path === '/api/auth/login' && method === 'POST') return await onLogin(request, env);
+    if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
+    if (path === '/api/auth/me' && method === 'GET') return await onMe(request, env);
+    if (path === '/api/auth/verify' && method === 'GET') return await onVerify(request, env);
+    if (path === '/api/auth/forgot' && method === 'POST') return await onForgot(request, env);
+    if (path === '/api/auth/reset' && method === 'POST') return await onReset(request, env);
+    if (path === '/api/auth/resend-verification' && method === 'POST') return await onResendVerification(request, env);
+    if (path === '/api/auth/email-status' && method === 'GET') return await onEmailStatus(request, env);
+    if (path === '/api/auth/google' && method === 'GET') return await onGoogleStart(request, env);
+    if (path === '/api/auth/callback' && method === 'GET') return await onGoogleCallback(request, env);
+    return errorJson('Authentication endpoint not found.', 404);
+  } catch (error) {
+    console.error('[WEMABEATZ] D1 authentication request failed:', {
+      path: new URL(request.url).pathname,
+      status: error?.status || 500
+    });
+    const status = Number(error?.status) || 500;
+    const message = status >= 500 ? 'Authentication is temporarily unavailable.' : error.message;
+    return errorJson(message, status);
+  }
+}

@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+
+const authUrl = new URL('../functions/api/auth/[[route]].js', import.meta.url);
+const emailUrl = new URL('../functions/lib/email.js', import.meta.url);
+const helperUrl = new URL('../functions/_shared/d1-auth.js', import.meta.url);
+
+test('D1 auth routes cover registration, verification, login, recovery, sessions and Google PKCE', async () => {
+  const source = await readFile(authUrl, 'utf8');
+  for (const endpoint of [
+    '/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/me',
+    '/api/auth/verify', '/api/auth/forgot', '/api/auth/reset',
+    '/api/auth/resend-verification', '/api/auth/email-status',
+    '/api/auth/google', '/api/auth/callback'
+  ]) assert.ok(source.includes(endpoint), 'Missing ' + endpoint);
+
+  assert.match(source, /PBKDF2/);
+  assert.match(source, /iterations:\s*PBKDF2_ITERATIONS/);
+  assert.match(source, /code_challenge_method.*S256/);
+  assert.match(source, /oauth2\.googleapis\.com\/token/);
+  assert.match(source, /openid email profile/);
+  assert.match(source, /must_reset_password/);
+  assert.match(source, /super_admin/);
+  assert.doesNotMatch(source, /password_hash\s*:\s*user\.password_hash/);
+});
+
+test('D1 session helper persists only SHA-256 token hashes and resolves roles from D1', async () => {
+  const source = await readFile(helperUrl, 'utf8');
+  assert.match(source, /SHA-256/);
+  assert.match(source, /token_hash/);
+  assert.match(source, /HttpOnly; Secure; SameSite=Lax/);
+  assert.match(source, /requireD1Admin/);
+  assert.match(source, /u\.role/);
+});
+
+test('WemaBeatz Resend emails include dark and gold branded templates and verified destinations', async () => {
+  const source = await readFile(emailUrl, 'utf8');
+  for (const item of [
+    'verificationEmail', 'passwordResetEmail', 'orderReceivedEmail',
+    'paymentApprovedEmail', 'orderRejectedEmail', 'securityNoticeEmail',
+    'https://api.resend.com/emails', '#0d0d0f', '#d4af37',
+    'https://www.youtube.com/@Prod.Wemabeatz263',
+    'https://instagram.com/prod.wemabeatz',
+    'https://tiktok.com/@prod.wemabeatz',
+    'https://www.beatstars.com/Prodby_Wema',
+    'mailto:wemabeatz263@gmail.com'
+  ]) assert.ok(source.includes(item), 'Missing email template value: ' + item);
+});
