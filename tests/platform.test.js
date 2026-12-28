@@ -1089,14 +1089,25 @@ test('catalogue saleability is derived from real private master objects and acti
   assert.match(catalog, /purchasable_basic: saleabilityById\.get\(beat\.id\)\?\.purchasable_basic === true/);
   assert.match(catalog, /purchasable_premium: saleabilityById\.get\(beat\.id\)\?\.purchasable_premium === true/);
   assert.match(migration, /storage\.objects[\s\S]*?bucket_id='beat-masters'/);
-  assert.match(migration, /create or replace function public\.create_order\([\s\S]*?preview-only until its private MP3 master is uploaded/);
+  assert.match(migration, /admin_attach_beat_media/);
+  assert.match(migration, /admin_list_beat_media_status/);
 });
 
-test('store, beat detail, cart and bulk never sell a beat missing its private delivery master', async () => {
+test('published YouTube beats remain purchasable before media is attached during Admin payment review', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /const canBuyBasic = track\.purchasable_basic === true/);
-  assert.match(main, /Preview only · master pending/);
-  assert.match(main, /Master upload pending/);
-  assert.match(main, /const mediaReady = license\.code === 'premium' \? track\.purchasable_premium === true : track\.purchasable_basic === true/);
+  assert.match(main, /const canBuyBasic = !videoOnly && \(track\.licenses \|\| \[\]\)\.some\(license => license\.code === 'basic'\)/);
+  assert.doesNotMatch(main, /const mediaReady = license\.code/);
+  assert.doesNotMatch(main, /Master upload pending/);
   assert.match(main, /b\.bulk_eligible === true/);
+  assert.match(main, /function openOrderDeliveryModal\(/);
+  assert.match(main, /function saveOrderDeliveryMedia\(/);
+  assert.match(main, /admin-attach-order-media/);
+});
+
+test('Admin order approval requires uploaded masters, while order creation permits delayed fulfilment', async () => {
+  const migration = await readFile(join(root, 'supabase/migrations/20261228161000_wemabeatz263_order_time_media_fulfilment.sql'), 'utf8');
+  assert.match(migration, /Deliberately do not require a master here/);
+  assert.match(migration, /Payment is recorded, but delivery files are missing/);
+  assert.match(migration, /oi\.license_code='premium'/);
+  assert.match(migration, /bucket_id='beat-masters'/);
 });

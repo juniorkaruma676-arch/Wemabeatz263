@@ -1212,3 +1212,8 @@ The 170 published canonical YouTube beats have active licence rows and are bulk-
 `functions/api/catalog.js` returns `purchasable_basic` and `purchasable_premium` flags and `bulk_eligible` without exposing private paths. Store cards, beat detail, cart and bulk selection now prevent purchase when private masters are absent. Admin attachment controls are the next source change.
 
 All 170 YouTube rows remain previews with existing licence/pricing data preserved. They are not purchasable until actual licensed master files are supplied and attached. No YouTube video is silently converted into the producer's saleable master.
+
+
+## 0.22 Order-time media fulfilment (2026-12-28)
+
+The live database has been changed so customers can place orders for all 170 published YouTube-linked beats without a pre-existing master file. The Admin must attach the original MP3 for Basic or MP3 + WAV for Premium from the payment-review screen before confirmation. The payment confirmation RPC verifies real private Storage objects and refuses to approve or issue documents if required delivery files are missing. Store cards, licence pages, cart and bulk selections must use active licence rows, not master availability. Added per-order Admin upload controls using resumable TUS uploads to `beat-masters` / `beat-stems`. The 170 published rows, 340 licence rows and bulk eligibility flags remain intact.

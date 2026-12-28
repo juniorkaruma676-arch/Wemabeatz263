@@ -386,7 +386,7 @@ function formatMusicalKey(value) {
 
 function trackCard(track,index=0) {
   const videoOnly = track.source === 'youtube' && !track.beat_id;
-  const canBuyBasic = track.purchasable_basic === true;
+  const canBuyBasic = !videoOnly && (track.licenses || []).some(license => license.code === 'basic');
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
   const price = track.min_price_cents ?? track.price_cents ?? null;
   const title = esc(track.title || 'Untitled beat');
@@ -651,8 +651,8 @@ function beatPage(slugOrId) {
     return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
   }
   if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
-  const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><details class="license-terms"><summary>Full rights and restrictions</summary><p>${esc(l.terms || 'The specific order licence terms will be recorded in the signed agreement.')}</p><p class="small muted"><strong>Numeric usage caps:</strong> Not specified in this current licence template. Additional limits must appear in a signed beat-specific agreement.</p></details><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong>${(l.code === 'premium' ? beat.purchasable_premium === true : beat.purchasable_basic === true) ? `<button type="button" class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button>` : `<button type="button" class="btn btn-sm btn-ghost" disabled>Master upload pending</button>`}</div></article>`).join('') + `<article class="service-card exclusive-request-card"><h3>Exclusive Rights</h3><p>Quote required. Availability, previous non-exclusive licences, ownership, publishing, producer credit and royalty splits must be confirmed in a separate signed written agreement. A quote request or pending payment does not transfer rights.</p><div class="service-foot"><span class="quote">Separate agreement</span><a class="btn btn-sm btn-ghost" href="/contact?subject=exclusive%20rights" data-link>Request a quote</a></div></article>`;
-  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}${beat.purchasable_basic ? '' : '<div class="notice" role="status">This YouTube release is preview-only until its licensed MP3 master is attached. Purchases are disabled until then.</div>'}</div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
+  const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><details class="license-terms"><summary>Full rights and restrictions</summary><p>${esc(l.terms || 'The specific order licence terms will be recorded in the signed agreement.')}</p><p class="small muted"><strong>Numeric usage caps:</strong> Not specified in this current licence template. Additional limits must appear in a signed beat-specific agreement.</p></details><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button type="button" class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('') + `<article class="service-card exclusive-request-card"><h3>Exclusive Rights</h3><p>Quote required. Availability, previous non-exclusive licences, ownership, publishing, producer credit and royalty splits must be confirmed in a separate signed written agreement. A quote request or pending payment does not transfer rights.</p><div class="service-foot"><span class="quote">Separate agreement</span><a class="btn btn-sm btn-ghost" href="/contact?subject=exclusive%20rights" data-link>Request a quote</a></div></article>`;
+  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}<div class="notice" role="status">Your order can be placed now. WEMABEATZ attaches the licensed master during payment review; secure downloads unlock after approval.</div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
 
@@ -783,12 +783,13 @@ function removeAdminFile(name) {
 }
 
 function clearAdminFiles(form) {
-  for(const [name,entry] of selectedAdminFiles){
-    if(entry.previewUrl)URL.revokeObjectURL(entry.previewUrl);
+  for(const [name,entry] of Array.from(selectedAdminFiles.entries())){
     const input=form?.elements?.namedItem(name);
-    if(input)input.value='';
+    if(!input)continue;
+    if(entry.previewUrl)URL.revokeObjectURL(entry.previewUrl);
+    input.value='';
+    selectedAdminFiles.delete(name);
   }
-  selectedAdminFiles.clear();
 }
 
 function adminFileFor(name,formData){return selectedAdminFiles.get(name)?.file||formData.get(name);}
@@ -1215,6 +1216,76 @@ async function loadAccountData() {
   const orderHost=$('#account-orders'); if(orderHost) orderHost.innerHTML = orders.length ? orders.map(o=>`<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(o.order_code)}</strong><span class="status-pill" style="${['paid','approved','auto_approved'].includes(o.status)?'':'background:rgba(216,173,85,.1);color:var(--gold)'}">${esc(o.status)}</span></div><p class="small muted">${date(o.created_at)} · ${money(o.total_cents)}</p>${o.ticket_code?`<p class="small gold">Unique ticket ${esc(o.ticket_code)}</p><button class="btn btn-sm btn-primary" data-action="download-ticket" data-order="${esc(o.id)}">Download purchase ticket PDF</button>`:''}<div class="small muted" style="margin-top:12px">${(o.order_items||[]).map(i=>`<div class="purchased-item"><strong>${esc(i.beats?.title || i.title || 'Beat')} · ${esc(i.license_name)}</strong>${['paid','approved','auto_approved'].includes(o.status)?`<div class="hero-ctas">${i.beats?.master_mp3_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="mp3">Download MP3</button>`:''}${i.beats?.master_wav_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="wav">Download WAV</button>`:''}${i.beats?.stems_path?`<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="${esc(i.id)}" data-type="stems">Download stems ZIP</button>`:''}${(o.license_documents||[]).filter(d=>d.order_item_id===i.id).map(d=>`<button class="btn btn-sm btn-ghost" data-action="download-license" data-license="${esc(d.id)}">Licence PDF</button>`).join('')}</div>`:'<span class="small muted">Downloads unlock after verified payment.</span>'}</div>`).join('')}</div></div>`).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
 }
 
+async function uploadOrderDeliveryFile(fieldName,bucket,file,beatId,extension){
+  const entry=selectedAdminFiles.get(fieldName);
+  const path=entry?.uploadPath||beatId+'/order-fulfilment-'+crypto.randomUUID()+'.'+extension;
+  if(entry)entry.uploadPath=path;
+  const contentType=inferUploadMime(file);
+  if(file.size<=6*1024*1024){
+    const {error}=await supabase.storage.from(bucket).upload(path,file,{upsert:false,contentType});
+    if(error)throw error;
+    if(entry)entry.uploadedPath=path;
+    return path;
+  }
+  const sessionResult=await supabase.auth.getSession(),session=sessionResult.data?.session;
+  if(sessionResult.error||!session?.access_token)throw new Error('Your administrator session expired. Sign in again before uploading delivery files.');
+  const endpoint='https://'+new URL(CONFIG.supabaseUrl).hostname.split('.')[0]+'.storage.supabase.co/storage/v1/upload/resumable';
+  const key=bucket+':'+path;
+  return await new Promise((resolve,reject)=>{
+    let settled=false,lastBytes=0,lastTime=performance.now();
+    const fail=error=>{if(settled)return;settled=true;activeTusUploads.delete(key);reject(error);};
+    const succeed=()=>{if(settled)return;settled=true;activeTusUploads.delete(key);if(entry)entry.uploadedPath=path;resolve(path);};
+    const task=new tus.Upload(file,{endpoint,retryDelays:[0,3000,5000,10000,20000],headers:{authorization:'Bearer '+session.access_token,apikey:CONFIG.supabaseAnonKey,'x-upsert':'false'},metadata:{bucketName:bucket,objectName:path,contentType,cacheControl:'3600'},chunkSize:6*1024*1024,uploadDataDuringCreation:true,removeFingerprintOnSuccess:true,
+      onError:error=>fail(error instanceof Error?error:new Error(String(error))),
+      onProgress:(uploaded,total)=>{const now=performance.now(),elapsed=Math.max(1,now-lastTime),speed=Math.max(0,(uploaded-lastBytes)*1000/elapsed);lastBytes=uploaded;lastTime=now;updateAdminUploadProgress(file,uploaded,total,speed);},
+      onSuccess:succeed
+    });
+    activeTusUploads.set(key,{upload:task,cancel:async()=>{if(settled)return;try{await task.abort(true);}catch(error){console.warn('[WEMABEATZ] Delivery upload cancellation failed:',error.message||error);}fail(new DOMException('Upload cancelled.','AbortError'));}});
+    const cancel=document.querySelector('[data-action="cancel-admin-upload"]');if(cancel)cancel.hidden=false;
+    task.findPreviousUploads().then(previous=>{if(adminUploadCancelRequested){fail(new DOMException('Upload cancelled.','AbortError'));return;}const prior=previous.find(item=>item.metadata?.bucketName===bucket&&item.metadata?.objectName===path);if(prior)task.resumeFromPreviousUpload(prior);task.start();}).catch(fail);
+  });
+}
+
+function openOrderDeliveryModal(orderId,beatId,licenseCode,title,hasMp3,hasWav){
+  if(!state.isAdmin)return toast('Administrator access is required.','error');
+  const premium=licenseCode==='premium';
+  const body='<form id="order-beat-media-form"><input type="hidden" name="order_id" value="'+esc(orderId)+'"><input type="hidden" name="beat_id" value="'+esc(beatId)+'"><input type="hidden" name="license_code" value="'+esc(licenseCode)+'"><input type="hidden" name="has_mp3" value="'+String(hasMp3)+'"><input type="hidden" name="has_wav" value="'+String(hasWav)+'"><p class="small muted">Attach the original licensed delivery files for <strong>'+esc(title)+'</strong>. These files are private. MP3 enables Basic; Premium requires MP3 and WAV. Downloads unlock after payment approval.</p><div class="form-grid">'+
+    adminFileField('fulfil_master_mp3','Original master MP3'+(hasMp3?' (optional replacement)':' · required'),'audio/mpeg,.mp3',false,'Private delivery file · max 100 MiB')+
+    (premium?adminFileField('fulfil_master_wav','Original master WAV'+(hasWav?' (optional replacement)':' · required'),'audio/wav,audio/x-wav,.wav',false,'Private Premium delivery file · max 100 MiB'):'')+
+    adminFileField('fulfil_stems','Trackout stems ZIP/RAR/7Z (optional Premium add-on)','.zip,.rar,.7z,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-7z-compressed',false,'Private stems archive · max 100 MiB')+
+    '</div><p class="form-help" id="admin-upload-status">Choose the original files. Files above 6 MiB use resumable transfer with progress and retry.</p><div id="admin-upload-progress" class="admin-upload-progress" hidden><progress id="admin-upload-progress-bar" max="100" value="0"></progress><p id="admin-upload-progress-label" aria-live="polite"></p><button type="button" class="btn btn-sm btn-ghost" data-action="cancel-admin-upload" hidden>Cancel upload</button></div><button type="submit" class="btn btn-primary btn-block">Upload and attach to order</button></form>';
+  showModal('Attach delivery files · '+title,body);
+}
+
+async function saveOrderDeliveryMedia(form){
+  if(!supabase||!state.isAdmin)throw new Error('Administrator authentication is required.');
+  const fd=new FormData(form),orderId=String(fd.get('order_id')||''),beatId=String(fd.get('beat_id')||''),licenseCode=String(fd.get('license_code')||'');
+  const hasMp3=fd.get('has_mp3')==='true',hasWav=fd.get('has_wav')==='true',premium=licenseCode==='premium';
+  const mp3=adminFileFor('fulfil_master_mp3',fd),wav=adminFileFor('fulfil_master_wav',fd),stems=adminFileFor('fulfil_stems',fd);
+  if(!mp3?.size&&!wav?.size&&!stems?.size)throw new Error('Choose at least one delivery file to attach.');
+  if(mp3&&(!/\.mp3$/i.test(mp3.name)||mp3.size>100*1024*1024||!['audio/mpeg','audio/mp3'].includes(inferUploadMime(mp3))))throw new Error('Master MP3 must be a valid MP3 file no larger than 100 MiB.');
+  if(wav&&(!/\.wav$/i.test(wav.name)||wav.size>100*1024*1024||!['audio/wav','audio/x-wav'].includes(inferUploadMime(wav))))throw new Error('Master WAV must be a valid WAV file no larger than 100 MiB.');
+  if(stems&&(!/\.(zip|rar|7z)$/i.test(stems.name)||stems.size>100*1024*1024))throw new Error('Stems must be a ZIP, RAR or 7Z archive no larger than 100 MiB.');
+  if(!hasMp3&&!mp3)throw new Error('Upload the original MP3 master before confirming this order.');
+  if(premium&&!hasWav&&!wav)throw new Error('This Premium order also requires the original WAV master.');
+  if(stems&&!(hasWav||wav))throw new Error('Stems can only be attached when a Premium WAV master exists.');
+  adminUploadCancelRequested=false;
+  const uploaded=[];
+  try{
+    const mp3Path=mp3?await uploadOrderDeliveryFile('fulfil_master_mp3','beat-masters',mp3,beatId,'mp3'):null;if(mp3Path)uploaded.push({bucket:'beat-masters',path:mp3Path});
+    const wavPath=wav?await uploadOrderDeliveryFile('fulfil_master_wav','beat-masters',wav,beatId,'wav'):null;if(wavPath)uploaded.push({bucket:'beat-masters',path:wavPath});
+    const ext=stems?stems.name.split('.').pop().toLowerCase():null;
+    const stemsPath=stems?await uploadOrderDeliveryFile('fulfil_stems','beat-stems',stems,beatId,ext):null;if(stemsPath)uploaded.push({bucket:'beat-stems',path:stemsPath});
+    const {error}=await supabase.rpc('admin_attach_beat_media',{p_beat_id:beatId,p_master_mp3_path:mp3Path,p_master_wav_path:wavPath,p_stems_path:stemsPath});
+    if(error)throw error;
+    clearAdminFiles(form);resetAdminUploadProgress('Delivery media attached successfully.');closeModal();await refreshCatalog();await loadAdminTab();
+    toast('Original delivery files attached. The order can now be confirmed after payment verification.','success',6500);
+  }catch(error){
+    if(uploaded.length)await Promise.allSettled(uploaded.map(file=>supabase.storage.from(file.bucket).remove([file.path])));
+    if(error?.name==='AbortError'||adminUploadCancelRequested){resetAdminUploadProgress('Upload cancelled. Your selected files have been kept so you can retry.');return;}
+    throw error;
+  }finally{adminUploadCancelRequested=false;activeTusUploads.clear();}
+}
 async function loadAdminTab() {
   if (!supabase || !state.isAdmin) return;
   if (state.adminTab === 'youtube') {
@@ -1237,28 +1308,39 @@ async function loadAdminTab() {
   }
   if (state.adminTab === 'orders') {
     const { data, error } = await supabase.from('orders')
-      .select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,payments(id,provider,payment_method,status,amount_cents,customer_reference,proof_path,created_at,review_note)')
+      .select('id,order_code,ticket_code,status,total_cents,created_at,user_id,buyer_name,payment_method,order_items(id,beat_id,title,license_code,license_name,beats(id,master_mp3_path,master_wav_path,stems_path)),payments(id,provider,payment_method,status,amount_cents,customer_reference,proof_path,created_at,review_note)')
       .order('created_at',{ascending:false}).limit(80);
-    const host = $('#admin-orders');
-    if (host) host.innerHTML = error
-      ? 'Unable to load orders.'
-      : (data||[]).map(o =>
-        '<div class="order-card"><strong>' + esc(o.order_code) + '</strong>' +
-        '<p class="small muted">' + date(o.created_at) + ' · ' + money(o.total_cents) + ' · ' + esc(o.status) + ' · ' + esc(o.buyer_name || 'Customer') + '</p>' +
-        '<span class="small">' + esc(o.payment_method || 'Payment method pending') + '</span>' +
-        (o.ticket_code ? '<p class="small gold">Ticket ' + esc(o.ticket_code) + '</p>' : '') +
-        (o.payments||[]).map(pay =>
-          '<div class="notice" style="margin-top:10px"><strong>' + esc(pay.payment_method || o.payment_method || 'Manual payment') + ' · ' + esc(pay.status) + '</strong>' +
-          '<p class="small">' + money(pay.amount_cents) + ' · Ref: ' + esc(pay.customer_reference || 'Not supplied') + '</p>' +
-          (pay.proof_path ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="' + esc(pay.id) + '">View proof</button>' : '') +
-          (pay.status === 'manual_review'
-            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="' + esc(o.id) + '" data-approve="true">Confirm Payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="' + esc(o.id) + '" data-approve="false">Reject proof</button></div>'
-            : '') +
-          (pay.review_note ? '<p class="small muted">' + esc(pay.review_note) + '</p>' : '') +
-          '</div>'
-        ).join('') +
-        '</div>'
-      ).join('') || '<p class="muted">No orders have been placed.</p>';
+    const host=$('#admin-orders');
+    if(host)host.innerHTML=error?'Unable to load orders.':(data||[]).map(o=>{
+      const items=o.order_items||[];
+      const mediaReady=items.length>0&&items.every(item=>{
+        const media=item.beats||{};
+        return Boolean(media.master_mp3_path)&&(item.license_code!=='premium'||Boolean(media.master_wav_path));
+      });
+      const itemMarkup=items.map(item=>{
+        const media=item.beats||{},mp3Ready=Boolean(media.master_mp3_path),wavReady=Boolean(media.master_wav_path);
+        const ready=mp3Ready&&(item.license_code!=='premium'||wavReady);
+        return '<div class="order-delivery-row"><div><strong>'+esc(item.title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+
+          (mp3Ready?'MP3 attached':'MP3 required')+(item.license_code==='premium'?(wavReady?' · WAV attached':' · WAV required'):'')+(media.stems_path?' · Stems attached':'')+
+          '</p></div><button type="button" class="btn btn-sm '+(ready?'btn-ghost':'btn-primary')+'" data-action="admin-attach-order-media" data-order="'+esc(o.id)+
+          '" data-beat="'+esc(item.beat_id)+'" data-license="'+esc(item.license_code||'basic')+'" data-title="'+esc(item.title)+'" data-has-mp3="'+String(mp3Ready)+'" data-has-wav="'+String(wavReady)+'">'+
+          (ready?'Replace delivery files':'Attach delivery files')+'</button></div>';
+      }).join('');
+      const payments=(o.payments||[]).map(pay=>
+        '<div class="notice" style="margin-top:10px"><strong>'+esc(pay.payment_method||o.payment_method||'Manual payment')+' · '+esc(pay.status)+'</strong>'+
+        '<p class="small">'+money(pay.amount_cents)+' · Ref: '+esc(pay.customer_reference||'Not supplied')+'</p>'+
+        (pay.proof_path?'<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="'+esc(pay.id)+'">View proof</button>':'')+
+        (pay.status==='manual_review'
+          ? itemMarkup+'<div class="hero-ctas">'+(mediaReady
+            ? '<button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="'+esc(o.id)+'" data-approve="true">Confirm Payment</button>'
+            : '<button class="btn btn-sm btn-ghost" type="button" disabled>Attach all required files before confirming</button>')+
+            '<button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(o.id)+'" data-approve="false">Reject proof</button></div>'
+          :'')+
+        (pay.review_note?'<p class="small muted">'+esc(pay.review_note)+'</p>':'')+'</div>'
+      ).join('');
+      return '<div class="order-card"><strong>'+esc(o.order_code)+'</strong><p class="small muted">'+date(o.created_at)+' · '+money(o.total_cents)+' · '+esc(o.status)+' · '+esc(o.buyer_name||'Customer')+'</p><span class="small">'+esc(o.payment_method||'Payment method pending')+'</span>'+
+        (o.ticket_code?'<p class="small gold">Ticket '+esc(o.ticket_code)+'</p>':'')+itemMarkup+payments+'</div>';
+    }).join('')||'<p class="muted">No orders have been placed.</p>';
   }
   if (state.adminTab === 'identity') {
     const { data, error } = await supabase.from('profile_change_requests')
@@ -1302,8 +1384,6 @@ function addToCart(track, licenseId = null) {
   if (!track || (track.source === 'youtube' && !track.beat_id)) return toast('This YouTube upload is a preview only. The producer must publish a licence and master files before it can be purchased.', 'info', 6000);
   const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
   if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
-  const mediaReady = license.code === 'premium' ? track.purchasable_premium === true : track.purchasable_basic === true;
-  if (!mediaReady) return toast('This beat is preview-only. The producer must upload its licensed MP3 master before checkout can accept it.', 'info', 6500);
   if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
   state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, license_terms: license.terms || '', terms_version: license.terms_version || '', price_cents: license.price_cents });
   saveCart();
@@ -1562,7 +1642,7 @@ function chooseBulk(packId) {
   if (state.cart.length) return toast('Clear your current cart before building a bulk package.', 'info', 5000);
   const pack = BULK_PACKS.find(p=>p.id===packId);
   if (!pack) return;
-  const available = (state.catalog.beats || []).filter(b=>b.status==='published' && b.bulk_eligible === true && (pack.license.toLowerCase()==='premium' ? b.purchasable_premium === true : b.purchasable_basic === true) && (b.licenses||[]).some(l=>l.code===pack.license.toLowerCase()));
+  const available = (state.catalog.beats || []).filter(b=>b.status==='published' && b.bulk_eligible === true && (b.licenses||[]).some(l=>l.code===pack.license.toLowerCase()));
   if (available.length < pack.beats) return toast(`This pack requires ${pack.beats} published beats with an active ${pack.license} licence. ${available.length} are currently eligible.`, 'info', 6000);
   state.selectedBulkPack=pack;
   showModal(`Build your ${pack.name}`, `<p class="muted small">Select exactly ${pack.beats} productions. All published WEMABEATZ productions with an active matching licence are eligible.</p><div id="bulk-select-list" style="max-height:48vh;overflow:auto">${available.map(b=>`<label class="checkbox-row" style="padding:9px;border-bottom:1px solid var(--line)"><input type="checkbox" name="bulk-beat" value="${esc(b.id)}"><span><strong>${esc(b.title)}</strong><br><small class="muted">${esc(b.genre||'Beat')} · ${esc((b.licenses||[]).some(l=>l.code===pack.license.toLowerCase())?pack.license:(b.licenses||[])[0]?.name||'Licence unavailable')}</small></span></label>`).join('')}</div><div style="display:flex;justify-content:space-between;padding:14px 0"><strong id="bulk-selected-count">0 / ${pack.beats} selected</strong><strong class="lime">${money(pack.price)}</strong></div><button class="btn btn-lime btn-block" data-action="confirm-bulk" disabled id="bulk-confirm">Add package to cart</button>`);
@@ -1579,7 +1659,6 @@ async function handleBulkConfirm() {
     return {beat_id:beat.id, title:beat.title, cover_url:beat.cover_url, license_id:l?.id, license_name:l?.name || pack.license, price_cents:Math.floor(pack.price/pack.beats)};
   });
   if(items.some(i=>!i.license_id)) return toast(`Every beat in this package must have an active ${pack.license} licence.`, 'error');
-  if(chosen.some(beat=>pack.license.toLowerCase()==='premium' ? beat.purchasable_premium !== true : beat.purchasable_basic !== true)) return toast('Some selected beats are preview-only until the producer attaches their licensed masters.', 'error', 6500);
   state.cart.push(...items);
   state.cartBulkPack={id:pack.id,price_cents:pack.price};
   // Store a bundle marker separately so the server can price it from the database, not this client value.
@@ -2259,6 +2338,7 @@ document.addEventListener('click', async event => {
     else if(action==='admin-review-profile-change') await reviewProfileChange(button.dataset.request,button.dataset.approve==='true');
     else if(action==='remove-admin-file') removeAdminFile(button.dataset.file);
     else if(action==='cancel-admin-upload') await cancelAdminUpload();
+    else if(action==='admin-attach-order-media') openOrderDeliveryModal(button.dataset.order,button.dataset.beat,button.dataset.license,button.dataset.title,button.dataset.hasMp3==='true',button.dataset.hasWav==='true');
     else if(action==='edit-beat') editBeat(button.dataset.beat);
     else if(action==='feature-beat') { if(!supabase || !state.isAdmin) throw new Error('Administrator access is required.'); const {error}=await supabase.rpc('admin_set_beat_featured',{p_beat_id:button.dataset.beat,p_featured:button.dataset.featured!=='true'}); if(error) throw error; await refreshCatalog(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
@@ -2296,6 +2376,7 @@ document.addEventListener('submit', async event=>{
     if(form.id==='checkout-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Creating order…';try{await handleCheckout(form);}finally{btn.disabled=false;btn.textContent='Create order and continue';}}
     if(form.id==='collab-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting…';try{await submitCollab(form);}finally{btn.disabled=false;btn.textContent='Submit project enquiry';}}
     if(form.id==='admin-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Uploading…';try{await adminUpload(form);}finally{btn.disabled=false;btn.textContent='Upload and publish beat';}}
+    if(form.id==='order-beat-media-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');if(btn){btn.disabled=true;btn.textContent='Uploading…';}try{await saveOrderDeliveryMedia(form);}finally{if(btn?.isConnected){btn.disabled=false;btn.textContent='Upload and attach to order';}}}
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
     if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
     if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
@@ -2313,7 +2394,7 @@ document.addEventListener('input',event=>{
   }
 });
 document.addEventListener('change',async event=>{
-  if(event.target.matches('#admin-beat-form input[type="file"]')) { rememberAdminFile(event.target); return; }
+  if(event.target.matches('#admin-beat-form input[type="file"],#order-beat-media-form input[type="file"]')) { rememberAdminFile(event.target); return; }
   if(event.target.id==='store-sort'){state.sort=event.target.value;renderPage();}
   if(event.target.id==='player-seek'||event.target.id==='expanded-seek')seek(event.target.value);
   if(event.target.matches('[data-collab-status]')) {
