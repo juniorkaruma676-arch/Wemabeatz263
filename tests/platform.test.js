@@ -116,17 +116,18 @@ test('My Account digital business card supports both faces, QR, vCard, PNG and p
   assert.match(styles, /@media print/);
 });
 
-test('YouTube URL lookup and draft persistence are administrator-only server functions', async () => {
+test('YouTube URL lookup and draft persistence use Cloudflare D1 administrator sessions', async () => {
   const lookup = await readFile(join(root, 'functions/api/admin/youtube-lookup.js'), 'utf8');
   const save = await readFile(join(root, 'functions/api/admin/youtube-save-draft.js'), 'utf8');
-  const migration = await readFile(join(root, 'supabase/migrations/20261227070000_wemabeatz263_youtube_store_queue.sql'), 'utf8');
-  assert.match(lookup, /await requireAdmin\(request, env\)/);
+  const drafts = await readFile(join(root, 'functions/api/admin/youtube-drafts.js'), 'utf8');
+  assert.match(lookup, /requireAdmin\(request, env\)/);
   assert.match(lookup, /env\.YOUTUBE_API_KEY/);
   assert.match(lookup, /fetchFromOembed/);
-  assert.match(save, /await requireAdmin\(request, env\)/);
+  assert.match(save, /requireD1Admin\(request, env\)/);
+  assert.match(save, /INSERT INTO beats/);
   assert.match(save, /status: 'draft'/);
-  assert.match(migration, /create policy youtube_store_queue_admin_manage[\s\S]*?public\.is_admin\(\)/);
-  assert.doesNotMatch(migration, /to anon[\s\S]*?youtube_store_queue/);
+  assert.match(drafts, /requireD1Admin\(request, env\)/);
+  assert.match(drafts, /youtube_video_id IS NOT NULL AND status='draft'/);
 });
 
 test('public YouTube Atom feed parsing returns real preview metadata only', () => {
@@ -234,18 +235,18 @@ test('no private credentials are placed in browser config', async () => {
 });
 
 
-test('admin inventory editing supports unpublished items and hides invalid feature actions', async () => {
+test('D1 admin inventory editing supports drafts, publish prerequisites and feature flags', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  const sql = await readFile(join(root, 'supabase/migrations/0001_wemabeatz.sql'), 'utf8');
+  const endpoint = await readFile(join(root, 'functions/api/admin/beats/[[route]].js'), 'utf8');
+  const migration = await readFile(join(root, 'migrations/0006_d1_admin_inventory_collaboration.sql'), 'utf8');
   assert.match(main, /state\.adminBeats\.find\(item=>item\.id===beatId\) \|\| state\.catalog\.beats\.find/);
-  assert.match(main, /state\.adminBeats\.find\(item=>item\.id===beatId\) \|\| state\.catalog\.beats\.find/);
-  assert.match(main, /beat\.status==='published'\?`<button class="btn btn-sm btn-ghost" data-action="feature-beat"/);
-  assert.match(main, /step="0\.01"/);
-  assert.match(sql, /create or replace function public\.admin_update_beat/);
-  assert.match(sql, /create or replace function public\.admin_set_beat_visibility/);
-  assert.match(sql, /create or replace function public\.admin_set_beat_featured/);
-  assert.match(sql, /awaiting_delivery/);
-  assert.doesNotMatch(sql, /gen_random_bytes/i);
+  assert.match(main, /state\.adminTab === 'beats'/);
+  assert.match(main, /data-action="feature-beat"/);
+  assert.match(main, /api\('\/api\/admin\/beats\//);
+  assert.match(endpoint, /requireD1Admin/);
+  assert.match(endpoint, /beat_media/);
+  assert.match(endpoint, /is_featured/);
+  assert.match(migration, /ALTER TABLE beats ADD COLUMN is_featured/);
 });
 
 test('all static action controls have a delegated click handler', async () => {
@@ -327,12 +328,15 @@ test('Google sign-in is above email on both auth tabs with linked terms and priv
   assert.match(config, /googleOAuthEnabled: String\(env\.VITE_GOOGLE_OAUTH_ENABLED \|\| 'true'\) === 'true'/);
 });
 
-test('Google OAuth uses the exact app callback URL and routes admins by profile role', async () => {
+test('Google OAuth button redirects directly to Cloudflare and the D1 callback resolves role', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /const redirectTo = window\.location\.origin \+ '\/auth\/callback'/);
-  assert.match(main, /const destination = params\.get\('next'\) \|\| null/);
-  assert.match(main, /callbackDestination \|\| \(state\.isAdmin \? '\/admin' : '\/account'\)/);
-  assert.match(main, /state\.isAdmin = \['admin','super_admin'\]/);
+  const auth = await readFile(join(root, 'functions/api/auth/[[route]].js'), 'utf8');
+  assert.match(main, /window\.location\.assign\('\/api\/auth\/google\?next='/);
+  assert.match(main, /const identity = await api\('\/api\/auth\/me'\)/);
+  assert.match(auth, /accounts\.google\.com\/o\/oauth2\/v2\/auth/);
+  assert.match(auth, /code_challenge_method.*S256/);
+  assert.match(auth, /siteOrigin\(env\) \+ '\/api\/auth\/callback'/);
+  assert.match(auth, /\['admin', 'super_admin'\]\.includes\(user\.role\)/);
 });
 
 test('successful OAuth callback routes by the resolved PostgreSQL profile role', async () => {
@@ -674,20 +678,18 @@ test('cart shows line-item prices and a live subtotal while empty actions are di
 
 
 
-test('manual-only checkout accepts the three approved customer payment methods', async () => {
+test('D1 manual-only checkout accepts the three approved customer payment methods', async () => {
   const main = await readFile(join(root,'src/main.js'),'utf8');
-  const manualApi = await readFile(join(root,'functions/api/payments/manual.js'),'utf8');
   const d1Commerce = await readFile(join(root,'functions/api/commerce/[[route]].js'),'utf8');
   for (const method of ['ecocash','paypal','western_union']) {
-    assert.ok(manualApi.includes("'" + method + "'"), 'Current payment API must accept ' + method);
     assert.ok(d1Commerce.includes("'" + method + "'"), 'D1 payment API must accept ' + method);
   }
-  assert.match(main,/manual_payment_methods/);
-  assert.match(manualApi,/const PAYMENT_METHODS = new Set/);
+  assert.match(main,/api\('\/api\/commerce\/payment-instructions'\)/);
+  assert.match(main,/api\('\/api\/commerce\/orders'/);
+  assert.match(main,/api\('\/api\/commerce\/orders\/'/);
+  assert.match(main,/uploadD1R2File\(file, 'payment-proofs'/);
   assert.match(d1Commerce,/const PAYMENT_METHODS = new Set/);
 });
-
-
 
 test('Admin YouTube sync requires administrator RBAC and uses the secret-protected Cloudflare Worker endpoint', async () => {
   const endpoint = await readFile(join(root,'functions/api/admin/youtube-sync.js'),'utf8');
@@ -899,24 +901,18 @@ test('mobile menu theme buttons use the delegated set-theme action', async () =>
   assert.match(main,/else if\(action==='set-theme'\)/);
 });
 
-test('admin role checks and routine admin data actions use the signed-in JWT with PostgreSQL RLS', async () => {
+test('admin role checks resolve from D1 HttpOnly sessions instead of Supabase user JWTs', async () => {
   const helper = await readFile(join(root, 'functions/_shared/supabase.js'), 'utf8');
-  const lookup = await readFile(join(root, 'functions/api/admin/youtube-lookup.js'), 'utf8');
+  const d1 = await readFile(join(root, 'functions/_shared/d1-auth.js'), 'utf8');
   const draft = await readFile(join(root, 'functions/api/admin/youtube-save-draft.js'), 'utf8');
   const proof = await readFile(join(root, 'functions/api/admin/payment-proof.js'), 'utf8');
-  assert.match(helper, /export function userRequestHeaders\(env, user, extraHeaders = \{\}\)/);
-  assert.match(helper, /apikey: env\.SUPABASE_ANON_KEY/);
-  assert.match(helper, /authorization: 'Bearer ' \+ user\.access_token/);
-  assert.match(helper, /export async function sbRestAsUser\(env, path, user, options = \{\}\)/);
-  assert.match(helper, /const rows = await sbRestAsUser\([\s\S]*?profiles\?id=eq\./);
-  assert.doesNotMatch(helper.slice(helper.indexOf('export async function requireAdmin')), /await sbRest\(/);
-  assert.match(lookup, /fetchFromImportedDatabase\(env, id, user\)/);
-  assert.match(lookup, /sbRestAsUser\(/);
-  assert.doesNotMatch(lookup, /import \{ requireAdmin, sbRest \}/);
-  assert.match(draft, /sbRestAsUser\([\s\S]*?youtube_store_queue/);
-  assert.match(proof, /sbRestAsUser\(env,[\s\S]*?payments\?id=eq\./);
-  assert.match(proof, /storageHeaders\(env, user\)/);
-  assert.doesNotMatch(proof, /SUPABASE_SECRET_KEY|SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(helper, /getD1User, requireD1User, requireD1Admin/);
+  assert.match(helper, /return requireD1Admin\(request, env\)/);
+  assert.match(d1, /HttpOnly; Secure; SameSite=Lax/);
+  assert.match(d1, /requireD1Admin/);
+  assert.match(draft, /requireD1Admin\(request, env\)/);
+  assert.match(proof, /requireAdmin\(request, env\)/);
+  assert.doesNotMatch(helper, /authorization: 'Bearer ' \+ user\.access_token/);
 });
 
 test('admin identity remains admin-only in user_roles and document-code helper is not directly executable', async () => {
@@ -955,45 +951,48 @@ test('producer social destinations match the confirmed WEMABEATZ business handle
   assert.match(main, /CONFIG\.contacts\.beatstars/);
 });
 
-test('account and payment-return screens treat the database approved statuses as completed purchases', async () => {
+test('D1 account and payment-return screens render approved orders and receipts', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /orders\.filter\(o=>\['paid','approved','auto_approved'\]\.includes\(o\.status\)\)/);
-  assert.match(main, /\['paid','approved','auto_approved'\]\.includes\(o\.status\)\?`<div class="hero-ctas">/);
-  assert.match(main, /if\(\['paid','approved','auto_approved'\]\.includes\(data\.status\)\)/);
-  assert.match(main, /Download MP3/);
-  assert.match(main, /Download WAV/);
+  assert.match(main, /api\('\/api\/commerce\/orders'\)/);
+  assert.match(main, /order\.status === 'approved'/);
+  assert.match(main, /Official receipt:/);
+  assert.match(main, /order\.receipt_number/);
 });
 
-test('signup Terms and Privacy consent links are visibly tappable and the checkbox is required', async () => {
+test('signup Terms and Privacy consent links are visibly tappable and validated before D1 registration', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
   assert.match(main, /class="checkbox-row auth-terms-consent"/);
   assert.match(main, /id="auth-terms" name="terms" type="checkbox" required aria-required="true"/);
   assert.match(main, /class="auth-terms-link" href="\/terms"/);
   assert.match(main, /class="auth-terms-link" href="\/terms#privacy"/);
-  assert.match(main, /if \(!fd\.has\('terms'\)\) throw new Error\('Please accept the WEMABEATZ terms/);
+  assert.match(main, /validate\('terms', !fd\.has\('terms'\)/);
+  assert.match(main, /api\('\/api\/auth\/' \+ \(isSignup \? 'register' : 'login'\)/);
   assert.match(styles, /\.auth-terms-link\{color:var\(--gold-2\)!important;font-weight:850;text-decoration:underline/);
   assert.match(styles, /\.auth-terms-consent input\[type="checkbox"\]\{width:20px!important/);
 });
 
-test('email sign-in explains invalid credentials and preserves the existing account recovery path', async () => {
+test('email sign-in validates visibly and posts to Cloudflare D1 login and recovery routes', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /signInWithPassword\(\{ email, password \}\)/);
-  assert.match(main, /invalid login credentials\|invalid credentials\|email or password/);
-  assert.match(main, /use Forgot password\? to reset your existing WEMABEATZ account/);
-  assert.match(main, /data-action="forgot-password"/);
-  assert.match(main, /emailRedirectTo: new URL\('\/auth\/callback\?next=%2Faccount'/);
-  assert.match(main, /The email address still needs confirmation|This email address still needs confirmation/);
+  const auth = await readFile(join(root, 'functions/api/auth/[[route]].js'), 'utf8');
+  assert.match(main, /api\('\/api\/auth\/' \+ \(isSignup \? 'register' : 'login'\)/);
+  assert.match(main, /Email or password was not accepted/);
+  assert.match(main, /id="auth-error"/);
+  assert.match(main, /Signing in…/);
+  assert.match(main, /api\('\/api\/auth\/forgot'/);
+  assert.match(main, /api\('\/api\/auth\/reset'/);
+  assert.match(auth, /PBKDF2/);
+  assert.match(auth, /iterations:\s*PBKDF2_ITERATIONS/);
 });
 
-test('Google provider setup errors are distinguished from app callback errors', async () => {
+test('Google auth UI never invokes Supabase OAuth and uses the Cloudflare PKCE endpoint', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  const callback = main.slice(main.indexOf('async function completeAuthCallback()'));
-  const action = main.slice(main.indexOf("else if(action==='google-login')"));
-  assert.match(action, /missing OAuth secret\|unsupported provider/);
-  assert.match(action, /Google OAuth Client ID and Client Secret must be saved/);
-  assert.match(callback, /Google sign-in is not configured in Supabase yet/);
-  assert.match(main, /const redirectTo = window\.location\.origin \+ '\/auth\/callback'/);
+  const auth = await readFile(join(root, 'functions/api/auth/[[route]].js'), 'utf8');
+  assert.match(main, /window\.location\.assign\('\/api\/auth\/google\?next='/);
+  assert.doesNotMatch(main, /signInWithOAuth|signInWithPassword|exchangeCodeForSession|setSession\(/);
+  assert.match(auth, /accounts\.google\.com\/o\/oauth2\/v2\/auth/);
+  assert.match(auth, /code_challenge_method.*S256/);
+  assert.match(auth, /oauthCookie\(state\)/);
 });
 
 test('Contact page routes WhatsApp, phone, email and social cards to real configured destinations', async () => {
@@ -1016,27 +1015,17 @@ test('Contact page routes WhatsApp, phone, email and social cards to real config
   assert.match(config, /paypal: 'https:\/\/paypal\.me\/Dreambig263'/);
 });
 
-test('Admin media uploader retains File objects, previews selected files and uses TUS for large uploads', async () => {
+test('D1 and R2 secure upload flow rejects unavailable admin publishing without claiming success', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
-  assert.equal(pkg.dependencies['tus-js-client'], '^4.3.1');
-  assert.match(main, /import \* as tus from 'tus-js-client'/);
-  assert.match(main, /const selectedAdminFiles = new Map\(\)/);
-  assert.match(main, /function rememberAdminFile\(input\)/);
-  assert.match(main, /function selectedAdminFilePreview\(name\)/);
-  assert.match(main, /new tus\.Upload\(file,\{/);
-  assert.match(main, /chunkSize:6\*1024\*1024/);
-  assert.match(main, /retryDelays:\[0,3000,5000,10000,20000\]/);
-  assert.match(main, /storage\.supabase\.co\/storage\/v1\/upload\/resumable/);
-  assert.match(main, /task\.findPreviousUploads\(\)/);
-  assert.match(main, /function cancelAdminUpload\(\)/);
-  assert.match(main, /adminFileFor\('master_mp3',fd\)/);
-  assert.match(main, /stems_path:stemsPath/);
-  assert.match(main, /data-action="cancel-admin-upload"/);
-  assert.match(styles, /\.admin-upload-progress/);
-  assert.match(styles, /\.admin-file-preview-card/);
-  assert.match(main, /aria-required="true"/);
+  const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
+  assert.match(main, /async function uploadD1R2File\(/);
+  assert.match(main, /multipart\/start/);
+  assert.match(main, /multipart\/sign-part/);
+  assert.match(main, /multipart\/record-part/);
+  assert.match(main, /multipart\/complete/);
+  assert.match(storage, /requireD1User\(request, env\)/);
+  assert.match(storage, /R2_NOT_ENABLED/);
+  assert.match(main, /Admin beat publishing has not yet been migrated to the D1\/R2 publishing pipeline/);
 });
 
 test('Admin file selection survives SPA form redraws and cleans up preview URLs', async () => {
@@ -1047,20 +1036,15 @@ test('Admin file selection survives SPA form redraws and cleans up preview URLs'
   assert.match(main, /removeAdminFile\(button\.dataset\.file\)/);
 });
 
-test('Premium stems downloads use the private stems bucket and buyer-authorized database RPC', async () => {
-  const handler = await readFile(join(root, 'functions/api/download.js'), 'utf8');
+test('Premium stems downloads use the private R2 route and D1 buyer authorization', async () => {
+  const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  const publish = await readFile(join(root, 'supabase/migrations/20261228150000_wemabeatz263_resumable_media_and_stems.sql'), 'utf8');
-  const downloads = await readFile(join(root, 'supabase/migrations/20261228151000_wemabeatz263_premium_stems_download.sql'), 'utf8');
-  assert.match(handler, /\['mp3','wav','stems'\]\.includes\(type\)/);
-  assert.match(handler, /type === 'stems' \? 'beat-stems' : 'beat-masters'/);
-  assert.match(handler, /rpc\/get_approved_download_path/);
-  assert.match(main, /data-type="stems">Download stems ZIP/);
-  assert.match(publish, /stems_path/);
-  assert.match(publish, /bucket_id='beat-stems'/);
-  assert.match(downloads, /b\.stems_path/);
-  assert.match(downloads, /oi\.license_code='premium'/);
-  assert.match(downloads, /buyer_download_beat_stems_select/);
+  assert.match(storage, /\['mp3', 'wav', 'stems'\]/);
+  assert.match(storage, /requireD1User\(request, env\)/);
+  assert.match(storage, /order_item_media/);
+  assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
+  assert.match(main, /api\('\/api\/storage\/sign-download'/);
+  assert.match(main, /media_type:button\.dataset\.type/);
 });
 
 test('stems archive extension validation accepts zip, rar and 7z and rejects other suffixes', async () => {
