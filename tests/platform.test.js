@@ -366,8 +366,8 @@ test('overlay route changes and app re-renders cannot retain a stale drawer/play
 
 test('querySelectorAll results are normalised without relying on NodeList iteration', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /const \$\$ = \(selector, root = document\) => Array\.from\(root\.querySelectorAll\(selector\)\)/);
-  assert.doesNotMatch(main, /const \$\$ = \(selector, root = document\) => \[\.\.\.root\.querySelectorAll/);
+  assert.match(main, /const qsa = \(selector, root = document\) => Array\.from\(root\.querySelectorAll\(selector\)\)/);
+  assert.doesNotMatch(main, /const qsa = \(selector, root = document\) => \[\.\.\.root\.querySelectorAll/);
 });
 
 test('cart state updates redraw line prices, subtotal and empty-cart disabled states', async () => {
@@ -618,7 +618,7 @@ test('overlay manager queries every matching background element and cannot leave
   const end = main.indexOf('function storageGet', start);
   assert.ok(start >= 0 && end > start);
   const manager = main.slice(start, end);
-  assert.equal((manager.match(/for \(const element of \$\$\(selector\)\)/g) || []).length, 2);
+  assert.equal((manager.match(/for \(const element of qsa\(selector\)\)/g) || []).length, 1);
   assert.doesNotMatch(manager, /for \(const element of \$\(selector\)\)/);
   assert.match(manager, /document\.body\.classList\.remove\('modal-open'\)/);
   assert.match(manager, /owners\.splice\(owners\.lastIndexOf\(owner\), 1\)/);

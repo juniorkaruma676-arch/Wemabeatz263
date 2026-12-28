@@ -1073,3 +1073,9 @@ No production SQL migration, payment operation, environment-secret change, or pr
 - Manual-dashboard/browser requirements remain open: Google Cloud OAuth client configuration, Supabase Site URL/redirect allowlist and Auth email templates/SMTP, non-empty server-side Supabase secret, YouTube API key and sync secret, real cart purchase, modal scroll restoration, and Android/iPhone player playback.
 - No BUG or REQ item is marked fully accepted merely because a source patch exists. The 30-point acceptance matrix remains the sign-off gate.
 
+
+
+### CI correction for the first hotfix commit
+
+The first GitHub Actions run for commit `590f591f6f02162365ef212c8b17c26ec45bcd10` exposed a source-edit issue before the build step: the multi-selector helper had been written under the existing single-selector name rather than a separate helper name, causing a duplicate declaration and leaving the new helper call sites unresolved. The original manager-count assertion also expected two query loops after one loop had correctly been removed from the unlock path. This follow-up changes the collection helper to `qsa()`, updates all of its call sites, and adjusts the regression expectations to the one remaining background collection loop. The failed run is retained as evidence; no pass is recorded until the next workflow completes successfully.
+

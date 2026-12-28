@@ -78,7 +78,7 @@ const ModalLockManager = (() => {
     const top = owners[owners.length - 1] || null;
     const allowedSelector = top ? overlaySelectors[top] : null;
     for (const selector of backgroundSelectors) {
-      for (const element of $$(selector)) {
+      for (const element of qsa(selector)) {
         const previous = saveElement(element);
         const isAllowed = Boolean(allowedSelector && element.matches(allowedSelector));
         if (isAllowed) {
@@ -190,7 +190,7 @@ function storageSet(key,value) { try { localStorage.setItem(key,value); return t
 function storageRemove(key) { try { localStorage.removeItem(key); return true; } catch { return false; } }
 function safeTheme(value) { return ['dark','light','white-blue','blue-white'].includes(value)?value:'dark'; }
 const THEME_OPTIONS=[{id:'dark',label:'WEMABEATZ Dark'},{id:'light',label:'White & Gold'},{id:'white-blue',label:'White & Blue'},{id:'blue-white',label:'Blue & White'}];
-const $ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+const qsa = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const state = {
   route: location.pathname,
   catalog: { beats: [], youtube: [], status: 'loading' },
@@ -839,7 +839,7 @@ function renderPage() {
 }
 
 function observeReveals() {
-  const elements = $$('.reveal');
+  const elements = qsa('.reveal');
   if (!elements.length) return;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   if (reducedMotion || !('IntersectionObserver' in window)) {
@@ -866,7 +866,7 @@ function updatePlayerUI(track) {
   const playable = Boolean(track && (track.source === 'audio' || track.source === 'youtube'));
   const canSkip = Boolean(track && queueLength() > 1);
   ['#player-play','#expanded-play','#expanded-unified-play'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
-  $$('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
+  qsa('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled=!canSkip; });
   ['#player-seek','#expanded-seek'].forEach(selector => { const control=$(selector); if(control) control.disabled=!playable; });
   if (!track) {
     bar.classList.remove('visible');
@@ -1451,7 +1451,7 @@ function chooseBulk(packId) {
 
 async function handleBulkConfirm() {
   const pack=state.selectedBulkPack; if(!pack) return;
-  const selected=$$('input[name="bulk-beat"]:checked').map(i=>i.value);
+  const selected=qsa('input[name="bulk-beat"]:checked').map(i=>i.value);
   if(selected.length!==pack.beats) return toast(`Select exactly ${pack.beats} beats.`, 'error');
   const chosen=selected.map(id=>state.catalog.beats.find(b=>String(b.id)===id)).filter(Boolean);
   const licenseCode=pack.license.toLowerCase();
@@ -2172,7 +2172,7 @@ document.addEventListener('submit', async event=>{
 document.addEventListener('input',event=>{
   if(event.target.id==='store-search') {state.search=event.target.value;const pos=event.target.selectionStart;renderPage();const search=$('#store-search');if(search){search.focus();search.setSelectionRange(pos,pos);}}
   if(event.target.matches('input[name="bulk-beat"]')) {
-    const n=$$('input[name="bulk-beat"]:checked').length;const max=state.selectedBulkPack?.beats||0;
+    const n=qsa('input[name="bulk-beat"]:checked').length;const max=state.selectedBulkPack?.beats||0;
     $('#bulk-selected-count').textContent=`${n} / ${max} selected`;$('#bulk-confirm').disabled=n!==max;
   }
 });
