@@ -11,7 +11,7 @@ test('D1 auth routes cover registration, verification, login, recovery, sessions
   for (const endpoint of [
     '/api/auth/register', '/api/auth/login', '/api/auth/logout', '/api/auth/me',
     '/api/auth/verify', '/api/auth/forgot', '/api/auth/reset',
-    '/api/auth/resend-verification', '/api/auth/email-status',
+    '/api/auth/resend-verification', '/api/auth/email-status', '/api/auth/health',
     '/api/auth/google', '/api/auth/callback'
   ]) assert.ok(source.includes(endpoint), 'Missing ' + endpoint);
 
@@ -64,4 +64,15 @@ test('email verification and password reset consume tokens and change accounts i
   assert.match(source, /purpose = 'reset_password' AND consumed_at = \?/);
   assert.equal((source.match(/const claim = now \+ ':' \+ randomToken\(8\)/g) || []).length, 2);
   assert.match(source, /DELETE FROM sessions WHERE user_id = \?/);
+});
+
+test('D1 auth health endpoint exposes only secret-presence booleans and probes D1', async () => {
+  const source = await readFile(authUrl, 'utf8');
+  assert.match(source, /path === '\/api\/auth\/health' && method === 'GET'/);
+  assert.match(source, /await env\.DB\.prepare\('SELECT 1 AS ok'\)\.first\(\)/);
+  for (const key of ['google_client_id_set','google_client_secret_set','resend_set','email_from_set']) {
+    assert.ok(source.includes(key), 'Missing safe health flag: ' + key);
+  }
+  assert.doesNotMatch(source, /google_client_secret:\s*env\.GOOGLE_CLIENT_SECRET/);
+  assert.doesNotMatch(source, /google_client_id:\s*env\.GOOGLE_CLIENT_ID/);
 });
