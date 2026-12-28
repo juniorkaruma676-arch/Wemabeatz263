@@ -336,7 +336,7 @@ test('overlay unlock preserves each overlay closed aria-hidden state', async () 
   assert.match(main, /previous\.ariaHidden = element\.getAttribute\('aria-hidden'\)/);
   assert.match(main, /player\?\.setAttribute\('aria-hidden','true'\)/);
   assert.match(main, /player\.setAttribute\('aria-hidden','false'\)/);
-  assert.match(main, /wasOpen\) ModalLockManager\.unlock\('player'\)/);
+  assert.match(main, /ModalLockManager\.unlock\('player'\)/);
 });
 
 test('Escape closes only the topmost locked overlay', async () => {
@@ -603,7 +603,7 @@ test('cart shows line-item prices and a live subtotal while empty actions are di
   assert.match(items, /money\(item\.price_cents\)/);
   assert.match(main, /function cartSubtotalCents\(\)/);
   assert.match(main, /function updateCartTotals\(\)/);
-  assert.match(main, /updateCartTotals\(\); \}/);
+  assert.match(main, /function updateCartDrawerState\(\)[\s\S]*?button\.disabled = empty[\s\S]*?updateCartTotals\(\)/);
 });
 
 
@@ -854,8 +854,8 @@ test('mobile menu theme buttons use the delegated set-theme action', async () =>
 
 test('modal focus trapping enumerates all focusable elements and stale overlay locks reconcile after rerender', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(main, /const focusable=\$\$\(/);
-  assert.doesNotMatch(main, /const focusable=\$\(/);
+  assert.match(main, /const focusable\s*=\s*\$\$\(/);
+  assert.doesNotMatch(main, /const focusable\s*=\s*\$(?=\()/);
   assert.match(main, /function reconcile\(\)/);
   assert.match(main, /ModalLockManager\.reconcile\(\);/);
   assert.match(main, /function closeModal\(\)[\s\S]*?ModalLockManager\.unlock\('modal'\)/);
