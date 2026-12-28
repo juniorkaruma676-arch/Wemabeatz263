@@ -83,6 +83,48 @@ try {
   for (const route of routes) await open(desktop, route);
 
   await open(desktop, '/');
+
+  const authHealthResponse = await desktop.request.get(baseUrl + '/api/auth/health');
+  const authHealthText = await authHealthResponse.text();
+  let authHealthBody;
+  try { authHealthBody = JSON.parse(authHealthText); } catch { authHealthBody = authHealthText; }
+  record('GET /api/auth/health', { status: authHealthResponse.status(), body: authHealthBody });
+  assert.equal(authHealthResponse.status(), 200, 'Auth health endpoint must return HTTP 200 when D1 is available.');
+  assert.equal(authHealthBody?.d1, 'ok', 'D1 health probe must succeed.');
+
+  const googleResponse = await desktop.request.get(baseUrl + '/api/auth/google?next=%2F', { maxRedirects: 0 });
+  const googleLocation = googleResponse.headers().location || null;
+  const googleText = await googleResponse.text();
+  let googleBody;
+  try { googleBody = JSON.parse(googleText); } catch { googleBody = googleText; }
+  record('GET /api/auth/google (redirects disabled)', {
+    status: googleResponse.status(),
+    location: googleLocation,
+    body: googleBody
+  });
+  assert.ok([302, 503].includes(googleResponse.status()), 'Google OAuth must redirect to Google or report missing production credentials explicitly.');
+  if (googleResponse.status() === 302) {
+    assert.match(googleLocation || '', /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+    assert.match(googleLocation || '', /redirect_uri=https%3A%2F%2Fwemabeatz263\.pages\.dev%2Fapi%2Fauth%2Fcallback/);
+    assert.match(googleLocation || '', /code_challenge_method=S256/);
+  }
+
+  const registerProbe = await desktop.request.post(baseUrl + '/api/auth/register', {
+    data: {},
+    headers: { origin: baseUrl }
+  });
+  const registerProbeText = await registerProbe.text();
+  record('POST /api/auth/register invalid-body route probe', { status: registerProbe.status(), body: registerProbeText });
+  assert.equal(registerProbe.status(), 400, 'Registration endpoint must parse and validate JSON instead of returning an SPA document.');
+
+  const loginProbe = await desktop.request.post(baseUrl + '/api/auth/login', {
+    data: {},
+    headers: { origin: baseUrl }
+  });
+  const loginProbeText = await loginProbe.text();
+  record('POST /api/auth/login invalid-body route probe', { status: loginProbe.status(), body: loginProbeText });
+  assert.equal(loginProbe.status(), 400, 'Login endpoint must parse and validate JSON instead of returning an SPA document.');
+
   const verifiedExternalLinks = [
     'https://www.youtube.com/@Prod.Wemabeatz263',
     'https://instagram.com/prod.wemabeatz',
