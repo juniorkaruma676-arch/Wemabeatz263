@@ -60,6 +60,10 @@ function randomId() {
   return crypto.randomUUID();
 }
 
+function randomHex(bytes = 2) {
+  return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), value => value.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 function constantTimeEqual(left, right) {
   const a = new TextEncoder().encode(String(left));
   const b = new TextEncoder().encode(String(right));
@@ -190,7 +194,7 @@ async function onRegister(request, env) {
 
   const passwordData = await hashPassword(password);
   const userId = randomId();
-  const memberCode = 'WMZ-' + new Date().getUTCFullYear() + '-' + randomToken(2).slice(0, 4).toUpperCase();
+  const memberCode = 'WMZ-' + new Date().getUTCFullYear() + '-' + randomHex(2);
   const role = email === String(env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim().toLowerCase() ? 'super_admin' : 'user';
   const country = String(body.country || 'Zimbabwe').trim().slice(0, 80) || 'Zimbabwe';
   const phone = String(body.phone || '').trim().slice(0, 32) || null;
@@ -232,9 +236,10 @@ async function onLogin(request, env) {
        FROM users WHERE email = ? COLLATE NOCASE LIMIT 1`
   ).bind(email).first();
   const valid = await verifyPassword(password, user?.password_hash, user?.password_salt);
-  if (!user || !user.password_hash || !valid) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.', 401);
+  if (!user) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.', 401);
   if (user.is_suspended) return errorJson('This account is currently restricted. Contact WEMABEATZ support.', 403);
-  if (user.must_reset_password) return json({ error: 'Set a new password for your migrated account before signing in.', code: 'PASSWORD_RESET_REQUIRED', redirect: '/account' }, 403);
+  if (user.must_reset_password) return json({ error: 'Set a new password for your migrated account before signing in. Use Forgot password? to receive a secure reset link.', code: 'PASSWORD_RESET_REQUIRED', redirect: '/account' }, 403);
+  if (!user.password_hash || !valid) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.', 401);
   if (!user.email_verified) return json({ error: 'Confirm your email address before signing in. Use Resend verification to receive a new link.', code: 'EMAIL_NOT_VERIFIED' }, 403);
   const session = await createD1Session(user.id, env, request);
   await auditD1(env, user.id, 'auth.login', 'user', user.id);
@@ -314,20 +319,17 @@ async function onReset(request, env) {
   ).bind(tokenHash, nowSeconds).first();
   if (!tokenRow) return errorJson('This password reset link is invalid or expired.', 400);
   const passwordData = await hashPassword(password);
-  const batch = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE auth_tokens SET consumed_at = ?
-        WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at IS NULL AND expires_at > ?`
-    ).bind(now, tokenHash, nowSeconds),
-    env.DB.prepare(
-      `UPDATE users SET password_hash = ?, password_salt = ?, must_reset_password = 0,
-        password_changed_at = ?, updated_at = ? WHERE id = ? AND is_suspended = 0`
-    ).bind(passwordData.password_hash, passwordData.password_salt, now, now, tokenRow.user_id),
-    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(tokenRow.user_id)
-  ]);
-  if (Number(batch[0]?.meta?.changes || 0) !== 1 || Number(batch[1]?.meta?.changes || 0) !== 1) {
-    return errorJson('This password reset link is invalid or expired.', 400);
-  }
+  const consumed = await env.DB.prepare(
+    `UPDATE auth_tokens SET consumed_at = ?
+      WHERE token_hash = ? AND purpose = 'reset_password' AND consumed_at IS NULL AND expires_at > ?`
+  ).bind(now, tokenHash, nowSeconds).run();
+  if (Number(consumed.meta?.changes || 0) !== 1) return errorJson('This password reset link is invalid or expired.', 400);
+  const updated = await env.DB.prepare(
+    `UPDATE users SET password_hash = ?, password_salt = ?, must_reset_password = 0,
+      password_changed_at = ?, updated_at = ? WHERE id = ? AND is_suspended = 0`
+  ).bind(passwordData.password_hash, passwordData.password_salt, now, now, tokenRow.user_id).run();
+  if (Number(updated.meta?.changes || 0) !== 1) return errorJson('This account cannot change its password. Contact WEMABEATZ support.', 403);
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(tokenRow.user_id).run();
   const user = await env.DB.prepare('SELECT id, email, full_name FROM users WHERE id = ?').bind(tokenRow.user_id).first();
   await auditD1(env, tokenRow.user_id, 'auth.password_changed', 'user', tokenRow.user_id);
   if (user) {
@@ -445,7 +447,7 @@ async function onGoogleCallback(request, env) {
   const adminEmail = String(env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim().toLowerCase();
   if (!user) {
     const id = randomId();
-    const memberCode = 'WMZ-' + new Date().getUTCFullYear() + '-' + randomToken(2).slice(0, 4).toUpperCase();
+    const memberCode = 'WMZ-' + new Date().getUTCFullYear() + '-' + randomHex(2);
     const fullName = String(profile.name || email.split('@')[0]).trim().slice(0, 120);
     await env.DB.prepare(
       `INSERT INTO users(id, member_code, full_name, email, role, email_verified, avatar_url, country, must_reset_password)
