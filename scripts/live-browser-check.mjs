@@ -19,6 +19,27 @@ const routes = [
   '/admin'
 ];
 
+async function waitForLatestDeployment() {
+  const expectedHash = "sha256-5qqYlxIcAw3eXjxIedJLGvjXJ5hhqi6+82/Xee9t+Hs=";
+  const deadline = Date.now() + 120000;
+  let lastStatus = 0;
+  let lastCsp = "";
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(baseUrl, { redirect: 'follow', cache: 'no-store' });
+      lastStatus = response.status;
+      lastCsp = response.headers.get('content-security-policy') || '';
+      if (response.ok && lastCsp.includes(expectedHash)) return;
+    } catch (error) {
+      lastCsp = error.message || String(error);
+    }
+    await new Promise(resolve => setTimeout(resolve, 5000));
+  }
+  throw new Error('Latest Pages deployment did not reach the canonical host before browser verification. HTTP ' + lastStatus + '; CSP check: ' + lastCsp.slice(0, 300));
+}
+
+await waitForLatestDeployment();
+
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 const results = [];
@@ -148,7 +169,7 @@ try {
   for (const target of mobileHeaderTargets) {
     assert.ok(target.width >= 44 && target.height >= 44, 'Mobile header tap target is smaller than 44px: ' + JSON.stringify(target));
   }
-  await desktop.locator('[data-action="mobile-menu"]').click();
+  await desktop.locator('[data-action="mobile-menu"]:visible').first().click();
   await desktop.locator('#mobile-nav.open').waitFor({ state: 'visible' });
   assert.ok(await desktop.locator('#mobile-nav.open').isVisible());
   await desktop.locator('#mobile-nav [data-action="mobile-menu"]').click();
