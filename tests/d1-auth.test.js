@@ -44,6 +44,6 @@ test('WemaBeatz Resend emails include dark and gold branded templates and verifi
     'https://instagram.com/prod.wemabeatz',
     'https://tiktok.com/@prod.wemabeatz',
     'https://www.beatstars.com/Prodby_Wema',
-    'mailto:wemabeatz263@gmail.com'
+    'mailto:wemabeatz263@gmail.com', 'reply_to: env.EMAIL_REPLY_TO || \'wemabeatz263@gmail.com\''
   ]) assert.ok(source.includes(item), 'Missing email template value: ' + item);
 });
