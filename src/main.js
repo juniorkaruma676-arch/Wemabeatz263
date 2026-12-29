@@ -1261,7 +1261,10 @@ function wireAuthRealtimeValidation(form) {
     }
   };
   form.addEventListener('input', update);
-  form.addEventListener('change', update);
+  form.addEventListener('change', event => {
+    if (event.target?.name === 'terms') event.target.dataset.touched = 'true';
+    update();
+  });
 }
 
 async function handleAuthSubmit(form) {
