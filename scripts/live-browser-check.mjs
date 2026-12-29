@@ -327,7 +327,31 @@ try {
       return { width: box.width, height: box.height, label: element.getAttribute('aria-label') || '' };
     }).filter(target => target.width > 0 && target.height > 0)
   );
-  assert.ok(mobileHeaderTargets.length >= 3, 'Mobile header should expose bell, cart and menu controls.');
+  const mobileHeaderState = await desktop.evaluate(() => {
+    const selectors = ['[data-action="notifications"]','[data-action="cart"]','[data-action="mobile-menu"]'];
+    return selectors.map(selector => {
+      const element = document.querySelector(selector);
+      if (!element) return { selector, missing: true };
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        selector,
+        className: element.className,
+        display: style.display,
+        visibility: style.visibility,
+        pointerEvents: style.pointerEvents,
+        width: rect.width,
+        height: rect.height,
+        top: rect.top,
+        left: rect.left,
+        right: rect.right,
+        inViewport: rect.width > 0 && rect.height > 0 && rect.right > 0 && rect.left < innerWidth && rect.bottom > 0 && rect.top < innerHeight,
+        parentDisplay: getComputedStyle(element.parentElement).display,
+        parentWidth: element.parentElement.getBoundingClientRect().width
+      };
+    });
+  });
+  assert.ok(mobileHeaderTargets.length >= 3, 'Mobile header should expose bell, cart and menu controls. icons=' + JSON.stringify(mobileHeaderTargets) + '; requiredControls=' + JSON.stringify(mobileHeaderState));
   for (const target of mobileHeaderTargets) {
     assert.ok(target.width >= 44 && target.height >= 44, 'Mobile header tap target is smaller than 44px: ' + JSON.stringify(target));
   }
