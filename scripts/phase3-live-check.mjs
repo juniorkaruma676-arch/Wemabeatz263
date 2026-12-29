@@ -52,16 +52,23 @@ try {
       assert.ok(!body.includes('beat not found'), 'Published beat returned Beat not found: ' + path);
     }
     if (path.startsWith('/reset-password')) {
-      const resetState = await page.evaluate(() => ({
-        href: location.href,
-        pathname: location.pathname,
-        heading: document.querySelector('#main-content h1')?.textContent || '',
-        title: document.title,
-        appText: (document.querySelector('#app')?.innerText || '').slice(0, 1200),
-        formCount: document.querySelectorAll('#password-update-form').length,
-        formMarkup: document.querySelector('#main-content')?.innerHTML.slice(0, 3000) || ''
-      }));
-      assert.equal(resetState.formCount, 1, 'Reset route must render its page form: ' + JSON.stringify(resetState));
+      try {
+        await page.locator('#password-update-form').waitFor({ state: 'attached', timeout: 20000 });
+      } catch (error) {
+        const resetState = await page.evaluate(() => ({
+          href: location.href,
+          pathname: location.pathname,
+          readyState: document.readyState,
+          heading: document.querySelector('#main-content h1')?.textContent || '',
+          title: document.title,
+          loaderHidden: document.querySelector('#app-loader')?.classList.contains('done') || false,
+          appText: (document.querySelector('#app')?.innerText || '').slice(0, 1200),
+          formCount: document.querySelectorAll('#password-update-form').length,
+          formMarkup: document.querySelector('#main-content')?.innerHTML.slice(0, 3000) || ''
+        }));
+        throw new Error('Reset route did not finish rendering after startup: ' + JSON.stringify(resetState) + '; wait=' + error.message);
+      }
+      assert.equal(await page.locator('#password-update-form').count(), 1, 'Reset route must render exactly one page form.');
       assert.equal(await page.locator('#active-modal').count(), 0, 'Reset route must not stack a modal over the page.');
     }
     record('Direct hard-refresh route ' + path, response.status());
