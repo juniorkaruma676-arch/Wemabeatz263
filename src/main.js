@@ -1046,6 +1046,108 @@ function closeModal() {
 function googleIcon() {
   return '<svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.8 6-15Z"/><path fill="#34A853" d="M24 44c5.4 0 9.9-1.8 13.2-4.9l-6.7-5.1c-1.8 1.2-4 1.9-6.5 1.9-5 0-9.3-3.4-10.8-8H6.3v5.3C9.6 39.7 16.3 44 24 44Z"/><path fill="#FBBC05" d="M13.2 27.9a12.2 12.2 0 0 1 0-7.8v-5.3H6.3a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 12.1c2.9 0 5.5 1 7.6 3l5.8-5.8C33.9 6 29.4 4 24 4 16.3 4 9.6 8.3 6.3 14.8l6.9 5.3c1.5-4.6 5.8-8 10.8-8Z"/></svg>';
 }
+function authPasswordRequirements(value) {
+  const password = String(value || '');
+  return {
+    length: password.length >= 10 && password.length <= 256,
+    lowercase: /[a-z]/.test(password),
+    uppercase: /[A-Z]/.test(password),
+    number: /[0-9]/.test(password)
+  };
+}
+
+function authPasswordError(value) {
+  const checks = authPasswordRequirements(value);
+  if (!checks.length) return 'Use at least 10 characters (maximum 256).';
+  if (!checks.lowercase || !checks.uppercase || !checks.number) {
+    return 'Include at least one uppercase letter, one lowercase letter and one number.';
+  }
+  return '';
+}
+
+function startAuthCooldown(button, seconds, label) {
+  if (!button?.isConnected) return;
+  const until = Date.now() + Math.max(1, Number(seconds) || 60) * 1000;
+  button.dataset.cooldownUntil = String(until);
+  let timer = null;
+  const update = () => {
+    if (!button.isConnected) {
+      if (timer) clearInterval(timer);
+      return;
+    }
+    const remaining = Math.max(0, Math.ceil((Number(button.dataset.cooldownUntil) - Date.now()) / 1000));
+    if (!remaining) {
+      if (timer) clearInterval(timer);
+      button.disabled = false;
+      button.textContent = label;
+      button.removeAttribute('aria-busy');
+      delete button.dataset.cooldownUntil;
+      return;
+    }
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.textContent = label + ' (' + remaining + 's)';
+  };
+  update();
+  timer = setInterval(update, 1000);
+}
+
+function showVerificationNotice(email, sent, deliveryError) {
+  const detail = sent
+    ? 'We sent a verification link to ' + esc(email) + '. Check your inbox and Spam folder. The link expires in 24 hours.'
+    : 'Your account was created, but the verification email could not be delivered. ' +
+      (deliveryError === 'not_configured'
+        ? 'Email sending is not configured in Cloudflare yet. Add the Resend settings and retry.'
+        : 'Check your connection and retry the verification email.');
+  const body = '<div class="auth-verification-screen"><div class="notice" role="status">' +
+    '<strong>Check your inbox (and Spam folder)</strong><p>' + detail + '</p></div>' +
+    '<p class="muted small">You must verify this email address before Notifications, Receipts, Inbox and Checkout are unlocked.</p>' +
+    '<button type="button" class="btn btn-primary btn-block" data-action="resend-verification" data-email="' + esc(email) + '">Resend verification email</button>' +
+    '<p class="form-help" id="verification-status" role="status" aria-live="polite"></p>' +
+    '<button type="button" class="btn btn-ghost btn-block" data-action="auth-tab" data-tab="login">Back to sign in</button></div>';
+  showModal('Verify your email address', body);
+  const resend = $('#active-modal [data-action="resend-verification"]');
+  if (sent) startAuthCooldown(resend, 60, 'Resend verification email');
+}
+
+async function resendVerificationEmail(email, button) {
+  const address = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+    throw new Error('Enter a valid email address before requesting verification.');
+  }
+  if (button?.dataset.cooldownUntil && Number(button.dataset.cooldownUntil) > Date.now()) return;
+  const status = button?.closest('.modal')?.querySelector('#verification-status') || $('#auth-status');
+  const label = 'Resend verification email';
+  if (button) {
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.textContent = 'Sending…';
+    button.setAttribute('aria-busy', 'true');
+  }
+  try {
+    const result = await api('/api/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email: address })
+    });
+    if (status) status.textContent = result.email_sent
+      ? 'Verification email sent. Check your inbox and Spam folder. You can request another in 60 seconds.'
+      : (result.message || 'If this address belongs to an unverified account, a verification email will be sent.');
+    if (result.email_sent) toast('Verification email sent. Check your inbox and Spam folder.', 'success', 6000);
+    if (button) startAuthCooldown(button, 60, label);
+    return result;
+  } catch (error) {
+    if (status) status.textContent = error.message || 'The verification email could not be sent. Please try again.';
+    if (button) {
+      button.disabled = false;
+      button.textContent = label;
+      button.removeAttribute('aria-busy');
+    }
+    throw error;
+  } finally {
+    button?.classList.remove('is-loading');
+  }
+}
+
 function openAuth(tab = 'login', notice = '') {
   tab = tab === 'signup' ? 'signup' : 'login';
   const noticeMarkup = notice
@@ -1053,13 +1155,16 @@ function openAuth(tab = 'login', notice = '') {
     : '';
   const googleMarkup = '<button type="button" class="btn btn-ghost btn-block google-login" data-action="google-login"><span class="google-mark">' + googleIcon() + '</span><span>Continue with Google</span></button>';
   const signupTerms = tab === 'signup'
-    ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"><span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and have read the <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy information</a>.</span></label><p class="field-error" data-auth-error="terms" hidden></p></div>'
+    ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"><span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span></label><p class="field-error" data-auth-error="terms" hidden></p></div>'
     : '';
   const fullNameField = tab === 'signup'
     ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name" aria-describedby="auth-full-name-error"><p class="field-error" id="auth-full-name-error" data-auth-error="full_name" hidden></p></div>'
     : '';
+  const passwordRules = tab === 'signup'
+    ? '<div class="auth-password-rules" id="auth-password-rules" aria-live="polite"><span data-password-rule="length">10+ characters</span><span data-password-rule="lowercase">Lowercase letter</span><span data-password-rule="uppercase">Uppercase letter</span><span data-password-rule="number">Number</span></div>'
+    : '';
   const confirmField = tab === 'signup'
-    ? '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="8" autocomplete="new-password" aria-describedby="auth-confirm-password-error"><p class="field-error" id="auth-confirm-password-error" data-auth-error="confirm_password" hidden></p></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div>' + signupTerms
+    ? passwordRules + '<div class="form-field full"><label for="auth-confirm-password">Confirm password</label><input id="auth-confirm-password" name="confirm_password" type="password" required minlength="10" maxlength="256" autocomplete="new-password" aria-describedby="auth-confirm-password-error"><p class="field-error" id="auth-confirm-password-error" data-auth-error="confirm_password" hidden></p></div><div class="form-field"><label for="auth-country">Country</label><input id="auth-country" name="country" value="Zimbabwe" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="auth-phone">Phone (optional)</label><input id="auth-phone" name="phone" type="tel" maxlength="32" autocomplete="tel"></div>' + signupTerms
     : '';
   const body = [
     '<div class="feed-tabs auth-tabs" role="tablist" aria-label="Account access">',
@@ -1072,16 +1177,18 @@ function openAuth(tab = 'login', notice = '') {
     '<form id="auth-form" novalidate><div class="form-grid">',
     fullNameField,
     '<div class="form-field full"><label for="auth-email">Email address</label><input id="auth-email" name="email" type="email" required maxlength="200" autocomplete="email" aria-describedby="auth-email-error"><p class="field-error" id="auth-email-error" data-auth-error="email" hidden></p></div>',
-    '<div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="8" maxlength="256" autocomplete="' + (tab === 'login' ? 'current-password' : 'new-password') + '" aria-describedby="auth-password-error"><p class="field-error" id="auth-password-error" data-auth-error="password" hidden></p></div>',
+    '<div class="form-field full"><label for="auth-password">Password</label><input id="auth-password" name="password" type="password" required minlength="' + (tab === 'signup' ? '10' : '8') + '" maxlength="256" autocomplete="' + (tab === 'login' ? 'current-password' : 'new-password') + '" aria-describedby="auth-password-error auth-password-rules"><p class="field-error" id="auth-password-error" data-auth-error="password" hidden></p></div>',
     confirmField,
-    '<div class="form-field full"><div class="notice auth-error-box" id="auth-error" role="alert" hidden></div><button class="btn btn-primary btn-block" type="submit">' + (tab === 'login' ? 'Sign in' : 'Create account') + '</button></div>',
-    '</div></form></div>',
+    '<div class="form-field full"><div class="notice auth-error-box" id="auth-error" role="alert" hidden></div><button class="btn btn-primary btn-block auth-submit-btn" type="submit">' + (tab === 'login' ? 'Sign in' : 'Create account') + '</button></div>',
+    '</div></form>',
+    '<div id="auth-verification-banner" class="auth-verification-banner" hidden></div></div>',
     tab === 'login' ? '<div class="forgot-wrap"><button type="button" class="text-link" data-action="forgot-password">Forgot password?</button></div>' : '',
-    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'We will send a WEMABEATZ email verification link after registration.' : 'Email addresses are not case-sensitive. If your password is not accepted, use Forgot password? to reset it.') + '</p>'
+    '<p class="form-help" id="auth-status" role="status" aria-live="polite">' + (tab === 'signup' ? 'Use at least 10 characters, including uppercase, lowercase and a number. We will send an email verification link after registration.' : 'Email addresses are not case-sensitive. Unverified accounts must confirm their email before signing in.') + '</p>'
   ].join('');
   showModal('WEMABEATZ account', body);
   const form = $('#auth-form');
   if (!form) throw new Error('The WEMABEATZ account form could not be rendered.');
+  wireAuthRealtimeValidation(form);
   let authSubmitInFlight = false;
   const submitAuth = async () => {
     if (authSubmitInFlight) return;
@@ -1105,7 +1212,6 @@ function openAuth(tab = 'login', notice = '') {
     void submitAuth();
   });
 }
-
 function showAuthError(form, message) {
   const box = form?.querySelector('#auth-error');
   if (box) {
@@ -1115,7 +1221,6 @@ function showAuthError(form, message) {
   const status = $('#auth-status');
   if (status) status.textContent = String(message || 'Your account request could not be completed.');
 }
-
 function setAuthFieldError(form, field, message) {
   const input = form.querySelector('[name="' + field + '"]');
   const error = form.querySelector('[data-auth-error="' + field + '"]');
@@ -1129,13 +1234,44 @@ function setAuthFieldError(form, field, message) {
   }
 }
 
+function wireAuthRealtimeValidation(form) {
+  const isSignup = Boolean(form.querySelector('[name="confirm_password"]'));
+  if (!isSignup) return;
+  const update = () => {
+    const fullName = String(form.querySelector('[name="full_name"]')?.value || '').trim();
+    const email = String(form.querySelector('[name="email"]')?.value || '').trim();
+    const password = String(form.querySelector('[name="password"]')?.value || '');
+    const confirm = String(form.querySelector('[name="confirm_password"]')?.value || '');
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    if (fullName) setAuthFieldError(form, 'full_name', fullName.length < 2 || fullName.length > 120 ? 'Enter your full name (2–120 characters).' : '');
+    if (email) setAuthFieldError(form, 'email', !emailValid || email.length > 200 ? 'Enter a valid email address.' : '');
+    if (password) setAuthFieldError(form, 'password', authPasswordError(password));
+    const requirements = authPasswordRequirements(password);
+    for (const [key, valid] of Object.entries(requirements)) {
+      const item = form.querySelector('[data-password-rule="' + key + '"]');
+      if (item) {
+        item.classList.toggle('is-valid', valid);
+        item.setAttribute('aria-label', (valid ? 'Met: ' : 'Not met: ') + item.textContent);
+      }
+    }
+    if (confirm) setAuthFieldError(form, 'confirm_password', confirm !== password ? 'Your passwords do not match.' : '');
+    const terms = form.querySelector('[name="terms"]');
+    if (terms?.dataset.touched === 'true') {
+      setAuthFieldError(form, 'terms', terms.checked ? '' : 'You must agree to the Terms & Conditions and Privacy Policy.');
+    }
+  };
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+}
+
 async function handleAuthSubmit(form) {
   const fd = new FormData(form);
   const email = String(fd.get('email') || '').trim().toLowerCase();
   const password = String(fd.get('password') || '');
-  const isSignup = fd.has('confirm_password');
+  const isSignup = Boolean(form.querySelector('[name="confirm_password"]'));
   const fullName = String(fd.get('full_name') || '').trim();
   const confirm = String(fd.get('confirm_password') || '');
+  const terms = form.querySelector('[name="terms"]');
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const errors = [];
   const validate = (field, message) => {
@@ -1144,10 +1280,10 @@ async function handleAuthSubmit(form) {
   };
   validate('full_name', isSignup && (fullName.length < 2 || fullName.length > 120) ? 'Enter your full name (2–120 characters).' : '');
   validate('email', !emailValid || email.length > 200 ? 'Enter a valid email address.' : '');
-  validate('password', password.length < 8 || password.length > 256 ? 'Your password must contain 8–256 characters.' : '');
+  validate('password', isSignup ? authPasswordError(password) : (password.length < 8 || password.length > 256 ? 'Enter a password between 8 and 256 characters.' : ''));
   if (isSignup) {
-    validate('confirm_password', password !== confirm ? 'Your passwords do not match.' : (confirm.length < 8 ? 'Confirm your password (at least 8 characters).' : ''));
-    validate('terms', !fd.has('terms') ? 'Accept the WEMABEATZ terms and privacy information to create an account.' : '');
+    validate('confirm_password', password !== confirm ? 'Your passwords do not match.' : '');
+    validate('terms', !fd.has('terms') ? 'You must check the box to agree to the WEMABEATZ Terms & Conditions and Privacy Policy.' : '');
   }
   const errorBox = form.querySelector('#auth-error');
   if (errorBox) {
@@ -1162,7 +1298,9 @@ async function handleAuthSubmit(form) {
   const originalLabel = isSignup ? 'Create account' : 'Sign in';
   if (submit) {
     submit.disabled = true;
+    submit.classList.add('is-loading');
     submit.textContent = isSignup ? 'Creating account…' : 'Signing in…';
+    submit.setAttribute('aria-busy', 'true');
   }
   try {
     const payload = isSignup
@@ -1170,48 +1308,78 @@ async function handleAuthSubmit(form) {
           full_name: fullName,
           email,
           password,
-          country: String(fd.get('country') || 'Zimbabwe').trim(),
+          country: String(fd.get('country') || 'Zimbabwe').trim() || 'Zimbabwe',
           phone: String(fd.get('phone') || '').trim(),
-          terms_accepted: true
+          terms_accepted: terms?.checked === true,
+          terms_version: CONFIG.termsVersion
         }
       : { email, password };
-    const result = await api('/api/auth/' + (isSignup ? 'register' : 'login'), {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
+    let result;
+    try {
+      result = await api('/api/auth/' + (isSignup ? 'register' : 'login'), {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    } catch (error) {
+      if (!isSignup && error.code === 'EMAIL_NOT_VERIFIED') {
+        const banner = form.querySelector('#auth-verification-banner');
+        if (banner) {
+          banner.innerHTML = '<div class="notice" role="alert"><strong>Verify your email to sign in.</strong><p>Check your inbox and Spam folder. You can request a new verification message below.</p>' +
+            '<button type="button" class="btn btn-primary btn-block" data-action="resend-verification" data-email="' + esc(email) + '">Resend verification email</button>' +
+            '<p class="form-help" id="verification-status" role="status" aria-live="polite"></p></div>';
+          banner.hidden = false;
+        }
+        const status = $('#auth-status');
+        if (status) status.textContent = 'This account has not verified its email address yet.';
+        return;
+      }
+      if (error instanceof TypeError || !error.status) {
+        throw new Error('Network connection failed. Check your internet connection and try again.');
+      }
+      throw error;
+    }
     if (result?.ok !== true || !result?.user) {
       throw new Error('The authentication service did not confirm the account request. Please try again.');
+    }
+    if (isSignup) {
+      closeModal();
+      showVerificationNotice(email, result.verification_email_sent === true, result.verification_email_error);
+      return;
     }
     await refreshUser();
     closeModal();
     const destination = result.redirect === '/admin' && state.isAdmin ? '/admin' : '/account';
-    toast(isSignup
-      ? (result.verification_email_sent ? 'Account created. Check your inbox to verify your email.' : 'Account created. Email verification is required before account features can be used.')
-      : 'Signed in to WEMABEATZ successfully.', 'success', 6500);
+    toast('Signed in to WEMABEATZ successfully.', 'success', 6500);
     window.location.assign(destination);
   } finally {
     if (submit?.isConnected) {
       submit.disabled = false;
+      submit.classList.remove('is-loading');
+      submit.removeAttribute('aria-busy');
       submit.textContent = originalLabel;
     }
   }
 }
-
 function forgotPassword() {
-  showModal('Reset your password', '<form id="reset-form" novalidate><p class="muted small">We will email a secure password reset link if the address belongs to a WEMABEATZ account.</p><div class="form-field"><label for="reset-email">Email address</label><input id="reset-email" type="email" name="email" required autocomplete="email"><p class="field-error" data-reset-error hidden></p></div><button class="btn btn-primary btn-block" type="submit">Send reset email</button><p class="form-help" id="reset-status" role="status" aria-live="polite"></p></form>');
+  showModal('Reset your password', '<form id="reset-form" novalidate><p class="muted small">Enter your account email. We will send a secure reset link if a matching account exists.</p><div class="form-field"><label for="reset-email">Email address</label><input id="reset-email" type="email" name="email" required maxlength="200" autocomplete="email" aria-describedby="reset-email-error"><p class="field-error" id="reset-email-error" data-reset-error hidden></p></div><button class="btn btn-primary btn-block auth-submit-btn" type="submit">Send reset email</button><p class="form-help" id="reset-status" role="status" aria-live="polite"></p></form>');
 }
-
 async function handlePasswordUpdate(form) {
   const fd = new FormData(form);
   const password = String(fd.get('password') || '');
   const confirm = String(fd.get('confirm_password') || '');
   const token = String(fd.get('token') || '');
-  if (password.length < 8 || password.length > 256 || password !== confirm) {
-    throw new Error('Passwords must match and contain 8–256 characters.');
-  }
+  const passwordError = authPasswordError(password);
+  if (passwordError) throw new Error(passwordError);
+  if (password !== confirm) throw new Error('Your password confirmation does not match.');
   if (token.length < 20) throw new Error('This password reset link is missing or expired. Request another reset email.');
   const button = form.querySelector('[type="submit"]');
-  if (button) { button.disabled = true; button.textContent = 'Updating password…'; }
+  const label = 'Update password';
+  if (button) {
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.textContent = 'Updating password…';
+    button.setAttribute('aria-busy', 'true');
+  }
   try {
     await api('/api/auth/reset', {
       method: 'POST',
@@ -1221,30 +1389,55 @@ async function handlePasswordUpdate(form) {
     toast('Your password has been updated. Sign in with your new password.', 'success', 6500);
     window.location.assign('/account');
   } finally {
-    if (button?.isConnected) { button.disabled = false; button.textContent = 'Update password'; }
+    if (button?.isConnected) {
+      button.disabled = false;
+      button.classList.remove('is-loading');
+      button.removeAttribute('aria-busy');
+      button.textContent = label;
+    }
   }
 }
-
 async function handleReset(form) {
   const email = String(new FormData(form).get('email') || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    const error = form.querySelector('[data-reset-error]');
-    if (error) { error.textContent = 'Enter a valid email address.'; error.hidden = false; }
+  const error = form.querySelector('[data-reset-error]');
+  const status = form.querySelector('#reset-status');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    if (error) {
+      error.textContent = 'Enter a valid email address.';
+      error.hidden = false;
+    }
     form.querySelector('[name="email"]')?.focus();
     return;
   }
+  if (error) error.hidden = true;
   const button = form.querySelector('[type="submit"]');
-  if (button) { button.disabled = true; button.textContent = 'Sending…'; }
+  const label = 'Send reset email';
+  if (button) {
+    button.disabled = true;
+    button.classList.add('is-loading');
+    button.textContent = 'Sending…';
+    button.setAttribute('aria-busy', 'true');
+  }
   try {
     await api('/api/auth/forgot', { method: 'POST', body: JSON.stringify({ email }) });
-    const status = $('#reset-status');
-    if (status) status.textContent = 'If an account matches that email, a secure password reset link has been sent.';
-    toast('Password reset request received.', 'success');
+    if (status) status.textContent = 'If an account matches that address, a secure reset link has been requested. Check your inbox and Spam folder. You can request another link in 60 seconds.';
+    if (button) startAuthCooldown(button, 60, label);
+    toast('Password reset request submitted.', 'success');
+  } catch (requestError) {
+    const message = requestError instanceof TypeError || !requestError.status
+      ? 'Network connection failed. Check your connection and try again.'
+      : (requestError.message || 'The reset email could not be sent. Please try again.');
+    if (status) status.textContent = message;
+    if (button) {
+      button.disabled = false;
+      button.textContent = label;
+      button.removeAttribute('aria-busy');
+    }
+    throw new Error(message);
   } finally {
-    if (button?.isConnected) { button.disabled = false; button.textContent = 'Send reset email'; }
+    button?.classList.remove('is-loading');
   }
 }
-
 async function refreshUser() {
   state.user = null;
   state.profile = null;
@@ -1548,22 +1741,37 @@ async function openCheckout() {
   ).join('');
   const body = '<div>' + items + '<div class="cart-total-row"><strong>Order total</strong><strong class="gold">' +
     money(total) + '</strong></div><h3>Review your licence terms</h3>' + termsMarkup + '</div>' +
-    '<form id="checkout-form"><div class="form-grid">' +
+    '<form id="checkout-form" novalidate><div class="form-grid">' +
     '<div class="form-field full"><label for="checkout-buyer-name">Full legal name *</label><input id="checkout-buyer-name" name="buyer_name" required minlength="2" maxlength="120" autocomplete="name" value="' +
     esc(state.profile?.full_name || state.user.user_metadata?.full_name || '') + '"></div>' +
     '<div class="form-field full"><label for="checkout-signature">Type your name as your electronic signature *</label><input id="checkout-signature" name="signature" required minlength="2" maxlength="120" autocomplete="name" placeholder="Full name" value="' +
     esc(state.profile?.full_name || '') + '"></div>' +
-    '<div class="form-field full"><label class="checkbox-row"><input name="accept" type="checkbox" required> I have read and agree to the selected licence terms and WEMABEATZ terms. I understand that the licence is issued after verified payment.</label></div>' +
+    '<div class="form-field full"><label class="checkbox-row checkout-terms-consent"><input name="accept" type="checkbox" required> <span>I agree to the selected beat licence, the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. I understand that the licence is issued after verified payment.</span></label><p class="field-error" data-checkout-terms-error hidden>You must check this box before placing your order.</p></div>' +
     '<div class="form-field full"><label for="checkout-payment-method">Payment method</label><select id="checkout-payment-method" name="payment_method" required>' + options + '</select></div>' +
     '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Create order and continue ' + icon('arrow',13) + '</button></div></div></form>' +
     '<p class="form-help" id="checkout-status">Your order remains pending until the payment is checked and approved by WEMABEATZ. No browser redirect or screenshot automatically marks an order as paid.</p>';
   closeDrawer();
   showModal('Secure checkout',body);
+  const checkoutForm = $('#checkout-form');
+  checkoutForm?.addEventListener('change', event => {
+    if (event.target?.name === 'accept' && event.target.checked) {
+      const error = checkoutForm.querySelector('[data-checkout-terms-error]');
+      if (error) error.hidden = true;
+      event.target.removeAttribute('aria-invalid');
+    }
+  });
 }
 
 async function handleCheckout(form) {
   const fd = new FormData(form);
-  if (!fd.get('accept')) throw new Error('Please accept the licence terms before continuing.');
+  const accepted = fd.get('accept') === 'on';
+  const acceptanceError = form.querySelector('[data-checkout-terms-error]');
+  if (!accepted) {
+    if (acceptanceError) acceptanceError.hidden = false;
+    form.querySelector('[name="accept"]')?.focus();
+    throw new Error('You must check the Terms & Conditions, Privacy Policy and licence agreement box before placing your order.');
+  }
+  if (acceptanceError) acceptanceError.hidden = true;
   const method = String(fd.get('payment_method') || '');
   const enabled = state.manualPaymentSettings?.[method]?.enabled === true;
   if (!['ecocash','paypal','western_union'].includes(method) || !enabled) {
@@ -1576,8 +1784,8 @@ async function handleCheckout(form) {
       buyer_name: String(fd.get('buyer_name') || ''),
       buyer_signature_name: String(fd.get('signature') || ''),
       terms_version: CONFIG.termsVersion,
-      accepted: true,
-      terms_accepted: true,
+      accepted,
+      terms_accepted: accepted,
       bulk_pack_code: storageGet('wb-cart-pack') || null
     })
   });
@@ -1585,7 +1793,6 @@ async function handleCheckout(form) {
   closeModal();
   openManualPayment(order, method);
 }
-
 function openManualPayment(order, method) {
   const config = state.manualPaymentSettings?.[method];
   if (!config || config.enabled !== true) throw new Error('This payment method is not currently available.');
@@ -1679,7 +1886,7 @@ async function submitManualProof(form) {
     throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
   }
   const button = form.querySelector('[type="submit"]');
-  if (button) { button.disabled = true; button.textContent = 'Uploading proof…'; }
+  if (button) { button.disabled = true; button.textContent = 'Uploading proof…'; button.setAttribute('aria-busy','true'); }
   try {
     await uploadD1R2File(file, 'payment-proofs', 'proof', orderId);
     const result = await api('/api/commerce/orders/' + encodeURIComponent(orderId) + '/payment', {
@@ -1691,32 +1898,40 @@ async function submitManualProof(form) {
     storageRemove('wb-cart-pack');
     saveCart();
     closeModal();
+    const emailNote = result.email_sent === true
+      ? ' An order confirmation email was sent. Check your inbox and Spam folder.'
+      : ' The order was saved, but its confirmation email could not be delivered yet. Your order remains in the review queue.';
     showModal('Payment submitted for review', '<span class="success-mark">✓</span><h3>Payment details received.</h3><p class="muted">Order ' +
-      esc(result.order_code || orderId) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.</p>' +
+      esc(result.order_code || orderId) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.' + esc(emailNote) + '</p>' +
       '<a class="btn btn-primary" href="/account" data-link>View my account</a>');
-    toast('Payment submitted. Your order is Pending Approval.', 'success');
+    toast(result.email_sent === true ? 'Payment submitted. Confirmation email sent.' : 'Payment submitted. Email confirmation unavailable.', result.email_sent === true ? 'success' : 'warning');
   } finally {
-    if (button?.isConnected) { button.disabled = false; button.textContent = 'Submit payment details'; }
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Submit payment details'; button.removeAttribute('aria-busy'); }
   }
 }
-
 async function reviewManualPayment(orderId, approve) {
   if (!state.isAdmin) throw new Error('Administrator access is required.');
   if (!orderId) throw new Error('The order reference is missing.');
+  let result;
   if (approve) {
-    await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/approve', { method: 'POST', body: JSON.stringify({}) });
+    result = await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/approve', { method: 'POST', body: JSON.stringify({}) });
   } else {
     const note = window.prompt('Reason for rejecting this proof (at least 5 characters):', 'Payment could not be verified. Please contact support.');
     if (!note || note.trim().length < 5) throw new Error('A clear rejection reason of at least five characters is required.');
-    await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/reject', {
+    result = await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/reject', {
       method: 'POST',
       body: JSON.stringify({ reason: note.trim() })
     });
   }
   await loadAdminTab();
-  toast(approve ? 'Payment confirmed. The official receipt and licence have been issued.' : 'Payment proof rejected.', 'success');
+  const completed = approve
+    ? 'Payment confirmed. The official receipt and licence have been issued.'
+    : 'Payment proof rejected.';
+  toast(result.email_sent === true
+    ? completed + ' Customer email sent.'
+    : completed + ' Customer email could not be delivered; the update is saved in the Account Inbox.',
+    result.email_sent === true ? 'success' : 'warning', 7000);
 }
-
 function closeDrawer() {
   const layer = $('#cart-drawer');
   const wasOpen = Boolean(layer?.classList.contains('open'));
@@ -1814,13 +2029,14 @@ async function submitCollab(form) {
     request_type: String(fd.get('request_type') || '').trim(),
     details: String(fd.get('details') || '').trim()
   };
-  await api('/api/collabs', { method: 'POST', body: JSON.stringify(payload) });
+  const result = await api('/api/collabs', { method: 'POST', body: JSON.stringify(payload) });
   form.reset();
   const status = $('#collab-status');
-  if (status) status.textContent = 'Your request has been received. WEMABEATZ will contact you using the email provided.';
-  toast('Collaboration request received.', 'success');
+  if (status) status.textContent = result.email_notifications_sent
+    ? 'Your request was received. WEMABEATZ sent an email confirmation to the provided address.'
+    : 'Your request was saved successfully. Email confirmation is temporarily unavailable; WEMABEATZ can still review the saved request.';
+  toast(result.email_notifications_sent ? 'Collaboration request received and email confirmed.' : 'Collaboration request saved; email confirmation unavailable.', result.email_notifications_sent ? 'success' : 'warning', 6500);
 }
-
 function editBeat(beatId) {
   const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
   if(!beat) return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
@@ -2433,16 +2649,31 @@ document.addEventListener('click', async event => {
     else if(action==='close-modal') closeModal();
     else if(action==='auth-tab') openAuth(button.dataset.tab);
     else if(action==='google-login') {
-      button.disabled = true;
-      button.setAttribute('aria-busy', 'true');
+      const authForm = $('#auth-form');
+      const signupMode = Boolean(authForm?.querySelector('[name="confirm_password"]'));
+      let termsQuery = '';
+      if (signupMode) {
+        const terms = authForm.querySelector('[name="terms"]');
+        if (!terms?.checked) {
+          setAuthFieldError(authForm, 'terms', 'You must agree to the Terms & Conditions and Privacy Policy before creating a Google account.');
+          terms?.focus();
+          return;
+        }
+        termsQuery = '&terms_accepted=true&terms_version=' + encodeURIComponent(CONFIG.termsVersion);
+      }
       const nextPath = window.location.pathname + window.location.search;
-      window.location.assign('/api/auth/google?next=' + encodeURIComponent(nextPath));
+      button.disabled = true;
+      button.classList.add('is-loading');
+      button.setAttribute('aria-busy', 'true');
+      window.location.assign('/api/auth/google?next=' + encodeURIComponent(nextPath) + termsQuery);
       return;
+    }
+    else if(action==='resend-verification') {
+      await resendVerificationEmail(button.dataset.email || state.user?.email, button);
     }
     else if(action==='forgot-password') forgotPassword();
     else if(action==='resend-otp') {
-      await api('/api/auth/resend-verification', { method: 'POST', body: JSON.stringify({}) });
-      toast('Verification email requested again.','success');
+      await resendVerificationEmail(state.user?.email, button);
     }
     else if(action==='password-reset') {
       const email=state.user?.email;
@@ -2451,9 +2682,17 @@ document.addEventListener('click', async event => {
       toast('If the account is registered, a password reset email has been sent.','success',6500);
     }
     else if(action==='logout') {
-      await api('/api/auth/logout',{method:'POST',body:JSON.stringify({})});
-      state.user=null;state.profile=null;state.isAdmin=false;state.notifications=[];state.favourites=new Set();state.likes=new Set();
-      closeTransientOverlays();renderPage();toast('You have signed out.','success');
+      let serverCleared = false;
+      try {
+        await api('/api/auth/logout',{method:'POST',body:JSON.stringify({})});
+        serverCleared = true;
+      } catch (logoutError) {
+        console.warn('[WEMABEATZ] Server logout could not be confirmed; clearing local account state.', { status: logoutError?.status || 0 });
+      } finally {
+        state.user=null;state.profile=null;state.isAdmin=false;state.accountSuspended=false;state.notifications=[];state.favourites=new Set();state.likes=new Set();
+        closeTransientOverlays();renderPage();
+      }
+      toast(serverCleared ? 'You have signed out.' : 'This device has been signed out locally, but the server could not confirm session revocation. Refresh after reconnecting.', serverCleared ? 'success' : 'warning', 6500);
     }
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
@@ -2522,7 +2761,19 @@ document.addEventListener('submit', async event=>{
     if(form.id==='verify-form') {event.preventDefault();await handleVerify(form);}
     if(form.id==='reset-form') {event.preventDefault();await handleReset(form);}
     if(form.id==='password-update-form') {event.preventDefault();await handlePasswordUpdate(form);}
-    if(form.id==='checkout-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Creating order…';try{await handleCheckout(form);}finally{btn.disabled=false;btn.textContent='Create order and continue';}}
+    if(form.id==='checkout-form') {
+      event.preventDefault();
+      if (form.dataset.submitting === 'true') return;
+      form.dataset.submitting = 'true';
+      const btn = form.querySelector('[type=submit]');
+      if (btn) { btn.disabled = true; btn.classList.add('is-loading'); btn.setAttribute('aria-busy','true'); btn.textContent='Creating order…'; }
+      try {
+        await handleCheckout(form);
+      } finally {
+        form.dataset.submitting = 'false';
+        if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.textContent='Create order and continue'; }
+      }
+    }
     if(form.id==='collab-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting…';try{await submitCollab(form);}finally{btn.disabled=false;btn.textContent='Submit project enquiry';}}
     if(form.id==='admin-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Uploading…';try{await adminUpload(form);}finally{btn.disabled=false;btn.textContent='Upload and publish beat';}}
     if(form.id==='order-beat-media-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');if(btn){btn.disabled=true;btn.textContent='Uploading…';}try{await saveOrderDeliveryMedia(form);}finally{if(btn?.isConnected){btn.disabled=false;btn.textContent='Upload and attach to order';}}}
@@ -2616,9 +2867,18 @@ function authCallbackPage() {
 }
 
 function showPasswordRecoveryForm(token = '') {
-  showModal('Set a new password', '<form id="password-update-form"><input type="hidden" name="token" value="' + esc(token) + '"><div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div><div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="8" maxlength="256" autocomplete="new-password" required></div><button class="btn btn-primary btn-block" type="submit">Update password</button><p class="form-help">Choose at least eight characters. Your password will be saved securely to your WEMABEATZ D1 account.</p></form>');
+  const missingToken = String(token || '').length < 20;
+  const errorMarkup = missingToken
+    ? '<div class="notice" role="alert">This password reset link is missing or invalid. Request a new reset email from the Sign in screen.</div>'
+    : '';
+  const body = '<form id="password-update-form" novalidate><input type="hidden" name="token" value="' + esc(token) + '">' + errorMarkup +
+    '<div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>' +
+    '<div class="auth-password-rules"><span>10+ characters</span><span>Uppercase</span><span>Lowercase</span><span>Number</span></div>' +
+    '<div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>' +
+    '<p class="field-error" data-password-update-error hidden></p><button class="btn btn-primary btn-block" type="submit"' + (missingToken ? ' disabled' : '') + '>Update password</button>' +
+    '<p class="form-help" role="status">Use at least 10 characters with uppercase, lowercase and a number. The reset link expires after one hour.</p></form>';
+  showModal('Set a new password', body);
 }
-
 async function init() {
   const app = $('#app');
   try {
@@ -2661,6 +2921,21 @@ async function init() {
 
     await refreshCatalog();
     renderPage();
+
+    const currentUrl = new URL(window.location.href);
+    const verifiedStatus = currentUrl.searchParams.get('verified');
+    const oauthStatus = currentUrl.searchParams.get('oauth');
+    if (verifiedStatus || oauthStatus) {
+      history.replaceState({}, '', location.pathname + location.hash);
+      if (verifiedStatus === '1') toast('Your email is verified. Notifications, Receipts, Account Inbox and Checkout are now unlocked.', 'success', 7000);
+      else if (verifiedStatus === 'expired') toast('That verification link is invalid or expired. Sign in and request a new verification email.', 'warning', 7000);
+      if (oauthStatus === 'cancelled') toast('Google sign-in was cancelled. You can try again or use email and password.', 'info', 6500);
+      else if (oauthStatus === 'terms_required') {
+        toast('Accept the Terms & Conditions and Privacy Policy before creating a Google account.', 'warning', 7000);
+        openAuth('signup');
+      } else if (oauthStatus === 'not_configured') toast('Google sign-in is not configured on this deployment. Use email and password.', 'error', 7000);
+      else if (oauthStatus && oauthStatus !== 'cancelled') toast('Google sign-in could not complete. Please try again.', 'error', 6500);
+    }
 
     if (state.pendingPasswordRecovery) {
       state.pendingPasswordRecovery = false;

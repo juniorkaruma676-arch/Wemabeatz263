@@ -72,23 +72,102 @@ export function securityNoticeEmail(env, user, message) {
   return { subject: 'WemaBeatz263 account security notice', html, text: message + '. Contact support: wemabeatz263@gmail.com' };
 }
 
-export async function sendEmail(env, { to, subject, html, text }) {
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
-    return { sent: false, reason: 'not_configured' };
-  }
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      authorization: 'Bearer ' + env.RESEND_API_KEY,
-      'content-type': 'application/json'
+export function collaborationEmails(env, request) {
+  const sender = String(env.ADMIN_EMAIL || 'wemabeatz263@gmail.com').trim().toLowerCase();
+  const adminHtml = frame(
+    'New collaboration request',
+    'A new WEMABEATZ collaboration enquiry was received.',
+    '<p style="color:#d8d2c5;line-height:1.7">A new project enquiry was submitted through WEMABEATZ.</p>' +
+      '<p style="color:#d8d2c5;line-height:1.7"><strong>Name:</strong> ' + escapeHtml(request.name) +
+      '<br><strong>Email:</strong> ' + escapeHtml(request.email) +
+      '<br><strong>Country:</strong> ' + escapeHtml(request.country || 'Not provided') +
+      '<br><strong>Project:</strong> ' + escapeHtml(request.request_type) + '</p>' +
+      '<p style="color:#d8d2c5;line-height:1.7;white-space:pre-wrap">' + escapeHtml(request.details) + '</p>' +
+      button('mailto:' + encodeURIComponent(request.email), 'Reply to requester'),
+    env
+  );
+  const requesterHtml = frame(
+    'Your collaboration enquiry was received',
+    'WEMABEATZ has saved your project enquiry.',
+    '<p style="color:#d8d2c5;line-height:1.7">Hi ' + escapeHtml(request.name) +
+      ', your project enquiry has been received by WEMABEATZ. We will review the details and reply using this email address.</p>' +
+      '<p style="color:#d8d2c5;line-height:1.7"><strong>Project type:</strong> ' + escapeHtml(request.request_type) +
+      '<br><strong>Reference:</strong> ' + escapeHtml(request.request_id) + '</p>' +
+      button(siteUrl(env) + '/contact', 'Contact WEMABEATZ'),
+    env
+  );
+  return {
+    admin: {
+      to: sender,
+      subject: 'New WEMABEATZ collaboration request — ' + request.request_type,
+      html: adminHtml,
+      text: 'New collaboration request ' + request.request_id + '\nName: ' + request.name +
+        '\nEmail: ' + request.email + '\nCountry: ' + (request.country || 'Not provided') +
+        '\nProject: ' + request.request_type + '\n\n' + request.details
     },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, html, text, reply_to: env.EMAIL_REPLY_TO || 'wemabeatz263@gmail.com' })
-  });
-  const responseBody = await response.json().catch(() => ({}));
+    requester: {
+      to: request.email,
+      subject: 'WEMABEATZ received your collaboration enquiry',
+      html: requesterHtml,
+      text: 'Hi ' + request.name + ', your WEMABEATZ collaboration request ' + request.request_id +
+        ' has been received. We will reply using this email address.'
+    }
+  };
+}
+
+export async function sendEmail(env, { to, subject, html, text }) {
+  if (!String(env.RESEND_API_KEY || '').trim() || !String(env.EMAIL_FROM || '').trim()) {
+    throw Object.assign(new Error('Transactional email is not configured. Add RESEND_API_KEY and EMAIL_FROM in Cloudflare Pages Production.'), {
+      status: 503,
+      code: 'EMAIL_NOT_CONFIGURED'
+    });
+  }
+  const recipient = String(to || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+    throw Object.assign(new Error('The email recipient address is invalid.'), { status: 400, code: 'EMAIL_RECIPIENT_INVALID' });
+  }
+  if (!String(subject || '').trim() || !String(html || '').trim() || !String(text || '').trim()) {
+    throw Object.assign(new Error('The transactional email is missing required content.'), { status: 500, code: 'EMAIL_CONTENT_INVALID' });
+  }
+  let response;
+  try {
+    response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + env.RESEND_API_KEY,
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM,
+        to: [recipient],
+        subject,
+        html,
+        text,
+        reply_to: env.EMAIL_REPLY_TO || 'wemabeatz263@gmail.com'
+      })
+    });
+  } catch (error) {
+    console.error('[WEMABEATZ] Transactional email provider request failed:', { code: 'EMAIL_PROVIDER_NETWORK' });
+    throw Object.assign(new Error('The email provider could not be reached. Check your network and try again.'), {
+      status: 502,
+      code: 'EMAIL_PROVIDER_NETWORK'
+    });
+  }
+  let responseBody = {};
+  try {
+    responseBody = await response.json();
+  } catch (error) {
+    responseBody = {};
+  }
   if (!response.ok) {
-    const error = new Error('Branded email delivery failed with provider status ' + response.status + '.');
-    error.status = 502;
-    throw error;
+    console.error('[WEMABEATZ] Transactional email provider rejected a message:', {
+      status: response.status,
+      provider_code: String(responseBody?.name || responseBody?.code || 'provider_error').slice(0, 80)
+    });
+    throw Object.assign(new Error('The email provider rejected the message. Verify the sender domain and email configuration.'), {
+      status: response.status === 429 ? 503 : 502,
+      code: 'EMAIL_PROVIDER_REJECTED'
+    });
   }
   return { sent: true, id: responseBody.id || null };
 }

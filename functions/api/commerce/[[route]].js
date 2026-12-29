@@ -3,6 +3,7 @@ import { auditD1, requireD1Admin, requireD1User } from '../../_shared/d1-auth.js
 import { orderReceivedEmail, paymentApprovedEmail, orderRejectedEmail, sendEmail } from '../../lib/email.js';
 
 const PAYMENT_METHODS = new Set(['ecocash', 'paypal', 'western_union']);
+const TERMS_VERSION = '2026-12-26-v1';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = cents => '$' + (Number(cents || 0) / 100).toFixed(2);
 const docCode = (prefix, year, n) => prefix + '-' + year + '-' + String(n).padStart(4, '0');
@@ -46,13 +47,13 @@ async function getInstructions(env) {
 async function createOrder(request, env) {
   const user = await requireD1User(request, env);
   const body = await readJson(request, 64000);
-  if (body.accepted !== true || body.terms_accepted !== true) return errorJson('Accept the WEMABEATZ terms and licence agreement before placing the order.', 400);
+  if (body.accepted !== true || body.terms_accepted !== true) return errorJson('Accept the WEMABEATZ Terms, Privacy Policy and licence agreement before placing the order.', 400);
   const buyerName = String(body.buyer_name || '').trim();
   const signature = String(body.buyer_signature_name || body.signature || '').trim();
   const termsVersion = String(body.terms_version || '').trim();
   if (buyerName.length < 2 || buyerName.length > 160 || signature.length < 2 || signature.length > 160) return errorJson('Enter your legal name and type your name as your digital signature.', 400);
   if (buyerName.toLowerCase() !== signature.toLowerCase()) return errorJson('Your digital signature must match your legal name.', 400);
-  if (!termsVersion || termsVersion.length > 80) return errorJson('The current terms version is missing. Refresh checkout.', 400);
+  if (termsVersion !== TERMS_VERSION) return errorJson('The Terms and Privacy version has changed. Refresh checkout and review the current policy before placing the order.', 409);
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) return errorJson('Select between 1 and 50 beats.', 400);
 
   const items = [];
@@ -88,9 +89,10 @@ async function createOrder(request, env) {
 
   const id = crypto.randomUUID();
   const orderCode = 'WMZ-ORD-' + new Date().getUTCFullYear() + '-' + randomSuffix();
+  const acceptedAt = new Date().toISOString();
   const snapshot = JSON.stringify({
-    terms_version: termsVersion,
-    accepted_at: new Date().toISOString(),
+    terms_version: TERMS_VERSION,
+    accepted_at: acceptedAt,
     buyer_name: buyerName,
     buyer_signature_name: signature,
     items: items.map(item => ({
@@ -100,8 +102,10 @@ async function createOrder(request, env) {
     }))
   });
   const batch = [
-    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\'pending_payment\',?,?,?,?,?,?)')
-      .bind(id, orderCode, user.id, total, buyerName, signature, termsVersion, snapshot, pack?.code || null)
+    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_accepted_at,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\'pending_payment\',?,?,?,?,?,?,?)')
+      .bind(id, orderCode, user.id, total, buyerName, signature, TERMS_VERSION, acceptedAt, snapshot, pack?.code || null),
+    env.DB.prepare('UPDATE users SET terms_version=?,terms_accepted_at=?,updated_at=? WHERE id=?')
+      .bind(TERMS_VERSION, acceptedAt, acceptedAt, user.id)
   ];
   for (const item of items) {
     batch.push(env.DB.prepare(
@@ -146,11 +150,13 @@ async function submitPayment(request, env, orderId) {
   if (Number(updated.meta?.changes || 0) !== 1) return errorJson('This order cannot accept another payment submission.', 409);
   const order = await env.DB.prepare('SELECT o.id,o.order_code,o.total_cents,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(orderId).first();
   const itemResult = await env.DB.prepare('SELECT beat_title AS title,license_name AS licence_name FROM order_items WHERE order_id=? ORDER BY rowid').bind(orderId).all();
+  let emailSent = false;
   try {
     const mail = orderReceivedEmail(env, { ...order, payment_method: method, customer_reference: reference, items: itemResult.results || [] });
-    await sendEmail(env, { to: order.email, ...mail });
+    const delivery = await sendEmail(env, { to: order.email, ...mail });
+    emailSent = delivery.sent === true;
   } catch (error) {
-    console.error('[WEMABEATZ] Pending order email could not be sent:', { order_id: orderId });
+    console.error('[WEMABEATZ] Pending order email could not be sent:', { order_id: orderId, status: error?.status || 502 });
   }
   await env.DB.batch([
     env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_pending\',?,?)')
@@ -160,7 +166,7 @@ async function submitPayment(request, env, orderId) {
     env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
       .bind(crypto.randomUUID(), user.id, 'payment.submitted', 'order', orderId, JSON.stringify({ payment_method: method, reference }))
   ]);
-  return json({ success: true, status: 'pending_approval', order_code: order.order_code });
+  return json({ success: true, status: 'pending_approval', order_code: order.order_code, email_sent: emailSent });
 }
 
 async function userOrders(env, user) {
@@ -298,13 +304,15 @@ async function approveOrder(env, admin, id) {
   ];
   const batch = await env.DB.batch(statements);
   if (Number(batch[0]?.meta?.changes || 0) !== 1) return errorJson('This order was already processed by another administrator.', 409);
+  let emailSent = false;
   try {
     const mail = paymentApprovedEmail(env, { ...order, receipt_number: receiptNumber, licence_number: licenceNumber, first_beat_title: items[0].beat_title });
-    await sendEmail(env, { to: order.email, ...mail });
+    const delivery = await sendEmail(env, { to: order.email, ...mail });
+    emailSent = delivery.sent === true;
   } catch (error) {
-    console.error('[WEMABEATZ] Approved order email could not be delivered:', { order_id: id });
+    console.error('[WEMABEATZ] Approved order email could not be delivered:', { order_id: id, status: error?.status || 502 });
   }
-  return json({ success: true, status: 'approved', receipt_number: receiptNumber, licence_number: licenceNumber });
+  return json({ success: true, status: 'approved', receipt_number: receiptNumber, licence_number: licenceNumber, email_sent: emailSent });
 }
 
 async function rejectOrder(request, env, admin, id) {
@@ -322,13 +330,15 @@ async function rejectOrder(request, env, admin, id) {
     env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(), order.user_id, 'Payment needs attention', reason, '/account#inbox'),
     env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,\'order.rejected\',\'order\',?,?)').bind(crypto.randomUUID(), admin.id, id, JSON.stringify({ reason }))
   ]);
+  let emailSent = false;
   try {
     const mail = orderRejectedEmail(env, { ...order, rejection_reason: reason });
-    await sendEmail(env, { to: order.email, ...mail });
+    const delivery = await sendEmail(env, { to: order.email, ...mail });
+    emailSent = delivery.sent === true;
   } catch (error) {
-    console.error('[WEMABEATZ] Rejected order email could not be delivered:', { order_id: id });
+    console.error('[WEMABEATZ] Rejected order email could not be delivered:', { order_id: id, status: error?.status || 502 });
   }
-  return json({ success: true, status: 'rejected' });
+  return json({ success: true, status: 'rejected', email_sent: emailSent });
 }
 
 export async function onRequest({ request, env }) {

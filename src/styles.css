@@ -1298,3 +1298,19 @@ input,select,textarea{font-size:16px}
 @media(max-width:760px){
   #player-bar .player-expand{display:grid!important;place-items:center}
 }
+
+/* Phase 1 authentication feedback and consent controls */
+.auth-password-rules{display:flex;flex-wrap:wrap;gap:7px;margin:2px 0 10px}
+.auth-password-rules span{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px;font-weight:750}
+.auth-password-rules span:before{content:"•";color:var(--muted)}
+.auth-password-rules span.is-valid{border-color:rgba(90,170,110,.5);color:var(--text)}
+.auth-password-rules span.is-valid:before{content:"✓";color:#4eae71}
+.auth-verification-banner{margin-top:14px}
+.auth-verification-banner .notice,.auth-verification-screen .notice{padding:15px;line-height:1.65}
+.auth-verification-screen{display:grid;gap:14px}
+.auth-terms-consent,.checkout-terms-consent{align-items:flex-start;gap:10px;line-height:1.65}
+.checkout-terms-consent input[type="checkbox"]{flex:0 0 20px;width:20px;height:20px;margin:2px 0 0;accent-color:var(--gold)}
+.auth-submit-btn.is-loading,.btn.is-loading{cursor:wait;opacity:.88;transform:none}
+.auth-submit-btn.is-loading:after,.btn.is-loading:after{content:"";display:inline-block;width:14px;height:14px;margin-left:9px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:wbz-spin .75s linear infinite;vertical-align:middle}
+.auth-submit-btn[disabled],.btn[disabled]{cursor:not-allowed;opacity:.72}
+@media(prefers-reduced-motion:reduce){.auth-submit-btn.is-loading:after,.btn.is-loading:after{animation:none;border-right-color:currentColor}}
