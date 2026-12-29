@@ -138,14 +138,16 @@ try {
   await page.locator('#cart-drawer [data-action="checkout"]').click();
   await page.locator('#cart-terms-error').waitFor({ state: 'visible' });
   const cartLicense = page.locator('#cart-drawer [data-cart-license]');
-  if (await cartLicense.count()) {
-    const premium = await cartLicense.locator('option').evaluateAll(options => options.find(option => /premium/i.test(option.textContent || ''))?.value || '');
-    if (premium) {
-      await cartLicense.selectOption(premium);
-      await page.waitForFunction(() => JSON.parse(localStorage.getItem('wb-cart') || '[]')[0]?.license_id === document.querySelector('[data-cart-license]')?.value);
-    }
-  }
+  assert.equal(await cartLicense.count(), 1, 'A saleable beat with licences must expose a cart licence selector.');
+  const originalPrice = await page.evaluate(() => JSON.parse(localStorage.getItem('wb-cart') || '[]')[0]?.price_cents);
+  const premium = await cartLicense.locator('option').evaluateAll(options => options.find(option => /premium/i.test(option.textContent || ''))?.value || '');
+  assert.ok(premium, 'Premium licence option must be available for this test beat.');
+  await cartLicense.selectOption(premium);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('wb-cart') || '[]')[0]?.license_id === document.querySelector('[data-cart-license]')?.value);
   const cartBeforeRefresh = await page.evaluate(() => JSON.parse(localStorage.getItem('wb-cart') || '[]'));
+  assert.notEqual(Number(cartBeforeRefresh[0].price_cents), Number(originalPrice), 'Changing the licence must update the stored unit price.');
+  const subtotalText = await page.locator('#cart-subtotal').textContent();
+  assert.ok(subtotalText && subtotalText.includes((Number(cartBeforeRefresh[0].price_cents) / 100).toFixed(2)), 'Displayed subtotal must match the selected licence.');
   assert.equal(cartBeforeRefresh.length, 1, 'Cart must contain the selected beat.');
   assert.ok(Number(cartBeforeRefresh[0].price_cents) >= 0);
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -154,9 +156,14 @@ try {
   assert.equal(await page.locator('#cart-items .cart-row').count(), 1, 'Cart line must survive refresh.');
   await page.locator('#cart-drawer [data-action="remove-cart"]').click();
   assert.equal(await page.locator('#cart-items .cart-row').count(), 0);
-  await page.locator('#cart-drawer [data-action="clear-cart"]').waitFor({ state: 'visible' });
   await page.locator('#cart-drawer [data-action="close-cart"]').click();
-  record('Cart requires Terms consent, edits licence, persists, updates subtotal and removes items');
+  await page.locator('[data-action="buy-beat-license"]').first().click();
+  await page.locator('#cart-drawer.open').waitFor({ state: 'visible' });
+  await page.locator('#cart-drawer [data-action="clear-cart"]').click();
+  assert.equal(await page.locator('#cart-items .cart-row').count(), 0);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('wb-cart') || '[]')), [], 'Clear cart must empty persisted cart state.');
+  await page.locator('#cart-drawer [data-action="close-cart"]').click();
+  record('Cart requires Terms consent, edits licence, persists, recalculates subtotal, removes item and clears basket');
 
   await page.goto(baseUrl + '/collab', { waitUntil: 'domcontentloaded' });
   await page.locator('#collab-form').waitFor({ state: 'visible' });
