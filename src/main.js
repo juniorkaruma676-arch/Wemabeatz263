@@ -128,9 +128,8 @@ const ModalLockManager = (() => {
 
     const previousScroll = savedScrollY;
     savedScrollY = 0;
-    const needsScrollRestore = fixedBodyLock;
     fixedBodyLock = false;
-    if (!needsScrollRestore) return;
+    // Restore the previous viewport for mouse, touch and keyboard users.
     const restoreScrollPosition = () => {
       if (owners.length > 0) return;
       const root = document.documentElement;
@@ -265,7 +264,33 @@ function updateCartTotals() {
 function updateCartCount() { const count=$('#cart-count'); if(count){count.textContent=String(state.cart.length);count.setAttribute('aria-label',`${state.cart.length} item${state.cart.length===1?'':'s'} in cart`);} }
 function updateCartDrawerState() { const empty=state.cart.length===0; const items=$('#cart-items'); if(items) items.innerHTML=renderCartItems(); ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); updateCartTotals(); }
 function applyTheme(theme) { state.theme=safeTheme(theme); document.documentElement.dataset.theme=state.theme; storageSet('wb-theme',state.theme); }
-function availableGenres() { const map=new Map(); [...BEAT_GENRES,...currentCatalogue().map(t=>t.genre).filter(Boolean)].forEach(v=>{const label=String(v).trim(),key=label.toLocaleLowerCase();if(label&&!map.has(key))map.set(key,label);});return [...map.values()]; }
+function genreCounts() {
+  const counts = new Map();
+  currentCatalogue().forEach(track => {
+    const label = String(track.genre || '').trim();
+    if (!label) return;
+    const key = label.toLocaleLowerCase();
+    if (counts.has(key)) counts.get(key).count += 1;
+    else counts.set(key, { label, count: 1 });
+  });
+  return [...counts.values()].sort((a, b) => {
+    const aOrder = BEAT_GENRES.findIndex(value => value.toLocaleLowerCase() === a.label.toLocaleLowerCase());
+    const bOrder = BEAT_GENRES.findIndex(value => value.toLocaleLowerCase() === b.label.toLocaleLowerCase());
+    if (aOrder >= 0 && bOrder >= 0) return aOrder - bOrder;
+    if (aOrder >= 0) return -1;
+    if (bOrder >= 0) return 1;
+    return a.label.localeCompare(b.label);
+  });
+}
+function availableGenres() { return genreCounts().map(item => item.label); }
+function genreFilterMarkup() {
+  const genres = genreCounts();
+  const total = genres.reduce((sum, item) => sum + item.count, 0);
+  return '<div class="feed-tabs genre-filter" style="margin-bottom:12px">' +
+    '<button type="button" class="chip ' + (state.genre === 'All' ? 'active' : '') + '" data-action="genre" data-genre="All">All Beats (' + total + ')</button>' +
+    genres.map(item => '<button type="button" class="chip ' + (state.genre.toLocaleLowerCase() === item.label.toLocaleLowerCase() ? 'active' : '') + '" data-action="genre" data-genre="' + esc(item.label) + '">' + esc(item.label) + ' (' + item.count + ')</button>').join('') +
+    '</div>';
+}
 applyTheme(state.theme);
 
 const navItems = [
@@ -394,6 +419,15 @@ function currentCatalogue() {
   return [...linkedManual, ...videos.filter(v => !manual.some(b => b.youtube_video_id === v.youtube_video_id))];
 }
 
+function formatBpm(value) {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (!raw || /^(?:null|undefined|nan)$/i.test(raw)) return null;
+  const bpm = Number(raw);
+  if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240) return null;
+  return bpm + ' BPM';
+}
+
 function formatMusicalKey(value) {
   const raw = String(value || '').trim();
   const match = raw.match(/^([A-G](?:#|b)?)\s*(major|maj|minor|min|m)?$/i);
@@ -424,7 +458,7 @@ function trackCard(track,index=0) {
   const priceLabel = price == null ? 'Quote' : 'From ' + money(price);
   const credit = track.featured_artist ? 'w/ ' + track.featured_artist : (track.producer || 'Prod. WemaBeatz');
   const details = [
-    track.bpm ? Number(track.bpm) + ' BPM' : null,
+    formatBpm(track.bpm),
     track.musical_key ? formatMusicalKey(track.musical_key) : null
   ].filter(Boolean).join(' · ') || 'Original production';
   return `<article class="track-card reveal" data-track-id="${esc(track.id)}">
@@ -513,7 +547,7 @@ function storePage() {
   if (state.sort === 'price-high') filtered.sort((a,b) => Number(b.min_price_cents ?? b.price_cents ?? 0)-Number(a.min_price_cents ?? a.price_cents ?? 0));
   return `${pageHeading('Official catalogue', 'Find your next sound.', 'Browse published beat products and official YouTube previews. Saleable beats show their active licence options.')}
     <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><div class="sort-select-wrap"><label class="sr-only" for="store-sort">Sort beats</label><select id="store-sort" class="field toolbar-select" aria-label="Sort beats"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select><svg class="select-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
-      <div class="feed-tabs" style="margin-bottom:12px">${['All',...availableGenres()].map(g=>`<button type="button" class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${esc(g)}">${g==='All'?'All Beats':esc(g)}</button>`).join('')}</div>
+      ${genreFilterMarkup()}
       <div class="feed-tabs" style="margin-bottom:20px"><button class="chip ${state.listFilter==='all'?'active':''}" data-action="list-filter" data-filter="all">All releases</button><button class="chip ${state.listFilter==='favorites'?'active':''}" data-action="list-filter" data-filter="favorites">My favourites</button><button class="chip ${state.listFilter==='liked'?'active':''}" data-action="list-filter" data-filter="liked">Liked</button></div>
       ${state.listFilter!=='all'&&!state.user?'<div class="notice">Sign in to see your saved or liked beats.</div>':''}
       ${gridOrEmpty(filtered, 'No beats match this view', state.listFilter==='favorites'?'Save beats to build your favourites.':state.listFilter==='liked'?'Like a beat to find it here.':'There are no published beats in this view. Browse the official channel or contact Wema about a specific production.')}
@@ -669,14 +703,18 @@ function beatShareMarkup(beat) {
 function beatPage(slugOrId) {
   let lookup = String(slugOrId || '');
   try { lookup = decodeURIComponent(lookup); } catch {}
-  const beat = (state.catalog.beats || []).find(b => String(b.slug) === lookup || String(b.id) === lookup || String(b.youtube_video_id || '') === lookup);
+  const beat = currentCatalogue().find(item =>
+    String(item.slug || '') === lookup ||
+    String(item.id || '') === lookup ||
+    String(item.youtube_video_id || '') === lookup
+  );
   if (!beat && lookup === 'lifestyle-mjk-ft-wema') {
     const video=(state.catalog.youtube||[]).find(v=>/lifestyle/i.test(v.title)&&/mjk/i.test(v.title));
     return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
   }
   if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
   const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><details class="license-terms"><summary>Full rights and restrictions</summary><p>${esc(l.terms || 'The specific order licence terms will be recorded in the signed agreement.')}</p><p class="small muted"><strong>Numeric usage caps:</strong> Not specified in this current licence template. Additional limits must appear in a signed beat-specific agreement.</p></details><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button type="button" class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('') + `<article class="service-card exclusive-request-card"><h3>Exclusive Rights</h3><p>Quote required. Availability, previous non-exclusive licences, ownership, publishing, producer credit and royalty splits must be confirmed in a separate signed written agreement. A quote request or pending payment does not transfer rights.</p><div class="service-foot"><span class="quote">Separate agreement</span><a class="btn btn-sm btn-ghost" href="/contact?subject=exclusive%20rights" data-link>Request a quote</a></div></article>`;
-  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}<div class="notice" role="status">Your order can be placed now. WEMABEATZ attaches the licensed master during payment review; secure downloads unlock after approval.</div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
+  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${formatBpm(beat.bpm) ? `<span class="sound-pill">${esc(formatBpm(beat.bpm))}</span>` : ''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}<div class="notice" role="status">Your order can be placed now. WEMABEATZ attaches the licensed master during payment review; secure downloads unlock after approval.</div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
 
@@ -2681,16 +2719,37 @@ function submitSearch(form) {
   window.scrollTo({ top: 0, behavior: 'instant' });
   $('#store-search')?.focus();
 }
-function navigate(path, options={}) {
-  if(!path.startsWith('/')) path=`/${path}`;
-  if(path===state.route) return;
+function navigate(path, options = {}) {
+  let target;
+  try { target = new URL(String(path || '/'), window.location.origin); }
+  catch { throw new Error('That page address is invalid.'); }
+  if (target.origin !== window.location.origin) {
+    window.location.assign(target.href);
+    return;
+  }
+  const route = target.pathname || '/';
+  const destination = route + target.search + target.hash;
+  const current = location.pathname + location.search + location.hash;
+  if (destination === current) return;
   closeTransientOverlays();
   clearToasts();
-  history.pushState({},'',path);
-  state.route=path;
-  if(path==='/store' && !options.preserveStoreState) { state.search=''; state.genre='All'; state.listFilter='all'; }
+  history.pushState({}, '', destination);
+  state.route = route;
+  if (route === '/store' && !options.preserveStoreState) {
+    state.search = '';
+    state.genre = 'All';
+    state.listFilter = 'all';
+  }
   renderPage();
-  if(!options.preserveScroll) window.scrollTo({top:0,behavior:'instant'});
+  if (target.hash) {
+    requestAnimationFrame(() => {
+      let id = target.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch {}
+      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+  } else if (!options.preserveScroll) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   mobileMenu(false);
 }
 
@@ -2710,7 +2769,17 @@ document.addEventListener('click', event => {
     event.preventDefault(); navigate(anchor.getAttribute('href'));
   }
 });
-window.addEventListener('popstate',()=>{closeTransientOverlays();clearToasts();state.route=location.pathname;renderPage();});
+window.addEventListener('popstate', () => {
+  closeTransientOverlays();
+  clearToasts();
+  state.route = location.pathname;
+  renderPage();
+  if (location.hash) requestAnimationFrame(() => {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  });
+});
 
 document.addEventListener('click', async event => {
   if (!event.target.closest('.theme-wrap')) {
