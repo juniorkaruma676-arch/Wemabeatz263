@@ -237,21 +237,41 @@ try {
   });
   await googlePage.close();
 
-  await desktop.evaluate(() => window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight)));
-  const initialScroll = await desktop.evaluate(() => window.scrollY);
+  await desktop.evaluate(() => {
+    window.__searchScrollTrace = [{ phase: 'before-scroll', y: window.scrollY }];
+    window.addEventListener('scroll', () => {
+      window.__searchScrollTrace.push({ phase: 'scroll-event', y: window.scrollY, time: performance.now() });
+    }, { passive: true });
+    window.scrollTo(0, Math.min(320, document.documentElement.scrollHeight - window.innerHeight));
+  });
+  const initialScroll = await desktop.evaluate(() => {
+    window.__searchScrollTrace.push({ phase: 'before-click', y: window.scrollY });
+    return window.scrollY;
+  });
 
   await desktop.locator('[data-action="focus-search"]').click();
   await desktop.locator('#global-search').waitFor({ state: 'visible' });
+  await desktop.evaluate(() => window.__searchScrollTrace.push({
+    phase: 'after-open',
+    y: window.scrollY,
+    headerTop: document.querySelector('.site-header')?.getBoundingClientRect().top,
+    searchButtonTop: document.querySelector('[data-action="focus-search"]')?.getBoundingClientRect().top
+  }));
   const searchFont = await desktop.locator('#global-search').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
   assert.ok(searchFont >= 16, 'Search input font-size must be at least 16px.');
   await desktop.locator('#global-search').fill('Traphall');
   assert.equal(await desktop.locator('body').evaluate(element => element.classList.contains('modal-open')), true);
-  await desktop.locator('[data-action="close-modal"]').click();
+  await desktop.evaluate(() => window.__searchScrollTrace.push({ phase: 'before-close', y: window.scrollY }));
+  await desktop.locator('#active-modal [data-action="close-modal"]').click();
   await desktop.locator('#active-modal').waitFor({ state: 'detached' });
   await restoredLock(desktop, 'Search');
+  const traceAfter = await desktop.evaluate(() => {
+    window.__searchScrollTrace.push({ phase: 'after-close', y: window.scrollY });
+    return window.__searchScrollTrace;
+  });
   const afterSearchScroll = await desktop.evaluate(() => window.scrollY);
   const searchScrollDelta = Math.abs(afterSearchScroll - initialScroll);
-  assert.ok(searchScrollDelta <= 3, 'Search modal did not restore the original scroll position. initial=' + initialScroll + ', after=' + afterSearchScroll + ', delta=' + searchScrollDelta);
+  assert.ok(searchScrollDelta <= 3, 'Search modal did not restore the original scroll position. initial=' + initialScroll + ', after=' + afterSearchScroll + ', delta=' + searchScrollDelta + ', trace=' + JSON.stringify(traceAfter));
   record('Search modal / scroll restore', 'PASS');
 
   await desktop.locator('[data-action="notifications"]').click();
