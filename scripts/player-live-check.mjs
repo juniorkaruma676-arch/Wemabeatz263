@@ -98,8 +98,18 @@ try {
 
   await page.locator('[data-action="expand-player"]:visible').first().click();
   await page.locator('#expanded-player.open').waitFor({ state: 'visible' });
+  const reopenedMode = await page.evaluate(() => ({
+    state: window.WemaUnifiedPlayer?.getState?.() || null,
+    songPressed: document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed'),
+    videoPressed: document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed')
+  }));
+  assert.equal(reopenedMode.state?.mode, 'video', 'Minimizing/reopening must preserve the active YouTube playback mode.');
+  assert.equal(reopenedMode.videoPressed, 'true', 'Video mode selection must be retained after minimizing.');
   await songButton.click();
-  await page.waitForFunction(() => document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true');
+  await page.waitForFunction(() =>
+    window.WemaUnifiedPlayer?.getState?.().viewMode === 'song' &&
+    document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true'
+  );
   const songMode = await page.evaluate(() => ({
     songSelected: document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true',
     iframeCount: document.querySelectorAll('#youtube-preview-slot iframe').length,
@@ -109,7 +119,10 @@ try {
   assert.equal(songMode.iframeCount, 1, 'YouTube-only Song presentation must retain the same video source.');
   assert.equal(songMode.audioOnly, true);
   await videoButton.click();
-  await page.waitForFunction(() => document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true');
+  await page.waitForFunction(() =>
+    window.WemaUnifiedPlayer?.getState?.().viewMode === 'video' &&
+    document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true'
+  );
   record('Song / Video toggle retains the current YouTube source', songMode);
 
   const activeBeforeNext = await page.evaluate(() => window.WemaUnifiedPlayer?.getState?.().activeTrackKey || '');
