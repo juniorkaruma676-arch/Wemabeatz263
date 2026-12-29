@@ -126,6 +126,16 @@ test('password reset hard refresh renders a first-class page rather than a missi
   assert.doesNotMatch(main, /location\.pathname === '\/reset-password'\)[\s\S]*?showPasswordRecoveryForm/);
 });
 
+test('closing a modal restores the exact pre-modal scroll position after focus restoration', async () => {
+  const main = await read('src/main.js');
+  assert.match(main, /let modalReturnScrollY = 0/);
+  assert.match(main, /modalReturnScrollY = Math\.max\(0, window\.scrollY/);
+  assert.match(main, /const restoreScrollY = modalReturnScrollY/);
+  assert.match(main, /modalReturnFocus\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(main, /window\.scrollTo\(\{ left: 0, top: restoreScrollY, behavior: 'auto' \}\)/);
+  assert.match(main, /requestAnimationFrame\(\(\) => \{[\s\S]*?restoreModalScroll\(\)/);
+});
+
 test('all statically rendered data-action controls have a delegated action handler', async () => {
   const main = await read('src/main.js');
   const actions = [...main.matchAll(/data-action=["']([^"']+)["']/g)].map(match => match[1]);
