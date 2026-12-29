@@ -1011,7 +1011,7 @@ function updatePlayerUI(track) {
     $('#expanded-seek')?.setAttribute('disabled', '');
     ['#player-inline-status','#expanded-player-status'].forEach(selector => {
       const status=$(selector);
-      if (status) { status.replaceChildren(); status.hidden=true; }
+      if (status) { status.replaceChildren(); status.hidden=true; status.classList.remove('is-loading'); status.setAttribute('aria-busy','false'); }
     });
     qsa('[data-action="play-track"][data-track]').forEach(button => {
       button.classList.remove('is-playing');
@@ -1047,6 +1047,8 @@ function updatePlayerUI(track) {
     const node = $(id);
     if (!node) return;
     node.replaceChildren();
+    node.classList.toggle('is-loading', Boolean(track.loading));
+    node.setAttribute('aria-busy', String(Boolean(track.loading)));
     const visible = Boolean(track.loading || track.error);
     node.hidden = !visible;
     if (!visible) return;
