@@ -246,7 +246,15 @@ function loadCart() {
     return value.filter(item=>item&&typeof item==='object'&&typeof item.beat_id==='string'&&typeof item.title==='string'&&typeof item.license_id==='string'&&Number.isFinite(Number(item.price_cents))&&Number(item.price_cents)>=0).slice(0,50);
   } catch { return []; }
 }
-function saveCart() { storageSet('wb-cart',JSON.stringify(state.cart)); updateCartCount(); updateCartDrawerState(); }
+function saveCart() {
+  storageSet('wb-cart', JSON.stringify(state.cart));
+  const accepted = $('#cart-terms-accept');
+  if (accepted) { accepted.checked = false; accepted.removeAttribute('aria-invalid'); }
+  const error = $('#cart-terms-error');
+  if (error) error.hidden = true;
+  updateCartCount();
+  updateCartDrawerState();
+}
 function cartSubtotalCents() {
   const packCode=storageGet('wb-cart-pack');
   const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
@@ -1823,13 +1831,31 @@ function trackByKey(key) {
 function addToCart(track, licenseId = null) {
   if (storageGet('wb-cart-pack')) return toast('Finish or clear the current bulk package before adding individual beats.', 'info', 5000);
   if (!track || (track.source === 'youtube' && !track.beat_id)) return toast('This YouTube upload is a preview only. The producer must publish a licence and master files before it can be purchased.', 'info', 6000);
-  const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
+  const license = (track.licenses || []).find(item => String(item.id) === String(licenseId)) ||
+    (track.licenses || []).find(item => item.code === 'basic') || track.licenses?.[0];
   if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
-  if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
-  state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, license_terms: license.terms || '', terms_version: license.terms_version || '', price_cents: license.price_cents });
+  if (license.price_cents == null || !Number.isFinite(Number(license.price_cents))) {
+    navigate('/contact?subject=' + encodeURIComponent('Exclusive rights: ' + track.title));
+    return;
+  }
+  const existing = state.cart.find(item => String(item.beat_id) === String(track.id));
+  if (existing) {
+    existing.license_id = license.id;
+    existing.license_name = license.name;
+    existing.license_terms = license.terms || '';
+    existing.terms_version = license.terms_version || '';
+    existing.price_cents = Number(license.price_cents);
+  } else {
+    state.cart.push({
+      beat_id: track.id, title: track.title, cover_url: track.cover_url,
+      license_id: license.id, license_name: license.name,
+      license_terms: license.terms || '', terms_version: license.terms_version || '',
+      price_cents: Number(license.price_cents)
+    });
+  }
   saveCart();
   openDrawer();
-  toast(`${track.title} added to your cart.`, 'success');
+  toast(existing ? track.title + ' licence updated in your cart.' : track.title + ' added to your cart.', 'success');
 }
 
 async function openCheckout() {
