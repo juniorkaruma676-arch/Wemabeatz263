@@ -1283,7 +1283,7 @@ async function handleAuthSubmit(form) {
   validate('password', isSignup ? authPasswordError(password) : (password.length < 8 || password.length > 256 ? 'Enter a password between 8 and 256 characters.' : ''));
   if (isSignup) {
     validate('confirm_password', password !== confirm ? 'Your passwords do not match.' : '');
-    validate('terms', !terms?.checked ? 'You must check the box to agree to the WEMABEATZ Terms & Conditions and Privacy Policy.' : '');
+    validate('terms', !fd.has('terms') ? 'You must check the box to agree to the WEMABEATZ Terms & Conditions and Privacy Policy.' : '');
   }
   const errorBox = form.querySelector('#auth-error');
   if (errorBox) {
@@ -1746,7 +1746,7 @@ async function openCheckout() {
     esc(state.profile?.full_name || state.user.user_metadata?.full_name || '') + '"></div>' +
     '<div class="form-field full"><label for="checkout-signature">Type your name as your electronic signature *</label><input id="checkout-signature" name="signature" required minlength="2" maxlength="120" autocomplete="name" placeholder="Full name" value="' +
     esc(state.profile?.full_name || '') + '"></div>' +
-    '<div class="form-field full"><label class="checkbox-row checkout-terms-consent"><input name="accept" type="checkbox" required aria-required="true"> <span>I agree to the selected beat licence, the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. I understand that the licence is issued after verified payment.</span></label><p class="field-error" data-checkout-terms-error hidden>You must check this box before placing your order.</p></div>' +
+    '<div class="form-field full"><label class="checkbox-row checkout-terms-consent"><input name="accept" type="checkbox" required> <span>I agree to the selected beat licence, the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>. I understand that the licence is issued after verified payment.</span></label><p class="field-error" data-checkout-terms-error hidden>You must check this box before placing your order.</p></div>' +
     '<div class="form-field full"><label for="checkout-payment-method">Payment method</label><select id="checkout-payment-method" name="payment_method" required>' + options + '</select></div>' +
     '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Create order and continue ' + icon('arrow',13) + '</button></div></div></form>' +
     '<p class="form-help" id="checkout-status">Your order remains pending until the payment is checked and approved by WEMABEATZ. No browser redirect or screenshot automatically marks an order as paid.</p>';
@@ -2651,21 +2651,21 @@ document.addEventListener('click', async event => {
     else if(action==='google-login') {
       const authForm = $('#auth-form');
       const signupMode = Boolean(authForm?.querySelector('[name="confirm_password"]'));
-      const query = new URLSearchParams({ next: window.location.pathname + window.location.search });
+      let termsQuery = '';
       if (signupMode) {
         const terms = authForm.querySelector('[name="terms"]');
         if (!terms?.checked) {
-          setAuthFieldError(authForm, 'terms', 'You must agree to the Terms & Conditions and Privacy Policy before creating an account with Google.');
+          setAuthFieldError(authForm, 'terms', 'You must agree to the Terms & Conditions and Privacy Policy before creating a Google account.');
           terms?.focus();
           return;
         }
-        query.set('terms_accepted', 'true');
-        query.set('terms_version', CONFIG.termsVersion);
+        termsQuery = '&terms_accepted=true&terms_version=' + encodeURIComponent(CONFIG.termsVersion);
       }
+      const nextPath = window.location.pathname + window.location.search;
       button.disabled = true;
       button.classList.add('is-loading');
       button.setAttribute('aria-busy', 'true');
-      window.location.assign('/api/auth/google?' + query.toString());
+      window.location.assign('/api/auth/google?next=' + encodeURIComponent(nextPath) + termsQuery);
       return;
     }
     else if(action==='resend-verification') {
