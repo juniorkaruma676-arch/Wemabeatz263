@@ -155,7 +155,10 @@ async function deliverTokenEmail(env, user, purpose, token) {
       purpose,
       status: error?.status || 502
     });
-    return { sent: false, reason: 'provider_error' };
+    return {
+      sent: false,
+      reason: error?.code === 'EMAIL_NOT_CONFIGURED' ? 'not_configured' : 'provider_error'
+    };
   }
 }
 
