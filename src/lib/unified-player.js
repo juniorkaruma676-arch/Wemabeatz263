@@ -354,6 +354,10 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
     },
     events: {
       onReady: event => {
+        if (PLAYER_STATE.youtube !== event.target) {
+          try { event.target.destroy?.(); } catch (error) { console.warn('[WEMABEATZ] Stale YouTube player cleanup failed:', error); }
+          return;
+        }
         try { event.target.setVolume(80); } catch (error) { console.warn('[WEMABEATZ] YouTube volume setup failed:', error); }
         window.dispatchEvent(new CustomEvent('wema:player-ready', { detail: { videoId: id } }));
         if (autoplay) {
@@ -363,14 +367,18 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
         }
         updateModePlaybackState();
       },
-      onAutoplayBlocked: () => {
+      onAutoplayBlocked: event => {
+        if (PLAYER_STATE.youtube !== event.target) return;
         window.dispatchEvent(new CustomEvent('wema:player-autoplay-blocked', { detail: { videoId: id } }));
         updateModePlaybackState();
       },
-      onStateChange: () => updateModePlaybackState(),
+      onStateChange: event => {
+        if (PLAYER_STATE.youtube === event.target) updateModePlaybackState();
+      },
       onError: event => {
+        if (PLAYER_STATE.youtube !== event.target) return;
         window.dispatchEvent(new CustomEvent('wema:player-error', {
-          detail: { code: Number(event.data) || 0, message: 'YouTube could not play this video. It may be private, removed, restricted, or temporarily unavailable.' }
+          detail: { videoId: id, code: Number(event.data) || 0, message: 'YouTube could not play this video. It may be private, removed, restricted, or temporarily unavailable.' }
         }));
       }
     }
