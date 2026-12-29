@@ -32,7 +32,7 @@ function parseUrl(value, origin) {
   let raw = String(value || '').trim();
   if (!raw) return null;
   const base = origin || DEFAULT_ORIGIN;
-  if (/^(?:youtu\.be|(?:www\.)?youtube(?:-nocookie)?\.com|music\.youtube\.com)\//i.test(raw)) {
+  if (/^(?:youtu\.be|(?:(?:www|m)\.)?youtube(?:-nocookie)?\.com|music\.youtube\.com)\//i.test(raw)) {
     raw = 'https://' + raw;
   }
   try {
