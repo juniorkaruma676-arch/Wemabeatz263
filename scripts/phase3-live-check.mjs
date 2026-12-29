@@ -74,6 +74,16 @@ try {
     record('Direct hard-refresh route ' + path, response.status());
   }
 
+  const beatMetadataResponse = await page.request.get(baseUrl + '/beat/1-rifle-uofqqz0u_7k');
+  assert.equal(beatMetadataResponse.status(), 200, 'Beat metadata Function must preserve the published beat page response.');
+  const beatMetadataHtml = await beatMetadataResponse.text();
+  assert.match(
+    beatMetadataHtml,
+    /<link rel="canonical" href="https:\/\/wemabeatz263\.pages\.dev\/beat\/1-rifle-uofqqz0u_7k">/i,
+    'Beat metadata Function must inject the canonical URL for the published beat.'
+  );
+  record('Beat metadata Pages Function returns canonical HTML metadata', beatMetadataResponse.status());
+
   await page.goto(baseUrl + '/terms#privacy', { waitUntil: 'domcontentloaded' });
   await page.locator('#privacy').waitFor({ state: 'attached' });
   await page.waitForFunction(() => Math.abs(document.querySelector('#privacy')?.getBoundingClientRect().top || 0) < 180, null, { timeout: 10000 });
