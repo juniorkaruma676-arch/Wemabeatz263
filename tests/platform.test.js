@@ -29,6 +29,12 @@ test('unified player stop event closes the expanded dialog and releases its moda
   assert.match(main, /if \(wasOpen\) ModalLockManager\.unlock\('player'\)/);
 });
 
+test('Phase 2 production player browser check passes Node syntax validation', async () => {
+  const script = join(root, 'scripts/player-live-check.mjs');
+  const result = spawnSync(process.execPath, ['--check', script], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+});
+
 test('all JavaScript modules pass Node syntax validation', async () => {
   const files = await walk(root);
   assert.ok(files.length >= 15, `expected at least 15 JavaScript files, found ${files.length}`);

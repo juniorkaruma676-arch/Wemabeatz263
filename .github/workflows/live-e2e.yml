@@ -29,7 +29,11 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install --with-deps chromium
-      - name: Verify production routes, account modals, cart, player and mobile layouts
+      - name: Verify production music player independently
+        env:
+          BASE_URL: https://wemabeatz263.pages.dev
+        run: node scripts/player-live-check.mjs
+      - name: Verify production routes, account modals, cart and mobile layouts
         env:
           BASE_URL: https://wemabeatz263.pages.dev
         run: node scripts/live-browser-check.mjs
