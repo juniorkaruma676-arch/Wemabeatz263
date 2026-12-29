@@ -647,6 +647,11 @@ function syncPlayerDom() {
       restoreSongAudio();
     }
   }
+
+  // Controls can be re-created after a persistent root mutation. Re-apply the
+  // authoritative mode state after ensuring controls so their ARIA/classes do
+  // not fall back to the markup defaults (Song=true, Video=false).
+  if (root) setModeUI(PLAYER_STATE.viewMode, PLAYER_STATE.mode);
 }
 
 function initUnifiedPlayer() {
