@@ -623,7 +623,7 @@ test('app loads one unified player controller and the queue delegates playback t
   assert.match(legacy, /function engine\(\)/);
   assert.match(legacy, /resolveTrackSource\(track, location\.origin\)/);
   assert.match(legacy, /player\?\.prepareTrack\(String\(track\.id\), videoId, 'song'\)/);
-  assert.match(legacy, /player\?\.prepareTrack\(String\(track\.id\), videoId, 'video'\)/);
+  assert.match(legacy, /await player\.prepareTrack\(String\(track\.id\), videoId, 'video'\)/);
   assert.match(player, /window\.WemaUnifiedPlayer = Object\.freeze/);
   assert.match(player, /function stopAll\(\)/);
   assert.doesNotMatch(legacy, /createElement\(['"]iframe['"]\)/);
