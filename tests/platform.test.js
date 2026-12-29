@@ -651,6 +651,13 @@ test('mini-player is one-row on narrow screens and has a dismiss X', async () =>
 
 
 
+test('closing overlays restores focus without scrolling the page away from its saved position', async () => {
+  const main = await readFile(join(root, 'src/main.js'), 'utf8');
+  assert.match(main, /modalReturnFocus\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(main, /drawerReturnFocus\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(main, /target\?\.focus\(\{ preventScroll: true \}\)/);
+});
+
 test('overlay manager queries every matching background element and cannot leave the page scroll-locked', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const start = main.indexOf('const ModalLockManager = (() => {');

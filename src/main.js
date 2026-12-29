@@ -1024,7 +1024,7 @@ function closeModal() {
   if (!wasOpen) return;
   $('#modal-root').innerHTML = '';
   ModalLockManager.unlock('modal');
-  if (modalReturnFocus?.isConnected) modalReturnFocus.focus();
+  if (modalReturnFocus?.isConnected) modalReturnFocus.focus({ preventScroll: true });
   modalReturnFocus = null;
 }
 function googleIcon() {
@@ -1708,7 +1708,7 @@ function closeDrawer() {
   layer?.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('drawer-open');
   if (wasOpen) ModalLockManager.unlock('drawer');
-  if (wasOpen && drawerReturnFocus?.isConnected) drawerReturnFocus.focus();
+  if (wasOpen && drawerReturnFocus?.isConnected) drawerReturnFocus.focus({ preventScroll: true });
   drawerReturnFocus = null;
 }
 function openDrawer() {
@@ -2309,7 +2309,7 @@ function mobileMenu(forceOpen) {
     ModalLockManager.unlock('mobile');
     const target = mobileNavReturnFocus?.isConnected ? mobileNavReturnFocus : $('[data-action="mobile-menu"]');
     mobileNavReturnFocus = null;
-    target?.focus();
+    target?.focus({ preventScroll: true });
   }
 }
 function openExpandedPlayer() {
