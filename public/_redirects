@@ -1,4 +1,4 @@
 # Cloudflare Pages has native SPA fallback because the build contains root index.html and no top-level 404.html.
 # Do not rewrite UI routes to /index.html: Pages canonicalizes /index.html to / and loses the requested pathname/query.
 # Keep UI routes unmatched so Pages serves index.html while preserving /beat/*, /reset-password?token=... and other route URLs.
-# functions/_routes.json restricts Pages Functions to /api and /api/*; API routes remain handled by Functions.
+# public/_routes.json invokes Pages Functions for /api, /api/* and /beat/*; other UI routes use native SPA fallback.
