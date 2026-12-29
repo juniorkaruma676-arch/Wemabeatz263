@@ -70,32 +70,52 @@ function ensureYouTubeApi() {
   if (API_STATE.loading) return API_STATE.loading;
 
   API_STATE.loading = new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      API_STATE.loading = null;
-      reject(new Error('The YouTube player could not load. Check your connection and try again.'));
-    }, 15000);
-
-    API_STATE.previousCallback = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
+    let script = document.querySelector('script[data-wema-youtube-api]');
+    let settled = false;
+    const previousCallback = window.onYouTubeIframeAPIReady;
+    const restoreCallback = () => {
+      if (window.onYouTubeIframeAPIReady === readyHandler) {
+        window.onYouTubeIframeAPIReady = previousCallback || null;
+      }
+    };
+    const fail = message => {
+      if (settled) return;
+      settled = true;
       window.clearTimeout(timeout);
+      restoreCallback();
+      script?.remove();
+      API_STATE.ready = false;
+      API_STATE.loading = null;
+      reject(new Error(message));
+    };
+    const readyHandler = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      restoreCallback();
       API_STATE.ready = Boolean(window.YT?.Player);
-      try { API_STATE.previousCallback?.(); } catch (error) {
+      try { previousCallback?.(); } catch (error) {
         console.warn('[WEMABEATZ] Previous YouTube API callback failed:', error);
       }
       if (API_STATE.ready) resolve(window.YT);
-      else reject(new Error('YouTube player API did not initialise.'));
+      else {
+        API_STATE.loading = null;
+        reject(new Error('YouTube player API did not initialise. Retry the preview.'));
+      }
     };
 
-    let script = document.querySelector('script[data-wema-youtube-api]');
+    const timeout = window.setTimeout(() => {
+      fail('The YouTube player could not load. Check your connection and retry the preview.');
+    }, 15000);
+
+    window.onYouTubeIframeAPIReady = readyHandler;
     if (!script) {
       script = document.createElement('script');
       script.src = YOUTUBE_API_URL;
       script.async = true;
       script.dataset.wemaYoutubeApi = 'true';
       script.onerror = () => {
-        window.clearTimeout(timeout);
-        API_STATE.loading = null;
-        reject(new Error('YouTube player API could not be downloaded. Retry when your connection is available.'));
+        fail('The YouTube player API could not be downloaded. Retry when your connection is available.');
       };
       document.head.append(script);
     }
