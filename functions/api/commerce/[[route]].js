@@ -150,11 +150,13 @@ async function submitPayment(request, env, orderId) {
   if (Number(updated.meta?.changes || 0) !== 1) return errorJson('This order cannot accept another payment submission.', 409);
   const order = await env.DB.prepare('SELECT o.id,o.order_code,o.total_cents,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(orderId).first();
   const itemResult = await env.DB.prepare('SELECT beat_title AS title,license_name AS licence_name FROM order_items WHERE order_id=? ORDER BY rowid').bind(orderId).all();
+  let emailSent = false;
   try {
     const mail = orderReceivedEmail(env, { ...order, payment_method: method, customer_reference: reference, items: itemResult.results || [] });
-    await sendEmail(env, { to: order.email, ...mail });
+    const delivery = await sendEmail(env, { to: order.email, ...mail });
+    emailSent = delivery.sent === true;
   } catch (error) {
-    console.error('[WEMABEATZ] Pending order email could not be sent:', { order_id: orderId });
+    console.error('[WEMABEATZ] Pending order email could not be sent:', { order_id: orderId, status: error?.status || 502 });
   }
   await env.DB.batch([
     env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_pending\',?,?)')
@@ -164,7 +166,7 @@ async function submitPayment(request, env, orderId) {
     env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
       .bind(crypto.randomUUID(), user.id, 'payment.submitted', 'order', orderId, JSON.stringify({ payment_method: method, reference }))
   ]);
-  return json({ success: true, status: 'pending_approval', order_code: order.order_code });
+  return json({ success: true, status: 'pending_approval', order_code: order.order_code, email_sent: emailSent });
 }
 
 async function userOrders(env, user) {
@@ -302,13 +304,15 @@ async function approveOrder(env, admin, id) {
   ];
   const batch = await env.DB.batch(statements);
   if (Number(batch[0]?.meta?.changes || 0) !== 1) return errorJson('This order was already processed by another administrator.', 409);
+  let emailSent = false;
   try {
     const mail = paymentApprovedEmail(env, { ...order, receipt_number: receiptNumber, licence_number: licenceNumber, first_beat_title: items[0].beat_title });
-    await sendEmail(env, { to: order.email, ...mail });
+    const delivery = await sendEmail(env, { to: order.email, ...mail });
+    emailSent = delivery.sent === true;
   } catch (error) {
-    console.error('[WEMABEATZ] Approved order email could not be delivered:', { order_id: id });
+    console.error('[WEMABEATZ] Approved order email could not be delivered:', { order_id: id, status: error?.status || 502 });
   }
-  return json({ success: true, status: 'approved', receipt_number: receiptNumber, licence_number: licenceNumber });
+  return json({ success: true, status: 'approved', receipt_number: receiptNumber, licence_number: licenceNumber, email_sent: emailSent });
 }
 
 async function rejectOrder(request, env, admin, id) {
@@ -326,13 +330,15 @@ async function rejectOrder(request, env, admin, id) {
     env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(), order.user_id, 'Payment needs attention', reason, '/account#inbox'),
     env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,\'order.rejected\',\'order\',?,?)').bind(crypto.randomUUID(), admin.id, id, JSON.stringify({ reason }))
   ]);
+  let emailSent = false;
   try {
     const mail = orderRejectedEmail(env, { ...order, rejection_reason: reason });
-    await sendEmail(env, { to: order.email, ...mail });
+    const delivery = await sendEmail(env, { to: order.email, ...mail });
+    emailSent = delivery.sent === true;
   } catch (error) {
-    console.error('[WEMABEATZ] Rejected order email could not be delivered:', { order_id: id });
+    console.error('[WEMABEATZ] Rejected order email could not be delivered:', { order_id: id, status: error?.status || 502 });
   }
-  return json({ success: true, status: 'rejected' });
+  return json({ success: true, status: 'rejected', email_sent: emailSent });
 }
 
 export async function onRequest({ request, env }) {
