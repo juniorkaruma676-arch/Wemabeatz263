@@ -3,6 +3,7 @@ import { auditD1, requireD1Admin, requireD1User } from '../../_shared/d1-auth.js
 import { orderReceivedEmail, paymentApprovedEmail, orderRejectedEmail, sendEmail } from '../../lib/email.js';
 
 const PAYMENT_METHODS = new Set(['ecocash', 'paypal', 'western_union']);
+const TERMS_VERSION = '2026-12-26-v1';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = cents => '$' + (Number(cents || 0) / 100).toFixed(2);
 const docCode = (prefix, year, n) => prefix + '-' + year + '-' + String(n).padStart(4, '0');
@@ -46,13 +47,13 @@ async function getInstructions(env) {
 async function createOrder(request, env) {
   const user = await requireD1User(request, env);
   const body = await readJson(request, 64000);
-  if (body.accepted !== true || body.terms_accepted !== true) return errorJson('Accept the WEMABEATZ terms and licence agreement before placing the order.', 400);
+  if (body.accepted !== true || body.terms_accepted !== true) return errorJson('Accept the WEMABEATZ Terms, Privacy Policy and licence agreement before placing the order.', 400);
   const buyerName = String(body.buyer_name || '').trim();
   const signature = String(body.buyer_signature_name || body.signature || '').trim();
   const termsVersion = String(body.terms_version || '').trim();
   if (buyerName.length < 2 || buyerName.length > 160 || signature.length < 2 || signature.length > 160) return errorJson('Enter your legal name and type your name as your digital signature.', 400);
   if (buyerName.toLowerCase() !== signature.toLowerCase()) return errorJson('Your digital signature must match your legal name.', 400);
-  if (!termsVersion || termsVersion.length > 80) return errorJson('The current terms version is missing. Refresh checkout.', 400);
+  if (termsVersion !== TERMS_VERSION) return errorJson('The Terms and Privacy version has changed. Refresh checkout and review the current policy before placing the order.', 409);
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) return errorJson('Select between 1 and 50 beats.', 400);
 
   const items = [];
@@ -88,9 +89,10 @@ async function createOrder(request, env) {
 
   const id = crypto.randomUUID();
   const orderCode = 'WMZ-ORD-' + new Date().getUTCFullYear() + '-' + randomSuffix();
+  const acceptedAt = new Date().toISOString();
   const snapshot = JSON.stringify({
-    terms_version: termsVersion,
-    accepted_at: new Date().toISOString(),
+    terms_version: TERMS_VERSION,
+    accepted_at: acceptedAt,
     buyer_name: buyerName,
     buyer_signature_name: signature,
     items: items.map(item => ({
@@ -100,8 +102,10 @@ async function createOrder(request, env) {
     }))
   });
   const batch = [
-    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\'pending_payment\',?,?,?,?,?,?)')
-      .bind(id, orderCode, user.id, total, buyerName, signature, termsVersion, snapshot, pack?.code || null)
+    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_accepted_at,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\\'pending_payment\\',?,?,?,?,?,?,?)')
+      .bind(id, orderCode, user.id, total, buyerName, signature, TERMS_VERSION, acceptedAt, snapshot, pack?.code || null),
+    env.DB.prepare('UPDATE users SET terms_version=?,terms_accepted_at=?,updated_at=? WHERE id=?')
+      .bind(TERMS_VERSION, acceptedAt, acceptedAt, user.id)
   ];
   for (const item of items) {
     batch.push(env.DB.prepare(
