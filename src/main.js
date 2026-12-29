@@ -1255,6 +1255,10 @@ function wireAuthRealtimeValidation(form) {
       }
     }
     if (confirm) setAuthFieldError(form, 'confirm_password', confirm !== password ? 'Your passwords do not match.' : '');
+    const terms = form.querySelector('[name="terms"]');
+    if (terms?.dataset.touched === 'true') {
+      setAuthFieldError(form, 'terms', terms.checked ? '' : 'You must agree to the Terms & Conditions and Privacy Policy.');
+    }
   };
   form.addEventListener('input', update);
   form.addEventListener('change', update);
@@ -1748,6 +1752,14 @@ async function openCheckout() {
     '<p class="form-help" id="checkout-status">Your order remains pending until the payment is checked and approved by WEMABEATZ. No browser redirect or screenshot automatically marks an order as paid.</p>';
   closeDrawer();
   showModal('Secure checkout',body);
+  const checkoutForm = $('#checkout-form');
+  checkoutForm?.addEventListener('change', event => {
+    if (event.target?.name === 'accept' && event.target.checked) {
+      const error = checkoutForm.querySelector('[data-checkout-terms-error]');
+      if (error) error.hidden = true;
+      event.target.removeAttribute('aria-invalid');
+    }
+  });
 }
 
 async function handleCheckout(form) {
@@ -2741,7 +2753,19 @@ document.addEventListener('submit', async event=>{
     if(form.id==='verify-form') {event.preventDefault();await handleVerify(form);}
     if(form.id==='reset-form') {event.preventDefault();await handleReset(form);}
     if(form.id==='password-update-form') {event.preventDefault();await handlePasswordUpdate(form);}
-    if(form.id==='checkout-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Creating order…';try{await handleCheckout(form);}finally{btn.disabled=false;btn.textContent='Create order and continue';}}
+    if(form.id==='checkout-form') {
+      event.preventDefault();
+      if (form.dataset.submitting === 'true') return;
+      form.dataset.submitting = 'true';
+      const btn = form.querySelector('[type=submit]');
+      if (btn) { btn.disabled = true; btn.classList.add('is-loading'); btn.setAttribute('aria-busy','true'); btn.textContent='Creating order…'; }
+      try {
+        await handleCheckout(form);
+      } finally {
+        form.dataset.submitting = 'false';
+        if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.textContent='Create order and continue'; }
+      }
+    }
     if(form.id==='collab-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting…';try{await submitCollab(form);}finally{btn.disabled=false;btn.textContent='Submit project enquiry';}}
     if(form.id==='admin-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Uploading…';try{await adminUpload(form);}finally{btn.disabled=false;btn.textContent='Upload and publish beat';}}
     if(form.id==='order-beat-media-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');if(btn){btn.disabled=true;btn.textContent='Uploading…';}try{await saveOrderDeliveryMedia(form);}finally{if(btn?.isConnected){btn.disabled=false;btn.textContent='Upload and attach to order';}}}
