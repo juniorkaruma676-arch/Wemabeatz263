@@ -1,3 +1,5 @@
+import { normalizeYouTubeVideoId } from './player-source.js';
+
 const YOUTUBE_API_URL = 'https://www.youtube.com/iframe_api';
 const API_STATE = { loading: null, ready: false, previousCallback: null };
 const PLAYER_STATE = {
@@ -17,30 +19,11 @@ const PLAYER_STATE = {
 };
 
 function allAudio() {
-  return [...new Set([
-    ...document.querySelectorAll('#expanded-player audio, #player-bar audio, audio')
-  ])];
+  return [...new Set(document.querySelectorAll('audio[data-wema-player-audio]'))];
 }
 
 function extractVideoId(value) {
-  const raw = String(value || '').trim();
-  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-  try {
-    const url = new URL(raw, window.location.origin);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    let id = '';
-    if (host === 'youtu.be') id = url.pathname.split('/').filter(Boolean)[0] || '';
-    else if (['youtube.com','music.youtube.com','m.youtube.com','youtube-nocookie.com'].includes(host)) {
-      if (url.pathname === '/watch') id = url.searchParams.get('v') || '';
-      else {
-        const parts = url.pathname.split('/').filter(Boolean);
-        if (['embed','shorts','live','v'].includes(parts[0])) id = parts[1] || '';
-      }
-    }
-    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
+  return normalizeYouTubeVideoId(value);
 }
 
 function currentVideoId() {
@@ -349,19 +332,23 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
     },
     events: {
       onReady: event => {
-        try { event.target.setVolume(80); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
+        try { event.target.setVolume(80); } catch (error) { console.warn('[WEMABEATZ] YouTube volume setup failed:', error); }
+        window.dispatchEvent(new CustomEvent('wema:player-ready', { detail: { videoId: id } }));
         if (autoplay) {
           try { event.target.playVideo(); } catch (error) {
-            console.warn('[WEMABEATZ] YouTube autoplay was rejected:', error);
+            console.warn('[WEMABEATZ] YouTube playback request was rejected:', error);
           }
         }
         updateModePlaybackState();
       },
+      onAutoplayBlocked: () => {
+        window.dispatchEvent(new CustomEvent('wema:player-autoplay-blocked', { detail: { videoId: id } }));
+        updateModePlaybackState();
+      },
       onStateChange: () => updateModePlaybackState(),
       onError: event => {
-        console.error('[WEMABEATZ] YouTube playback failed:', event.data);
         window.dispatchEvent(new CustomEvent('wema:player-error', {
-          detail: { message: 'YouTube could not play this video. Check whether it is still publicly available.' }
+          detail: { code: Number(event.data) || 0, message: 'YouTube could not play this video. It may be private, removed, restricted, or temporarily unavailable.' }
         }));
       }
     }
@@ -475,11 +462,20 @@ function updateModePlaybackState() {
   const playing = PLAYER_STATE.mode === 'video'
     ? PLAYER_STATE.youtube?.getPlayerState?.() === 1
     : allAudio().some(audio => !audio.paused && !audio.ended);
+  const activeKey = String(PLAYER_STATE.activeTrackKey || '');
   document.querySelectorAll('[data-wema-play-toggle]').forEach(button => {
     button.textContent = playing ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label',playing ? 'Pause playback' : 'Play playback');
+    button.setAttribute('aria-label', playing ? 'Pause playback' : 'Play playback');
   });
-  window.dispatchEvent(new CustomEvent('wema:player-state',{detail:{mode:PLAYER_STATE.viewMode,source:PLAYER_STATE.mode === 'video' ? 'youtube' : 'audio',playing}}));
+  document.querySelectorAll('[data-action="play-track"][data-track]').forEach(button => {
+    const active = activeKey && String(button.dataset.track) === activeKey;
+    if (!active) return;
+    button.setAttribute('aria-label', playing ? 'Pause current beat' : 'Resume current beat');
+    button.setAttribute('aria-pressed', String(playing));
+  });
+  window.dispatchEvent(new CustomEvent('wema:player-state', {
+    detail: { mode: PLAYER_STATE.viewMode, source: PLAYER_STATE.mode === 'video' ? 'youtube' : 'audio', playing }
+  }));
 }
 
 async function playPause() {
@@ -524,7 +520,7 @@ function stopAll() {
   PLAYER_STATE.viewMode = 'song';
   document.documentElement.dataset.wemaPlayerMode = '';
   const root = document.querySelector('#expanded-player');
-  root?.classList.remove('wema-mode-song','wema-mode-video');
+  root?.classList.remove('wema-mode-song','wema-mode-video','minimized');
   root?.querySelector('#youtube-preview-slot')?.classList.remove('wema-youtube-audio-only');
   const bar = document.querySelector('#player-bar');
   if (bar) {
@@ -710,9 +706,37 @@ window.WemaUnifiedPlayer = Object.freeze({
   resumeVideo: () => { PLAYER_STATE.youtube?.playVideo?.(); updateModePlaybackState(); },
   activateSong,
   prepareTrack,
+  minimize: () => {
+    const root = document.querySelector('#expanded-player');
+    if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.videoId) {
+      setModeUI('song', 'video');
+      if (root) {
+        root.classList.add('minimized');
+        root.hidden = false;
+      }
+      return true;
+    }
+    if (root) root.classList.remove('minimized');
+    return false;
+  },
+  setVolume: volume => {
+    const value = Math.max(0, Math.min(100, Number(volume) || 0));
+    if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.youtube) {
+      PLAYER_STATE.youtube.setVolume?.(value);
+      if (value === 0) PLAYER_STATE.youtube.mute?.(); else PLAYER_STATE.youtube.unMute?.();
+    } else {
+      allAudio().forEach(audio => audio.volume = value / 100);
+    }
+  },
   seek: fraction => {
-    const duration=Number(PLAYER_STATE.youtube?.getDuration?.()||0);
-    if(duration>0) PLAYER_STATE.youtube?.seekTo?.(duration*Math.max(0,Math.min(1,Number(fraction)||0)),true);
+    const value = Math.max(0, Math.min(1, Number(fraction) || 0));
+    if (PLAYER_STATE.mode === 'video') {
+      const duration = Number(PLAYER_STATE.youtube?.getDuration?.() || 0);
+      if (duration > 0) PLAYER_STATE.youtube?.seekTo?.(duration * value, true);
+    } else {
+      const audio = getMainAudio();
+      if (audio && Number.isFinite(audio.duration)) audio.currentTime = audio.duration * value;
+    }
   },
   getTime: () => ({
     current:Number(PLAYER_STATE.youtube?.getCurrentTime?.()||0),
