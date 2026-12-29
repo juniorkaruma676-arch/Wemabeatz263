@@ -8,6 +8,7 @@ let queueIndex = 0;
 let onChange = () => {};
 let requestSequence = 0;
 let lastVolume = 0.8;
+let startupTimer = null;
 
 function engine() {
   return window.WemaUnifiedPlayer || null;
@@ -26,8 +27,8 @@ function ensureAudio() {
   audio.addEventListener('durationchange', updateProgress);
   audio.addEventListener('ended', () => next());
   audio.addEventListener('error', () => {
-    const sequence = requestSequence;
-    if (!current || current.source !== 'audio') return;
+    const sequence = Number(audio.dataset.wemaPlaySequence || 0);
+    if (!sequence || sequence !== requestSequence || !current || current.source !== 'audio') return;
     handleAudioFailure(sequence, new Error('The direct audio preview could not be loaded.'));
   });
   document.body.append(audio);
@@ -59,7 +60,7 @@ function validQueueItem(track) {
 
 function findPlayableIndex(start, direction) {
   if (!queue.length) return -1;
-  for (let offset = 1; offset <= queue.length; offset += 1) {
+  for (let offset = 1; offset < queue.length; offset += 1) {
     const index = (start + direction * offset + queue.length * 2) % queue.length;
     if (validQueueItem(queue[index])) return index;
   }
@@ -104,9 +105,17 @@ function setError(message, sequence = requestSequence) {
 
 function clearAudioSource() {
   const a = ensureAudio();
+  a.dataset.wemaPlaySequence = '';
   a.pause();
   a.removeAttribute('src');
   a.load();
+}
+
+function clearStartupTimer() {
+  if (startupTimer !== null) {
+    window.clearTimeout(startupTimer);
+    startupTimer = null;
+  }
 }
 
 function handleAudioFailure(sequence, error) {
@@ -132,6 +141,7 @@ function handleAudioFailure(sequence, error) {
 
 function startAudio(track, audioUrl, videoId, sequence) {
   const a = ensureAudio();
+  a.dataset.wemaPlaySequence = String(sequence);
   const player = engine();
 
   current = {
@@ -191,11 +201,15 @@ async function startYouTube(track, videoId, sequence) {
     return;
   }
 
+  clearStartupTimer();
+  startupTimer = window.setTimeout(() => {
+    if (sequence === requestSequence && current?.source === 'youtube' && current.loading) {
+      setError('The YouTube preview is taking too long to load. Open the official channel or try another beat.', sequence);
+    }
+  }, 18000);
   try {
     await player.prepareTrack(String(track.id), videoId, 'video');
     if (sequence !== requestSequence || !current) return;
-    current.loading = false;
-    emitChange();
   } catch (error) {
     if (sequence !== requestSequence) return;
     const message = error instanceof Error ? error.message : 'The YouTube preview could not be loaded.';
@@ -206,6 +220,7 @@ async function startYouTube(track, videoId, sequence) {
 export function playTrack(track) {
   if (!track) return Promise.resolve();
   requestSequence += 1;
+  clearStartupTimer();
   const sequence = requestSequence;
   const resolved = resolveTrackSource(track, location.origin);
   const normalizedTrack = {
@@ -340,6 +355,16 @@ export function playerTime() {
   return { current: audio?.currentTime || 0, duration: audio?.duration || 0 };
 }
 
+window.addEventListener('wema:player-ready', event => {
+  if (!current || current.source !== 'youtube') return;
+  const readyId = String(event.detail?.videoId || '');
+  if (readyId && readyId !== current.youtube_video_id) return;
+  clearStartupTimer();
+  current.loading = false;
+  current.error = null;
+  emitChange();
+});
+
 window.addEventListener('wema:player-mode', event => {
   if (!current) return;
   const requested = event.detail?.source || (event.detail?.mode === 'video' ? 'youtube' : null);
@@ -381,6 +406,7 @@ window.addEventListener('wema:player-autoplay-blocked', () => {
 
 window.addEventListener('wema:player-stop', () => {
   requestSequence += 1;
+  clearStartupTimer();
   current = null;
   queue = [];
   queueIndex = 0;
