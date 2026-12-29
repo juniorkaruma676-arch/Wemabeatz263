@@ -622,6 +622,10 @@ function servicesPage() {
 }
 
 function contactPage() {
+  const params = new URLSearchParams(location.search);
+  const subject = String(params.get('subject') || '').trim().slice(0, 160);
+  const subjectMarkup = subject ? '<div class="notice"><strong>Enquiry topic:</strong> ' + esc(subject) + '</div>' : '';
+  const contactEmail = 'mailto:' + CONFIG.contacts.email + '?subject=' + encodeURIComponent(subject || 'WEMABEATZ enquiry');
   const items = [
     ['whatsapp','WhatsApp · +263 71 305 7303',links.whatsapp,'Messages and beat enquiries','whatsapp'],
     ['phone','Call · +263 78 476 2920',links.call,'Direct voice calls and EcoCash contact number','phone'],
@@ -633,7 +637,7 @@ function contactPage() {
     ['paypal','PayPal',links.paypal,'PayPal profile','paypal']
   ];
   return `${pageHeading('Let’s work', 'Connect with Wema.', 'For beats, custom production, licensing, collaborations and support, use the direct contact links below.')}
-    <section class="section"><div class="container"><div class="contact-grid">${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
+    <section class="section"><div class="container"><div class="contact-grid">${subjectMarkup}${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(name === 'mail' ? contactEmail : url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
     <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><img class="ecocash-logo" src="https://upload.wikimedia.org/wikipedia/commons/5/54/EcoCash.png" alt="EcoCash official logo" width="120" height="120" decoding="async" decoding="async"><small class="ecocash-logo-credit">Logo by EcoCash Holdings · <a href="https://commons.wikimedia.org/wiki/File:EcoCash.png" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0 source</a></small><h3 style="font-size:21px;margin:10px 0">EcoCash · +263 78 476 2920</h3><p class="muted small">EcoCash and direct calls use the same number: +263 78 476 2920. WhatsApp is a separate number: +263 71 305 7303. You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Pay via EcoCash USSD or PayPal. Instant online checkout is coming soon.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
 }
 
@@ -698,7 +702,8 @@ function royaltiesPage() {
     <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement. Numeric stream and video caps are not specified by the current templates.</div></section>`;
 }
 function beatShareMarkup(beat) {
-  const url = CONFIG.siteUrl.replace(/\/$/,'') + '/beat/' + encodeURIComponent(beat.slug);
+  const shareSlug = beat.slug || beat.id || slugify(beat.title || 'beat');
+  const url = CONFIG.siteUrl.replace(/\/$/,'') + '/beat/' + encodeURIComponent(shareSlug);
   const title = String(beat.title || 'WEMABEATZ beat');
   const caption = 'Listen to ' + title + ' by Prod.WemaBeatz. ' + url;
   const encodedUrl = encodeURIComponent(url);
@@ -709,9 +714,9 @@ function beatShareMarkup(beat) {
     '<a href="https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl + '" target="_blank" rel="noopener noreferrer">Facebook</a>' +
     '<a href="https://twitter.com/intent/tweet?url=' + encodedUrl + '&text=' + encodedTitle + '" target="_blank" rel="noopener noreferrer">X</a>' +
     '<a href="https://t.me/share/url?url=' + encodedUrl + '&text=' + encodedTitle + '" target="_blank" rel="noopener noreferrer">Telegram</a>' +
-    '<a href="https://www.youtube.com/upload" target="_blank" rel="noopener noreferrer">YouTube Studio</a>' +
-    '<a href="' + esc(CONFIG.contacts.instagram) + '" target="_blank" rel="noopener noreferrer">Instagram</a>' +
-    '<a href="' + esc(CONFIG.contacts.tiktok) + '" target="_blank" rel="noopener noreferrer">TikTok</a>' +
+    '<a href="https://www.youtube.com/upload" data-action="share-copy-open" data-copy-url="' + esc(url) + '" target="_blank" rel="noopener noreferrer">YouTube Studio · copy link</a>' +
+    '<a href="' + esc(CONFIG.contacts.instagram) + '" data-action="share-copy-open" data-copy-url="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Instagram · copy link</a>' +
+    '<a href="' + esc(CONFIG.contacts.tiktok) + '" data-action="share-copy-open" data-copy-url="' + esc(url) + '" target="_blank" rel="noopener noreferrer">TikTok · copy link</a>' +
     '</div><p class="small muted">Copy the beat link or open a platform to add it to your post.</p></div>';
 }
 
@@ -1019,6 +1024,7 @@ function renderPage() {
   else if (path === '/terms') content = termsPage();
   else if (path === '/royalties') content = royaltiesPage();
   else if (path === '/account' || path === '/tickets') content = accountPage();
+  else if (path === '/reset-password') content = passwordResetPage();
   else if (path === '/payment-return') content = paymentReturnPage();
   else if (path === '/auth/callback') content = authCallbackPage();
   else if (path === '/admin') content = adminPage();
@@ -3201,17 +3207,26 @@ function authCallbackPage() {
   return '<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Completing your sign-in.</h1><p>Your secure WEMABEATZ session is being checked.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="auth-callback-loading" role="status"><span class="auth-callback-spinner" aria-hidden="true"></span><p>Verifying your secure account session…</p></div></div></section>';
 }
 
-function showPasswordRecoveryForm(token = '') {
+function passwordRecoveryFormMarkup(token = '') {
   const missingToken = String(token || '').length < 20;
   const errorMarkup = missingToken
     ? '<div class="notice" role="alert">This password reset link is missing or invalid. Request a new reset email from the Sign in screen.</div>'
     : '';
-  const body = '<form id="password-update-form" novalidate><input type="hidden" name="token" value="' + esc(token) + '">' + errorMarkup +
+  return '<form id="password-update-form" novalidate><input type="hidden" name="token" value="' + esc(token) + '">' + errorMarkup +
     '<div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>' +
     '<div class="auth-password-rules"><span>10+ characters</span><span>Uppercase</span><span>Lowercase</span><span>Number</span></div>' +
     '<div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>' +
     '<p class="field-error" data-password-update-error hidden></p><button class="btn btn-primary btn-block" type="submit"' + (missingToken ? ' disabled' : '') + '>Update password</button>' +
     '<p class="form-help" role="status">Use at least 10 characters with uppercase, lowercase and a number. The reset link expires after one hour.</p></form>';
+}
+function passwordResetPage() {
+  const token = new URLSearchParams(location.search).get('token') || '';
+  return pageHeading('Secure your account', 'Reset password.', 'Enter a new password to finish resetting your WEMABEATZ account.') +
+    '<section class="section"><div class="container"><div class="form-card" style="max-width:560px;margin:auto">' +
+    passwordRecoveryFormMarkup(token) + '</div></div></section>';
+}
+function showPasswordRecoveryForm(token = '') {
+  const body = passwordRecoveryFormMarkup(token);
   showModal('Set a new password', body);
 }
 async function init() {
@@ -3277,9 +3292,8 @@ async function init() {
       showPasswordRecoveryForm();
     }
 
-    if (location.pathname === '/reset-password') {
-      showPasswordRecoveryForm(new URLSearchParams(location.search).get('token') || '');
-    }
+    // /reset-password is rendered as a first-class page route above; do not
+    // open a second modal over the page on hard refresh.
   } catch (error) {
     if (app) app.innerHTML = `<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>${esc(error.message || 'The website could not finish loading.')}</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
     toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.', 'error', 6500);
