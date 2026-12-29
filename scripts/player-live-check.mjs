@@ -202,10 +202,10 @@ try {
   await page.locator('#mobile-nav.open').waitFor({ state: 'visible' });
   await page.locator('#mobile-nav [data-action="set-theme"][data-theme="blue-white"]').click();
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'blue-white');
-  await page.locator('#cart-drawer').count();
   const cartButton = page.locator('[data-action="cart"]:visible').first();
   await cartButton.click();
   await page.locator('#cart-drawer.open').waitFor({ state: 'visible' });
+  await page.locator('#cart-drawer [data-action="checkout"]').scrollIntoViewIfNeeded();
   const checkout = await page.locator('#cart-drawer [data-action="checkout"]').evaluate(element => {
     const rect = element.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
