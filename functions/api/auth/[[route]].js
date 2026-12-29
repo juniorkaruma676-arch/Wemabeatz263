@@ -733,13 +733,17 @@ export async function onRequest({ request, env }) {
         });
       }
       const siteUrl = String(env.SITE_URL || '').trim();
+      const googleClientId = String(env.GOOGLE_CLIENT_ID || '').trim();
+      const validSiteUrl = siteUrl === 'https://wemabeatz263.pages.dev';
       return json({
         d1,
-        google_client_id_set: Boolean(String(env.GOOGLE_CLIENT_ID || '').trim()),
+        google_client_id_set: Boolean(googleClientId),
+        google_client_id: googleClientId || null,
         google_client_secret_set: Boolean(String(env.GOOGLE_CLIENT_SECRET || '').trim()),
+        google_redirect_uri: validSiteUrl ? siteUrl + '/api/auth/callback' : null,
         resend_set: Boolean(String(env.RESEND_API_KEY || '').trim()),
-        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim()),
-        site_url: siteUrl === 'https://wemabeatz263.pages.dev'
+        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim(),
+        site_url: validSiteUrl
       }, status, { 'cache-control': 'no-store' });
     }
 
