@@ -74,7 +74,8 @@ test('theme selection is restricted to four palettes and persisted in localStora
   assert.match(main, /function safeTheme\(value\) \{ return \['dark','light','white-blue','blue-white'\]/);
   assert.match(main, /theme: safeTheme\(storageGet\('wb-theme','dark'\)\)/);
   assert.match(main, /storageSet\('wb-theme',state\.theme\)/);
-  for (const theme of ['dark','light','white-blue','blue-white']) assert.ok(css.includes(':root[data-theme="' + theme + '"]'), 'Theme missing: ' + theme);
+  assert.match(css, /^:root\\{/m, 'Default Dark & Gold theme must define root tokens.');
+  for (const theme of ['light','white-blue','blue-white']) assert.ok(css.includes(':root[data-theme="' + theme + '"]'), 'Theme missing: ' + theme);
   assert.match(css, /\.modal\{[^}]*background:var\(--panel\)/);
   assert.match(css, /\.toast\{[^}]*background:var\(--panel\)/);
 });
