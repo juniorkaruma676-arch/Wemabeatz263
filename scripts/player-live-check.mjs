@@ -78,7 +78,12 @@ try {
   const songButton = page.locator('#expanded-player [data-wema-player-mode="song"]');
   await videoButton.waitFor({ state: 'visible' });
   if (await videoButton.getAttribute('aria-pressed') !== 'true') await videoButton.click();
-  await page.waitForFunction(() => document.querySelector('#expanded-player')?.classList.contains('wema-mode-video'));
+  await page.waitForFunction(() =>
+    window.WemaUnifiedPlayer?.getState?.().viewMode === 'video' &&
+    document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true'
+  );
+  const modeBeforeMinimize = await page.evaluate(() => window.WemaUnifiedPlayer?.getState?.() || null);
+  assert.equal(modeBeforeMinimize?.mode, 'video', 'Video mode must own playback before minimize: ' + JSON.stringify(modeBeforeMinimize));
   await page.evaluate(() => { window.__phase2Iframe = document.querySelector('#youtube-preview-slot iframe'); });
   await page.locator('#expanded-player [data-action="close-player"]').click();
   await page.waitForFunction(() => document.querySelector('#expanded-player')?.classList.contains('minimized'));
@@ -109,8 +114,11 @@ try {
       disabled: button.disabled
     }))
   }));
-  assert.equal(reopenedMode.state?.mode, 'video', 'Minimizing/reopening must preserve the active YouTube playback mode.');
-  assert.equal(reopenedMode.videoPressed, 'true', 'Video mode selection must be retained after minimizing.');
+  assert.equal(reopenedMode.state?.mode, modeBeforeMinimize.mode, 'Playback mode changed while minimized: before=' + JSON.stringify(modeBeforeMinimize) + '; after=' + JSON.stringify(reopenedMode));
+  assert.equal(reopenedMode.state?.viewMode, modeBeforeMinimize.viewMode, 'Presentation mode changed while minimized: before=' + JSON.stringify(modeBeforeMinimize) + '; after=' + JSON.stringify(reopenedMode));
+  assert.equal(reopenedMode.state?.videoId, modeBeforeMinimize.videoId, 'YouTube video ID changed while minimized.');
+  assert.equal(reopenedMode.state?.activeTrackKey, modeBeforeMinimize.activeTrackKey, 'Active track changed while minimized.');
+  assert.equal(reopenedMode.videoPressed, 'true', 'Video mode button must stay selected: ' + JSON.stringify(reopenedMode));
   await songButton.click();
   await page.waitForFunction(() =>
     window.WemaUnifiedPlayer?.getState?.().viewMode === 'song' &&
