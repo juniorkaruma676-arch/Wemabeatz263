@@ -22,6 +22,7 @@ const SESSION_COOKIE = 'wb_session';
 const OAUTH_COOKIE = 'wb_oauth_state';
 const TOKEN_LIFETIME = 60 * 60 * 24;
 const RESET_LIFETIME = 60 * 60;
+const TERMS_VERSION = '2026-12-26-v1';
 
 function siteOrigin(env) {
   const url = new URL(env.SITE_URL || 'https://wemabeatz263.pages.dev');
@@ -62,6 +63,19 @@ function randomId() {
 
 function randomHex(bytes = 2) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), value => value.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+function passwordPolicyError(value) {
+  const password = String(value || '');
+  if (password.length < 10 || password.length > 256) return 'Use a password with at least 10 characters (maximum 256).';
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Include at least one uppercase letter, one lowercase letter and one number.';
+  }
+  return '';
+}
+
+function emailServiceConfigured(env) {
+  return Boolean(String(env.RESEND_API_KEY || '').trim() && String(env.EMAIL_FROM || '').trim());
 }
 
 async function uniqueMemberCode(env) {
@@ -194,10 +208,13 @@ async function onRegister(request, env) {
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const termsAccepted = body.terms_accepted === true || body.accepted_terms === true || body.terms === true;
+  const termsVersion = String(body.terms_version || '').trim();
   if (fullName.length < 2 || fullName.length > 120) return errorJson('Enter your full name (2–120 characters).', 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return errorJson('Enter a valid email address.', 400);
-  if (password.length < 8 || password.length > 256) return errorJson('Your password must contain at least 8 characters.', 400);
+  const passwordError = passwordPolicyError(password);
+  if (passwordError) return errorJson(passwordError, 400);
   if (!termsAccepted) return errorJson('Accept the WEMABEATZ Terms and Privacy information to create an account.', 400);
+  if (termsVersion !== TERMS_VERSION) return errorJson('The Terms and Privacy version has changed. Refresh the page and review the latest policy before creating your account.', 409);
   await limited(request, env, 'register', email, 5, 3600);
   const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
   if (existing) return errorJson('An account already exists for this email. Sign in or use Forgot password?', 409);
@@ -215,25 +232,25 @@ async function onRegister(request, env) {
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO users(id, member_code, full_name, email, password_hash, password_salt, role,
-        email_verified, country, phone, must_reset_password, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?)`
-    ).bind(userId, memberCode, fullName, email, passwordData.password_hash, passwordData.password_salt, role, country, phone, now, now),
+        email_verified, country, phone, must_reset_password, terms_version, terms_accepted_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?)`
+    ).bind(userId, memberCode, fullName, email, passwordData.password_hash, passwordData.password_salt, role, country, phone, TERMS_VERSION, now, now, now),
     env.DB.prepare(
       'INSERT INTO auth_tokens(token_hash, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)'
     ).bind(verificationHash, userId, 'verify_email', verificationExpiry)
   ]);
-  const session = await createD1Session(userId, env, request);
   const delivery = await deliverTokenEmail(env, { id: userId, full_name: fullName, email }, 'verify_email', verificationToken);
-  await auditD1(env, userId, 'auth.register', 'user', userId, { role, terms_accepted: true });
+  await auditD1(env, userId, 'auth.register', 'user', userId, { role, terms_accepted: true, terms_version: TERMS_VERSION, email_delivery_sent: delivery.sent === true });
   return json({
     ok: true,
     user: sanitizedUser({ id: userId, email, full_name: fullName, role, member_code: memberCode, email_verified: false, country, phone }),
     redirect: '/account',
     verification_email_sent: delivery.sent === true,
-    verification_required: true
-  }, 201, { 'set-cookie': sessionCookie(session.token) });
+    verification_email_error: delivery.sent === true ? null : delivery.reason || 'provider_error',
+    verification_required: true,
+    terms_version: TERMS_VERSION
+  }, 201);
 }
-
 async function onLogin(request, env) {
   assertSameOrigin(request, env);
   const body = await readJson(request, 12000);
@@ -264,14 +281,17 @@ async function onLogin(request, env) {
 async function onLogout(request, env) {
   const token = readCookie(request, SESSION_COOKIE);
   if (token && env.DB) {
-    const hash = await sha256Hex(token);
-    const session = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ? LIMIT 1').bind(hash).first();
-    await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run();
-    if (session?.user_id) await auditD1(env, session.user_id, 'auth.logout', 'user', session.user_id);
+    try {
+      const hash = await sha256Hex(token);
+      const session = await env.DB.prepare('SELECT user_id FROM sessions WHERE token_hash = ? LIMIT 1').bind(hash).first();
+      await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash).run();
+      if (session?.user_id) await auditD1(env, session.user_id, 'auth.logout', 'user', session.user_id);
+    } catch (error) {
+      console.error('[WEMABEATZ] Session revocation failed during logout:', { status: error?.status || 500 });
+    }
   }
   return json({ success: true }, 200, { 'set-cookie': clearSessionCookie() });
 }
-
 async function onSession(request, env) {
   const user = await getD1User(request, env);
   return json({
@@ -341,12 +361,17 @@ async function onVerify(request, env) {
   if (Number(results[0]?.meta?.changes || 0) !== 1 || Number(results[1]?.meta?.changes || 0) !== 1) {
     return redirectResponse(siteOrigin(env) + '/account?verified=expired');
   }
+  const user = await env.DB.prepare('SELECT id FROM users WHERE id = ? AND email_verified = 1 LIMIT 1').bind(row.user_id).first();
+  if (!user) return redirectResponse(siteOrigin(env) + '/account?verified=expired');
+  const session = await createD1Session(user.id, env, request);
   await auditD1(env, row.user_id, 'auth.email_verified', 'user', row.user_id);
-  return redirectResponse(siteOrigin(env) + '/account?verified=1');
+  return redirectResponse(siteOrigin(env) + '/account?verified=1', [sessionCookie(session.token)]);
 }
-
 async function onForgot(request, env) {
   assertSameOrigin(request, env);
+  if (!emailServiceConfigured(env)) {
+    return errorJson('Password reset email sending is not configured yet. Add RESEND_API_KEY and EMAIL_FROM in Cloudflare Pages Production.', 503);
+  }
   const body = await readJson(request, 8000);
   const email = String(body.email || '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return errorJson('Enter a valid email address.', 400);
@@ -355,20 +380,26 @@ async function onForgot(request, env) {
     'SELECT id, email, full_name FROM users WHERE email = ? COLLATE NOCASE AND is_suspended = 0 LIMIT 1'
   ).bind(email).first();
   if (user) {
+    const now = new Date().toISOString();
+    await env.DB.prepare(
+      "UPDATE auth_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'reset_password' AND consumed_at IS NULL"
+    ).bind(now, user.id).run();
     const token = await createActionToken(env, user.id, 'reset_password', RESET_LIFETIME);
     const delivery = await deliverTokenEmail(env, user, 'reset_password', token);
-    await auditD1(env, user.id, 'auth.password_reset_requested', 'user', user.id, { email_delivery_sent: delivery.sent === true });
+    if (!delivery.sent) return errorJson('We could not send the password reset email. Please try again later.', 502);
+    await auditD1(env, user.id, 'auth.password_reset_requested', 'user', user.id, { email_delivery_sent: true });
   }
   return json({ success: true, message: 'If an account matches that address, a password reset email has been sent.' });
 }
-
 async function onReset(request, env) {
   assertSameOrigin(request, env);
   const body = await readJson(request, 10000);
   const token = String(body.token || '');
   const password = String(body.password || '');
   const confirm = String(body.confirm_password || body.confirmPassword || '');
-  if (password.length < 8 || password.length > 256 || password !== confirm) return errorJson('Passwords must match and contain at least 8 characters.', 400);
+  const passwordError = passwordPolicyError(password);
+  if (passwordError) return errorJson(passwordError, 400);
+  if (password !== confirm) return errorJson('Your password confirmation does not match.', 400);
   if (token.length < 20 || token.length > 256) return errorJson('This password reset link is invalid or expired.', 400);
   const tokenHash = await sha256Hex(token);
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -418,15 +449,31 @@ async function onReset(request, env) {
 
 async function onResendVerification(request, env) {
   assertSameOrigin(request, env);
-  const user = await getD1User(request, env);
-  if (!user) throw Object.assign(new Error('Sign in to continue.'), { status: 401 });
-  if (user.email_verified) return json({ success: true, message: 'Your email address is already verified.' });
-  await limited(request, env, 'resend_verification', user.email, 3, 3600);
+  if (!emailServiceConfigured(env)) {
+    return errorJson('Verification email sending is not configured yet. Add RESEND_API_KEY and EMAIL_FROM in Cloudflare Pages Production.', 503);
+  }
+  const body = await readJson(request, 8000);
+  const sessionUser = await getD1User(request, env);
+  const email = String(body.email || sessionUser?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    return errorJson('Enter a valid email address to resend verification.', 400);
+  }
+  await limited(request, env, 'resend_verification', email, 5, 3600);
+  const user = await env.DB.prepare(
+    'SELECT id,email,full_name,email_verified,is_suspended FROM users WHERE email = ? COLLATE NOCASE LIMIT 1'
+  ).bind(email).first();
+  if (!user || user.is_suspended || user.email_verified) {
+    return json({ success: true, email_sent: false, message: 'If this address belongs to an unverified WEMABEATZ account, a verification email will be sent.' });
+  }
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "UPDATE auth_tokens SET consumed_at = ? WHERE user_id = ? AND purpose = 'verify_email' AND consumed_at IS NULL"
+  ).bind(now, user.id).run();
   const token = await createActionToken(env, user.id, 'verify_email', TOKEN_LIFETIME);
   const delivery = await deliverTokenEmail(env, user, 'verify_email', token);
-  return json({ success: true, email_sent: delivery.sent === true });
+  if (!delivery.sent) return errorJson('We could not send the verification email. Please try again later.', 502);
+  return json({ success: true, email_sent: true, message: 'Verification email sent. Check your inbox and Spam folder.' });
 }
-
 async function onEmailStatus(request, env) {
   const user = await requireD1Admin(request, env);
   return json({
@@ -542,6 +589,8 @@ async function onGoogleStart(request, env) {
   }
   const url = new URL(request.url);
   const nextPath = safeNext(url.searchParams.get('next'), 'user');
+  const termsVersion = url.searchParams.get('terms_version') === TERMS_VERSION && url.searchParams.get('terms_accepted') === 'true' ? TERMS_VERSION : null;
+  const termsAcceptedAt = termsVersion ? new Date().toISOString() : null;
   const state = randomToken(32);
   const verifier = randomToken(48);
   const challengeBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
@@ -549,8 +598,8 @@ async function onGoogleStart(request, env) {
   const stateHash = await sha256Hex(state);
   const expiresAt = Math.floor(Date.now() / 1000) + 600;
   await env.DB.prepare(
-    'INSERT INTO google_oauth_states(state_hash, code_verifier, next_path, expires_at) VALUES (?, ?, ?, ?)'
-  ).bind(stateHash, verifier, nextPath, expiresAt).run();
+    'INSERT INTO google_oauth_states(state_hash, code_verifier, next_path, terms_version, terms_accepted_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).bind(stateHash, verifier, nextPath, termsVersion, termsAcceptedAt, expiresAt).run();
   const callback = siteOrigin(env) + '/api/auth/callback';
   const authorize = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   authorize.searchParams.set('client_id', env.GOOGLE_CLIENT_ID);
@@ -566,6 +615,11 @@ async function onGoogleStart(request, env) {
 
 async function onGoogleCallback(request, env) {
   const url = new URL(request.url);
+  const providerError = url.searchParams.get('error') || '';
+  if (providerError) {
+    const oauthStatus = /access_denied|cancelled|user_cancelled/i.test(providerError) ? 'cancelled' : 'failed';
+    return redirectResponse(siteOrigin(env) + '/account?oauth=' + oauthStatus, [clearOauthCookie()]);
+  }
   const state = url.searchParams.get('state') || '';
   const code = url.searchParams.get('code') || '';
   const cookieState = readCookie(request, OAUTH_COOKIE);
@@ -577,7 +631,7 @@ async function onGoogleCallback(request, env) {
   }
   const stateHash = await sha256Hex(state);
   const saved = await env.DB.prepare(
-    'SELECT code_verifier, next_path FROM google_oauth_states WHERE state_hash = ? AND expires_at > ? LIMIT 1'
+    'SELECT code_verifier, next_path, terms_version, terms_accepted_at FROM google_oauth_states WHERE state_hash = ? AND expires_at > ? LIMIT 1'
   ).bind(stateHash, Math.floor(Date.now() / 1000)).first();
   if (!saved) return redirectResponse(siteOrigin(env) + '/account?oauth=expired', [clearOauthCookie()]);
   await env.DB.prepare('DELETE FROM google_oauth_states WHERE state_hash = ?').bind(stateHash).run();
@@ -620,13 +674,16 @@ async function onGoogleCallback(request, env) {
   }
   const adminEmail = String(env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim().toLowerCase();
   if (!user) {
+    if (saved.terms_version !== TERMS_VERSION || !saved.terms_accepted_at) {
+      return redirectResponse(siteOrigin(env) + '/account?oauth=terms_required', [clearOauthCookie()]);
+    }
     const id = randomId();
     const memberCode = await uniqueMemberCode(env);
     const fullName = String(profile.name || email.split('@')[0]).trim().slice(0, 120);
     await env.DB.prepare(
-      `INSERT INTO users(id, member_code, full_name, email, role, email_verified, avatar_url, country, must_reset_password)
-       VALUES (?, ?, ?, ?, ?, 1, ?, 'Zimbabwe', 0)`
-    ).bind(id, memberCode, fullName, email, email === adminEmail ? 'super_admin' : 'user', profile.picture || null).run();
+      `INSERT INTO users(id, member_code, full_name, email, role, email_verified, avatar_url, country, must_reset_password, terms_version, terms_accepted_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, 'Zimbabwe', 0, ?, ?)`
+    ).bind(id, memberCode, fullName, email, email === adminEmail ? 'super_admin' : 'user', profile.picture || null, TERMS_VERSION, saved.terms_accepted_at).run();
     user = await env.DB.prepare(
       'SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?'
     ).bind(id).first();
@@ -678,10 +735,10 @@ export async function onRequest({ request, env }) {
       }, status, { 'cache-control': 'no-store' });
     }
 
+    if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
     if (!env.DB) return errorJson('Cloudflare D1 identity storage is unavailable.', 503);
     if (path === '/api/auth/register' && method === 'POST') return await onRegister(request, env);
     if (path === '/api/auth/login' && method === 'POST') return await onLogin(request, env);
-    if (path === '/api/auth/logout' && method === 'POST') return await onLogout(request, env);
     if (path === '/api/auth/me' && method === 'GET') return await onMe(request, env);
     if (path === '/api/auth/session' && method === 'GET') return await onSession(request, env);
     if (path === '/api/auth/profile' && method === 'PUT') return await onProfileUpdate(request, env);
