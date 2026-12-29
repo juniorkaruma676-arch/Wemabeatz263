@@ -556,7 +556,7 @@ test('unified player enforces one active Song or Video source', async () => {
   assert.match(player, /function restoreSongAudio\(\)/);
   assert.match(player, /host: 'https:\/\/www\.youtube-nocookie\.com'/);
   assert.match(player, /enablejsapi: 1/);
-  assert.match(player, /setModeUI\('video'\)/);
+  assert.match(player, /setModeUI\('video', 'video'\)/);
   assert.match(player, /setModeUI\('song'\)/);
   assert.doesNotMatch(player, /new Audio\(/);
 });
@@ -618,10 +618,12 @@ test('app loads one unified player controller and the legacy queue delegates You
   assert.doesNotMatch(legacy, /createElement\(['"]iframe['"]\)/);
 });
 
-test('YouTube-only tracks disable Song mode and do not use a fake audio clock', async () => {
+test('YouTube-only Song mode keeps artwork, YouTube playback and the real YouTube clock', async () => {
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
-  assert.match(player, /const available = hasSongSource\(\)/);
-  assert.match(player, /songButton\.disabled = !available/);
+  assert.match(player, /songButton\.disabled = false/);
+  assert.match(player, /setModeUI\('song', 'video'\)/);
+  assert.match(player, /source: 'youtube', audioOnly: true/);
+  assert.match(player, /slot\.classList\.toggle\('wema-youtube-audio-only', artworkOnly\)/);
   assert.match(player, /duration > 0 \? formatTime\(duration\) : '--:--'/);
   assert.match(player, /else if \(PLAYER_STATE\.mode === 'song'\)/);
   assert.match(player, /function pollTime\(\)[\s\S]*?getCurrentTime/);
@@ -641,7 +643,7 @@ test('mini-player is one-row on narrow screens and has a dismiss X', async () =>
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
   const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
   assert.match(player, /className = 'wema-mini-close'/);
-  assert.match(player, /aria-label','Stop and close player'/);
+  assert.match(player, /aria-label','Stop playback and close player'/);
   assert.match(styles, /#player-bar\{[^}]*flex-wrap:nowrap!important/s);
   assert.match(styles, /#player-bar \.wema-mini-close/);
   assert.match(styles, /#player-bar \.wema-mini-progress/);
