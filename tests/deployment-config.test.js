@@ -9,8 +9,9 @@ const routesUrl = new URL('../public/_routes.json', import.meta.url);
 test('Pages SPA fallback does not contain the rejected catch-all rewrite', async () => {
   const redirects = await readFile(redirectsUrl, 'utf8');
 
-  assert.match(redirects, /Cloudflare Pages automatically serves index\.html/i);
-  assert.doesNotMatch(redirects, /^\s*\/\*\s+\/index\.html\s+200\s*$/m);
+  assert.match(redirects, /native SPA fallback/i);
+  const activeRules = redirects.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  assert.deepEqual(activeRules, [], 'Do not add route rewrites to /index.html; they canonicalize to /.');
 });
 
 test('Pages API requests are routed to Cloudflare Functions', async () => {
