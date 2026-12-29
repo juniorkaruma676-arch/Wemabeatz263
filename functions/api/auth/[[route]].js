@@ -695,6 +695,11 @@ async function onGoogleCallback(request, env) {
     await env.DB.prepare(
       'UPDATE users SET email_verified = 1, avatar_url = COALESCE(avatar_url, ?), role = ?, must_reset_password = 0, updated_at = ? WHERE id = ?'
     ).bind(profile.picture || null, nextRole, new Date().toISOString(), user.id).run();
+    if (saved.terms_version === TERMS_VERSION && saved.terms_accepted_at) {
+      await env.DB.prepare(
+        'UPDATE users SET terms_version = ?, terms_accepted_at = ?, updated_at = ? WHERE id = ?'
+      ).bind(TERMS_VERSION, saved.terms_accepted_at, new Date().toISOString(), user.id).run();
+    }
     user.role = nextRole;
     user.email_verified = 1;
   }
