@@ -149,7 +149,7 @@ Before sign-off, verify:
 
 - GitHub Actions tests and production build pass for the deployed commit.
 - Latest Pages Production deployment is successful and matches that commit.
-- Supabase health checks, Auth, storage, RLS, Realtime and migration history are healthy.
+- D1 auth, session and migrations are healthy; remaining public Supabase reads/storage policies are healthy where still used.
 - Google OAuth works in a real browser for ordinary and admin roles.
 - The public Store displays canonical products with correct prices and licence links.
 - Bulk package server totals match database values.
@@ -168,17 +168,3 @@ Google sign-in and sign-up are independent of Resend and do not require a custom
 The separate email/password signup and password-reset functions use the Resend mailer. They require both `RESEND_API_KEY` and a valid `EMAIL_FROM` value from a sender domain that Resend has verified. Until then, leave those email-dependent flows unavailable; do not block Google sign-in because Resend is not configured.
 
 Do not claim email verification or password-reset delivery works until a real message has been received and followed in an external inbox.
-
-
-
-Use the complete template and SMTP activation guide in docs/SUPABASE-AUTH-EMAIL-SETUP.md.
-
-- The template files are ready in supabase/templates/.
-- Verify a domain you own with your email provider and publish SPF, DKIM and DMARC records.
-- Set Supabase Auth custom SMTP in the Supabase Dashboard; do not set the SMTP password in Cloudflare Pages or GitHub.
-- Set the sender name to WEMABEATZ263 and use a sender address on that verified domain.
-- Paste the six files into their matching Supabase Auth Email Templates: confirmation, recovery, magic link, email change, invite and reauthentication.
-- Keep the production Site URL and auth callback allowlist exactly aligned to the deployed host.
-- Test delivery with external inboxes and check both Supabase Auth logs and the provider's bounce/defer logs.
-
-The templates are not live until these Dashboard steps have been completed. Do not advertise custom WEMABEATZ email verification as active until an external mailbox receives and successfully follows a real confirmation email.
