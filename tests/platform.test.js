@@ -27,7 +27,7 @@ test('unified player stop event closes the expanded dialog and releases its moda
   const main = await readFile(join(root,'src/main.js'),'utf8');
   assert.match(main, /window\.addEventListener\('wema:player-stop',[\s\S]*?closeExpandedPlayer\(true\)/);
   assert.match(main, /if \(wasOpen\) ModalLockManager\.unlock\('player'\)/);
-});;;
+});
 
 test('all JavaScript modules pass Node syntax validation', async () => {
   const files = await walk(root);
@@ -627,7 +627,7 @@ test('app loads one unified player controller and the queue delegates playback t
   assert.match(player, /window\.WemaUnifiedPlayer = Object\.freeze/);
   assert.match(player, /function stopAll\(\)/);
   assert.doesNotMatch(legacy, /createElement\(['"]iframe['"]\)/);
-});;;
+});
 
 test('YouTube-only Song mode keeps artwork, YouTube playback and the real YouTube clock', async () => {
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
