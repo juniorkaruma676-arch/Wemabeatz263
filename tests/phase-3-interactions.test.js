@@ -121,7 +121,8 @@ test('password reset hard refresh renders a first-class page rather than a missi
   assert.match(main, /else if \(path === '\/reset-password'\) content = passwordResetPage\(\)/);
   assert.match(main, /function passwordResetPage\(\)/);
   assert.match(main, /function passwordRecoveryFormMarkup\(token = ''\)/);
-  assert.match(redirects, /^\/reset-password \/index\.html 200$/m);
+  assert.match(redirects, /native SPA fallback/i);
+  assert.deepEqual(redirects.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')), []);
   assert.doesNotMatch(main, /location\.pathname === '\/reset-password'\)[\s\S]*?showPasswordRecoveryForm/);
 });
 
