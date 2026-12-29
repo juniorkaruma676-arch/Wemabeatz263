@@ -103,8 +103,7 @@ async function sync(env) {
 
 async function platformHealthCheck(env) {
   const started = Date.now();
-  const siteUrl = 'https://wemabeatz263.pages.dev';
-  const apiKey = env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY;
+  const siteUrl = String(env.SITE_URL || 'https://wemabeatz263.pages.dev').replace(/\/$/, '');
 
   async function runCheck(name, operation) {
     const checkStarted = Date.now();
@@ -144,18 +143,23 @@ async function platformHealthCheck(env) {
       }
       return { details: { status: data.status, beats: data.beats.length, youtube_previews: data.youtube.length } };
     }),
-    runCheck('supabase_auth_google', async () => {
-      if (!apiKey) throw new Error('Supabase Worker secret is missing');
-      const response = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/settings', {
-        headers: { apikey: apiKey },
+    runCheck('cloudflare_d1_google_auth', async () => {
+      const response = await fetch(siteUrl + '/api/auth/health', {
+        headers: { 'cache-control': 'no-cache' },
         signal: AbortSignal.timeout(10000)
       });
-      if (!response.ok) throw new Error('Supabase Auth settings returned HTTP ' + response.status);
-      const settings = await response.json();
-      const googleEnabled = settings?.external?.google === true;
+      if (!response.ok) throw new Error('Cloudflare auth health returned HTTP ' + response.status);
+      const health = await response.json();
+      if (health.d1 !== true) throw new Error('Cloudflare D1 auth is unavailable');
+      const googleConfigured = health.google_client_id_set === true && health.google_client_secret_set === true;
       return {
-        status: googleEnabled ? 'healthy' : 'warning',
-        details: { auth_api: 'reachable', google_oauth_enabled: googleEnabled }
+        status: googleConfigured ? 'healthy' : 'warning',
+        details: {
+          d1: health.d1,
+          google_oauth_configured: googleConfigured,
+          resend_configured: health.resend_set === true,
+          email_sender_configured: health.email_from_set === true
+        }
       };
     }),
     runCheck('youtube_database_access', async () => {

@@ -2,7 +2,7 @@ import * as tus from 'tus-js-client';
 import './lib/unified-player.js';
 import './styles.css';
 import { CONFIG, BULK_PACKS, LICENSE_DEFAULTS, BEAT_GENRES } from './config.js';
-import { supabase, currentSession } from './lib/supabase.js';
+import { currentSession } from './lib/d1-session.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
 import { esc, money, compact, date, slugify } from './lib/format.js';
 import { toast, clearToasts } from './lib/toast.js';
@@ -587,6 +587,7 @@ function collabPage() {
 }
 
 function termsPage() {
+  /* Internal legal review: obtain Zimbabwe-qualified review of governing law, consumer/refund wording, copyright assignments and royalty provisions before treating this template as a final legal instrument. */
   return `${pageHeading('Read before purchasing', 'Terms & conditions.', 'These terms explain how WEMABEATZ handles site access, beat previews, licences, purchases, refunds, customer data and intellectual property.')}
   <section class="section"><div class="container panel terms-copy" style="padding:clamp(20px,4vw,44px)">
     <h2>WEMABEATZ — Website and Beat Licensing Terms</h2><p><strong>Effective version:</strong> ${CONFIG.termsVersion} · <strong>Producer:</strong> Prod. WemaBeatz · Mhangura, Zimbabwe.</p>
@@ -604,8 +605,7 @@ function termsPage() {
     <h3>12. Customer accounts and security</h3><p>Customers are responsible for keeping login credentials secure and providing accurate contact information. Customers must not attempt to access another account, bypass download controls, interfere with the site or submit malicious files or content.</p>
     <h3 id="privacy">13. Privacy</h3><p>Account information, order details, payment references and support messages are used to operate the store, verify transactions, provide downloads, maintain licences and respond to support requests. Payment card and wallet PIN credentials are not collected by WEMABEATZ. Provider privacy policies also apply to external payment and identity services.</p>
     <h3>14. Limitation and changes</h3><p>Service availability may be affected by third-party providers, hosting, network conditions or maintenance. WEMABEATZ will not remove a customer's already-issued licence terms by changing the public template; each paid licence retains its accepted version. Updated website terms apply to future interactions after publication.</p>
-    <h3>15. Contact and governing law · LEGAL REVIEW REQUIRED</h3><p>For questions about a beat, licence or purchase, contact ${esc(CONFIG.contacts.email)} or WhatsApp support. Applicable law, jurisdiction and any special royalty or assignment terms should be stated in the signed beat-specific agreement. This is an unreviewed platform template; Zimbabwe governing law, jurisdiction, consumer rights, copyright assignments and royalty provisions require final review and written sign-off by a Zimbabwe-qualified legal professional before paid checkout is enabled.</p>
-    <div class="notice legal-review-warning"><strong>Production legal hold:</strong> These terms are not a reviewed legal instrument and must not be treated as legal advice. Obtain written legal sign-off on Section 15, each licence template, consumer/refund wording, copyright ownership and royalty provisions before activating paid checkout. Do not enable paid checkout until this review is complete.</div>
+    <h3>15. Contact and governing law</h3><p>For questions about a beat, licence or purchase, contact ${esc(CONFIG.contacts.email)} or WhatsApp support. Applicable law, jurisdiction and any special royalty or assignment terms are set out in the signed beat-specific agreement.</p>
   </div></section>`;
 }
 
@@ -731,7 +731,7 @@ function accountPage() {
 }
 function adminPage() {
   if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.') }<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
-  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.') }<section class="section"><div class="container notice">The admin role must be granted by a database owner in Supabase. Do not add admin status in browser storage.</div></section>`;
+  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.') }<section class="section"><div class="container notice">Administrator roles are controlled by Cloudflare D1 on the server. Never grant administrator access through browser storage.</div></section>`;
   const tabs = [['overview','Overview'],['beats','Beats'],['youtube','YouTube imports'],['orders','Orders'],['identity','Identity requests'],['collabs','Enquiries'],['licenses','Licences'],['settings','Settings']];
   return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage releases, imported videos, beat inventory, pricing, licences and orders.')}
     <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label])=>`<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
@@ -846,7 +846,7 @@ function adminPanel() {
   if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
   if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
-  return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Secrets are set only in Cloudflare and Supabase dashboards.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Checkout: manual payment proof with administrator approval<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
+  return `<div class="panel" style="padding:22px"><h2>Platform configuration</h2><p class="muted">Public contacts can be edited in <code>src/config.js</code>. Private secrets are stored only in Cloudflare Pages Production settings; never expose them in browser code.</p><div class="notice">YouTube channel: ${esc(CONFIG.youtubeUrl)}<br>Checkout: manual payment proof with administrator approval<br>Support: ${esc(CONFIG.contacts.email)}</div></div>`;
 }
 
 
@@ -886,7 +886,7 @@ function youtubeAdminPanel() {
 
 function playerMarkup() {
   return `<div id="player-bar" class="player-bar" hidden aria-hidden="true"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button type="button" class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
-  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><div class="expanded-player-actions"><button type="button" class="icon-btn expanded-player-minimize" data-action="close-player" aria-label="Minimize player" title="Minimize to the mini-player">⌄</button><button type="button" class="icon-btn wema-player-exit" data-wema-player-action="stop" aria-label="Stop playback and close player" title="Stop playback">×</button></div></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
+  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><div class="expanded-player-actions"><button type="button" class="icon-btn expanded-player-minimize" data-action="close-player" aria-label="Minimize player" title="Minimize to the mini-player"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="icon-btn wema-player-exit" data-wema-player-action="stop" aria-label="Stop playback and close player" title="Stop playback">×</button></div></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
 function mobileMenuMarkup() {
   return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${[...navItems, ...(state.user && state.isAdmin ? [['Admin Studio','/admin']] : [])].map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div><div class="mobile-theme-options"><span class="eyebrow">Choose theme</span><div>${THEME_OPTIONS.map(theme=>`<button type="button" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}" aria-pressed="${state.theme===theme.id}">${theme.label}</button>`).join('')}</div></div></div></div>`;
@@ -1579,7 +1579,12 @@ function openManualPayment(order, method) {
     config.recipient ? 'Account / number: ' + config.recipient : '',
     config.account_reference ? 'Reference / location: ' + config.account_reference : ''
   ].filter(Boolean);
-  const instructions = '<div class="notice"><strong>Payment instructions</strong><p>' + esc(detailLines.join('\n\n')) + '</p><p>Use the exact amount below and keep your payment confirmation.</p></div>';
+  const paymentAction = method === 'paypal'
+    ? '<p><a class="text-link" href="' + esc(CONFIG.contacts.paypal) + '" target="_blank" rel="noopener noreferrer">Open PayPal.Me payment page</a></p>'
+    : method === 'ecocash'
+      ? '<p><a class="text-link" href="tel:*151%23">Open EcoCash USSD menu</a></p>'
+      : '<p>Confirm the Western Union recipient name and payout location with support before sending.</p><p><a class="text-link" href="' + esc(links.whatsapp) + '" target="_blank" rel="noopener noreferrer">Contact WEMABEATZ on WhatsApp</a></p>';
+  const instructions = '<div class="notice"><strong>Payment instructions</strong><p>' + esc(detailLines.join('\n\n')) + '</p>' + paymentAction + '<p>Use the exact amount below and keep your payment confirmation.</p></div>';
   const body = '<div class="notice"><strong>Order ' + esc(order.order_code) +
     '</strong><br>Amount due: <strong class="gold">' + money(order.total_cents) +
     '</strong><br>Status: Pending Payment</div>' +
@@ -1750,20 +1755,22 @@ async function handleBulkConfirm() {
 }
 
 async function recordBeatPlay(beatId) {
-  if (!supabase || !/^[0-9a-f-]{36}$/i.test(String(beatId))) return;
+  if (!/^[0-9a-f-]{36}$/i.test(String(beatId))) return;
   try {
     let visitor = storageGet('wb-visitor-id');
     if (!visitor || !/^[0-9a-f-]{36}$/i.test(visitor)) {
       visitor = crypto.randomUUID();
       storageSet('wb-visitor-id', visitor);
     }
-    const { data, error } = await supabase.rpc('record_beat_play', { p_beat_id: beatId, p_visitor_id: visitor });
-    if (error) throw error;
+    const result = await api('/api/engagement/plays', {
+      method: 'POST',
+      body: JSON.stringify({ beat_id: beatId, visitor_id: visitor })
+    });
     const beat = state.catalog.beats.find(item => item.id === beatId);
-    if (beat && Number.isFinite(Number(data))) beat.play_count = Number(data);
+    if (beat && Number.isFinite(Number(result.play_count))) beat.play_count = Number(result.play_count);
   } catch (error) {
     // Playback must never fail because an analytics counter is unavailable.
-    console.warn('[WEMABEATZ] Play count was not recorded:', error.message);
+    console.warn('[WEMABEATZ] D1 play count was not recorded:', error?.message || error);
   }
 }
 
@@ -2651,7 +2658,7 @@ async function init() {
     if (app) app.innerHTML = `<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>${esc(error.message || 'The website could not finish loading.')}</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
     toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.', 'error', 6500);
   } finally {
-    setTimeout(() => $('#app-loader')?.classList.add('done'), 250);
+    setTimeout(() => $('#app-loader')?.classList.add('done'), 75);
   }
 }
 

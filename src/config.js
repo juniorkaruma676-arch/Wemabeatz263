@@ -6,8 +6,6 @@ export const CONFIG = Object.freeze({
   producer: 'Prod.Wemabeatz',
   tagline: 'Beats That Hit Different',
   siteUrl: env.VITE_SITE_URL || 'https://wemabeatz263.pages.dev',
-  supabaseUrl: env.VITE_SUPABASE_URL || 'https://ykryezwminmmwhjmexjy.supabase.co',
-  supabaseAnonKey: env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_6tr1YG7Z73m7THc4uusZPg_PEj9LVrQ',
   youtubeUrl: env.VITE_YOUTUBE_CHANNEL_URL || 'https://www.youtube.com/@Prod.Wemabeatz263',
   youtubeHandle: env.VITE_YOUTUBE_CHANNEL_HANDLE || 'Prod.Wemabeatz263',
   googleOAuthEnabled: String(env.VITE_GOOGLE_OAUTH_ENABLED || 'true') === 'true',

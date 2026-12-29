@@ -2,6 +2,7 @@ const YOUTUBE_API_URL = 'https://www.youtube.com/iframe_api';
 const API_STATE = { loading: null, ready: false, previousCallback: null };
 const PLAYER_STATE = {
   mode: 'song',
+  viewMode: 'song',
   videoId: null,
   activeTrackKey: null,
   youtube: null,
@@ -63,7 +64,10 @@ function currentVideoId() {
 }
 
 function hasSongSource() {
-  return PLAYER_STATE.suspendedAudios.length>0 || allAudio().some(audio => Boolean(
+  const suspendedSource = PLAYER_STATE.suspendedAudios.some(record =>
+    Boolean(record.src || record.sources.some(source => source.src))
+  );
+  return suspendedSource || allAudio().some(audio => Boolean(
     audio.currentSrc ||
     audio.getAttribute('src') ||
     audio.querySelector('source')?.getAttribute('src')
@@ -118,7 +122,7 @@ function ensureYouTubeApi() {
 
 function destroyYouTube() {
   if (PLAYER_STATE.youtube) {
-    try { PLAYER_STATE.youtube.pauseVideo?.(); } catch {}
+    try { PLAYER_STATE.youtube.pauseVideo?.(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
     try { PLAYER_STATE.youtube.destroy?.(); } catch (error) {
       console.warn('[WEMABEATZ] YouTube player cleanup failed:', error);
     }
@@ -147,19 +151,19 @@ function suspendAudioNode(audio) {
       sources
     });
   }
-  try { audio.pause(); } catch {}
+  try { audio.pause(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   audio.removeAttribute('src');
   audio.querySelectorAll('source').forEach(source=>source.removeAttribute('src'));
-  try { audio.load(); } catch {}
+  try { audio.load(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   audio.remove();
 }
 
 function discardSuspendedAudio() {
   PLAYER_STATE.suspendedAudios.forEach(record=>{
-    try { record.audio.pause(); } catch {}
+    try { record.audio.pause(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
     record.audio.removeAttribute('src');
     record.sources.forEach(source=>source.element.removeAttribute('src'));
-    try { record.audio.load(); } catch {}
+    try { record.audio.load(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   });
   PLAYER_STATE.suspendedAudios.length=0;
 }
@@ -167,10 +171,10 @@ function discardSuspendedAudio() {
 function clearConnectedAudioForTrackChange() {
   restoreSongAudio();
   allAudio().forEach(audio=>{
-    try { audio.pause(); } catch {}
+    try { audio.pause(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
     audio.removeAttribute('src');
     audio.querySelectorAll('source').forEach(source=>source.removeAttribute('src'));
-    try { audio.load(); } catch {}
+    try { audio.load(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   });
   discardSuspendedAudio();
 }
@@ -193,7 +197,7 @@ function restoreSongAudio() {
       if(item.type) item.element.setAttribute('type',item.type);
       if(!item.element.parentNode) audio.append(item.element);
     });
-    try { audio.load(); } catch {}
+    try { audio.load(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   });
 }
 
@@ -214,10 +218,13 @@ function ensureModeControls() {
   }
   const songButton = controls.querySelector('[data-wema-player-mode="song"]');
   if (songButton) {
-    const available = hasSongSource();
-    songButton.disabled = !available;
-    songButton.setAttribute('aria-disabled',String(!available));
-    songButton.title = available ? 'Play the direct audio preview' : 'No direct song preview has been uploaded for this beat';
+    songButton.disabled = false;
+    songButton.setAttribute('aria-disabled', 'false');
+    songButton.title = hasSongSource()
+      ? 'Use the direct audio preview'
+      : currentVideoId()
+        ? 'Show artwork while the YouTube source keeps playing'
+        : 'Song mode will be available when this track has a playable source';
   }
   inner.querySelector('.expanded-slider')?.setAttribute('hidden','');
   inner.querySelector('.expanded-controls')?.setAttribute('hidden','');
@@ -252,40 +259,49 @@ function ensureMiniClose() {
     close.type = 'button';
     close.className = 'wema-mini-close';
     close.dataset.wemaPlayerAction = 'stop';
-    close.setAttribute('aria-label','Stop and close player');
+    close.setAttribute('aria-label','Stop playback and close player');
     close.title = 'Stop playback';
     close.textContent = '×';
     row.append(close);
   }
 }
-function setModeUI(mode) {
-  PLAYER_STATE.mode = mode;
+function setModeUI(viewMode, playbackMode = viewMode) {
+  PLAYER_STATE.viewMode = viewMode;
+  PLAYER_STATE.mode = playbackMode;
   const root = document.querySelector('#expanded-player');
   if (root) {
-    root.classList.toggle('wema-mode-song', mode === 'song');
-    root.classList.toggle('wema-mode-video', mode === 'video');
+    root.classList.toggle('wema-mode-song', viewMode === 'song');
+    root.classList.toggle('wema-mode-video', viewMode === 'video');
     root.querySelectorAll('[data-wema-player-mode]').forEach(button => {
-      const selected = button.dataset.wemaPlayerMode === mode;
-      button.classList.toggle('active',selected);
-      button.setAttribute('aria-pressed',String(selected));
+      const selected = button.dataset.wemaPlayerMode === viewMode;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
     });
     const art = root.querySelector('.expanded-art');
     const slot = root.querySelector('#youtube-preview-slot');
     const songTransport = root.querySelector('.expanded-slider');
     const legacyControls = root.querySelector('.expanded-controls');
     const songButton = root.querySelector('[data-wema-player-mode="song"]');
-    if (art) art.hidden = mode === 'video';
-    if (slot) slot.hidden = mode === 'song';
+    const videoSourceActive = playbackMode === 'video';
+    const artworkOnly = viewMode === 'song' && videoSourceActive;
+    if (art) art.hidden = viewMode === 'video';
+    if (slot) {
+      slot.hidden = !videoSourceActive;
+      slot.classList.toggle('wema-youtube-audio-only', artworkOnly);
+    }
     if (songTransport) songTransport.hidden = true;
     if (legacyControls) legacyControls.hidden = true;
     if (songButton) {
-      const available = hasSongSource();
-      songButton.disabled = !available;
-      songButton.setAttribute('aria-disabled',String(!available));
-      songButton.title = available ? 'Play the direct audio preview' : 'No direct song preview has been uploaded for this beat';
+      songButton.disabled = false;
+      songButton.setAttribute('aria-disabled', 'false');
+      songButton.title = hasSongSource()
+        ? 'Use the direct audio preview'
+        : currentVideoId()
+          ? 'Show artwork while the YouTube source keeps playing'
+          : 'Song mode will be available when this track has a playable source';
     }
   }
-  document.documentElement.dataset.wemaPlayerMode = mode;
+  document.documentElement.dataset.wemaPlayerMode = viewMode;
 }
 
 async function mountYouTubeVideo(videoId, autoplay = true) {
@@ -296,7 +312,7 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
 
   if (PLAYER_STATE.youtube && PLAYER_STATE.videoId === id) {
     slot.hidden = false;
-    setModeUI('video');
+    setModeUI('video', 'video');
     if (autoplay) {
       try { PLAYER_STATE.youtube.playVideo?.(); } catch (error) {
         console.warn('[WEMABEATZ] YouTube resume request was rejected:', error);
@@ -312,7 +328,7 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
   PLAYER_STATE.videoId = id;
   slot.dataset.youtubeVideoId = id;
   slot.hidden = false;
-  setModeUI('video');
+  setModeUI('video', 'video');
 
   const host = document.createElement('div');
   host.id = 'wema-youtube-player';
@@ -333,7 +349,7 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
     },
     events: {
       onReady: event => {
-        try { event.target.setVolume(80); } catch {}
+        try { event.target.setVolume(80); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
         if (autoplay) {
           try { event.target.playVideo(); } catch (error) {
             console.warn('[WEMABEATZ] YouTube autoplay was rejected:', error);
@@ -350,27 +366,45 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
       }
     }
   });
-  window.dispatchEvent(new CustomEvent('wema:player-mode',{detail:{mode:'video'}}));
+  window.dispatchEvent(new CustomEvent('wema:player-mode',{detail:{mode:'video',source:'youtube'}}));
   window.dispatchEvent(new CustomEvent('wema:player-open-expanded'));
   return PLAYER_STATE.youtube;
 }
 
 async function activateSong() {
+  if (!hasSongSource()) {
+    const videoId = currentVideoId();
+    if (!videoId) throw new Error('This track has no direct audio preview or YouTube source.');
+    if (!PLAYER_STATE.youtube) await mountYouTubeVideo(videoId, true);
+    setModeUI('song', 'video');
+    PLAYER_STATE.resumeSongOnReturn = false;
+    updateModePlaybackState();
+    window.dispatchEvent(new CustomEvent('wema:player-mode', {
+      detail: { mode: 'song', source: 'youtube', audioOnly: true }
+    }));
+    return PLAYER_STATE.youtube;
+  }
+
+  const wasPlaying = PLAYER_STATE.mode === 'video'
+    ? PLAYER_STATE.youtube?.getPlayerState?.() === 1
+    : allAudio().some(audio => !audio.paused && !audio.ended);
   destroyYouTube();
   restoreSongAudio();
-  setModeUI('song');
-  if (PLAYER_STATE.resumeSongOnReturn) {
-    const audio=getMainAudio();
-    if (audio && audio.paused && hasSongSource()) {
-      try { await audio.play(); }
-      catch (error) {
-        console.warn('[WEMABEATZ] Audio resume requires another tap:',error);
-      }
+  setModeUI('song', 'song');
+  const audio = getMainAudio();
+  if (wasPlaying && audio) {
+    try {
+      await audio.play();
+    } catch (error) {
+      console.warn('[WEMABEATZ] Audio resume requires another tap:', error);
     }
   }
-  PLAYER_STATE.resumeSongOnReturn=false;
+  PLAYER_STATE.resumeSongOnReturn = false;
   updateModePlaybackState();
-  window.dispatchEvent(new CustomEvent('wema:player-mode',{detail:{mode:'song'}}));
+  window.dispatchEvent(new CustomEvent('wema:player-mode', {
+    detail: { mode: 'song', source: 'audio', audioOnly: false }
+  }));
+  return audio;
 }
 
 async function prepareTrack(trackKey, videoId, source) {
@@ -389,7 +423,12 @@ async function prepareTrack(trackKey, videoId, source) {
   }
   if (source === 'video') return mountYouTubeVideo(id, true);
   if (source === 'song') {
-    await activateSong();
+    destroyYouTube();
+    restoreSongAudio();
+    setModeUI('song', 'song');
+    window.dispatchEvent(new CustomEvent('wema:player-mode', {
+      detail: { mode: 'song', source: 'audio', audioOnly: false }
+    }));
     return true;
   }
   destroyYouTube();
@@ -440,7 +479,7 @@ function updateModePlaybackState() {
     button.textContent = playing ? 'Ⅱ' : '▶';
     button.setAttribute('aria-label',playing ? 'Pause playback' : 'Play playback');
   });
-  window.dispatchEvent(new CustomEvent('wema:player-state',{detail:{mode:PLAYER_STATE.mode,playing}}));
+  window.dispatchEvent(new CustomEvent('wema:player-state',{detail:{mode:PLAYER_STATE.viewMode,source:PLAYER_STATE.mode === 'video' ? 'youtube' : 'audio',playing}}));
 }
 
 async function playPause() {
@@ -467,24 +506,26 @@ function stopAll() {
   destroyYouTube();
   restoreSongAudio();
   allAudio().forEach(audio => {
-    try { audio.pause(); } catch {}
+    try { audio.pause(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
     audio.removeAttribute('src');
     audio.querySelectorAll('source').forEach(source => source.removeAttribute('src'));
-    try { audio.load(); } catch {}
+    try { audio.load(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   });
   PLAYER_STATE.suspendedAudios.forEach(record=>{
-    try { record.audio.pause(); } catch {}
+    try { record.audio.pause(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
     record.audio.removeAttribute('src');
     record.sources.forEach(source=>source.element.removeAttribute('src'));
-    try { record.audio.load(); } catch {}
+    try { record.audio.load(); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
   });
   PLAYER_STATE.suspendedAudios.length=0;
   PLAYER_STATE.videoId = null;
   PLAYER_STATE.activeTrackKey = null;
   PLAYER_STATE.mode = 'song';
+  PLAYER_STATE.viewMode = 'song';
   document.documentElement.dataset.wemaPlayerMode = '';
   const root = document.querySelector('#expanded-player');
   root?.classList.remove('wema-mode-song','wema-mode-video');
+  root?.querySelector('#youtube-preview-slot')?.classList.remove('wema-youtube-audio-only');
   const bar = document.querySelector('#player-bar');
   if (bar) {
     bar.classList.remove('visible','active','playing','open');
@@ -677,5 +718,5 @@ window.WemaUnifiedPlayer = Object.freeze({
     current:Number(PLAYER_STATE.youtube?.getCurrentTime?.()||0),
     duration:Number(PLAYER_STATE.youtube?.getDuration?.()||0)
   }),
-  getState: () => ({ mode: PLAYER_STATE.mode, videoId: PLAYER_STATE.videoId, activeTrackKey: PLAYER_STATE.activeTrackKey })
+  getState: () => ({ mode: PLAYER_STATE.mode, viewMode: PLAYER_STATE.viewMode, videoId: PLAYER_STATE.videoId, activeTrackKey: PLAYER_STATE.activeTrackKey })
 });

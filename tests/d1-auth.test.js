@@ -5,6 +5,7 @@ import test from 'node:test';
 const authUrl = new URL('../functions/api/auth/[[route]].js', import.meta.url);
 const emailUrl = new URL('../functions/lib/email.js', import.meta.url);
 const helperUrl = new URL('../functions/_shared/d1-auth.js', import.meta.url);
+const sessionUrl = new URL('../src/lib/d1-session.js', import.meta.url);
 
 test('D1 auth routes cover registration, verification, login, recovery, sessions and Google PKCE', async () => {
   const source = await readFile(authUrl, 'utf8');
@@ -23,6 +24,9 @@ test('D1 auth routes cover registration, verification, login, recovery, sessions
   assert.match(source, /must_reset_password/);
   assert.match(source, /super_admin/);
   assert.doesNotMatch(source, /password_hash\s*:\s*user\.password_hash/);
+  const registration = source.slice(source.indexOf('async function onRegister'), source.indexOf('async function onLogin'));
+  assert.match(registration, /const role = 'user'/);
+  assert.doesNotMatch(registration, /ADMIN_EMAIL_DEFAULT.*super_admin/);
 });
 
 test('D1 session helper persists only SHA-256 token hashes and resolves roles from D1', async () => {
@@ -70,9 +74,12 @@ test('D1 auth health endpoint exposes only secret-presence booleans and probes D
   const source = await readFile(authUrl, 'utf8');
   assert.match(source, /path === '\/api\/auth\/health' && method === 'GET'/);
   assert.match(source, /await env\.DB\.prepare\('SELECT 1 AS ok'\)\.first\(\)/);
-  for (const key of ['google_client_id_set','google_client_secret_set','resend_set','email_from_set']) {
+  for (const key of ['google_client_id_set','google_client_secret_set','resend_set','email_from_set','site_url']) {
     assert.ok(source.includes(key), 'Missing safe health flag: ' + key);
   }
+  assert.match(source, /let d1 = false/);
+  assert.match(source, /site_url: siteUrl === 'https:\/\/wemabeatz263\.pages\.dev'/);
+  assert.doesNotMatch(source, /d1:\s*'ok'/);
   assert.doesNotMatch(source, /google_client_secret:\s*env\.GOOGLE_CLIENT_SECRET/);
   assert.doesNotMatch(source, /google_client_id:\s*env\.GOOGLE_CLIENT_ID/);
 });
@@ -88,7 +95,7 @@ test('D1 auth contract marks successful register/login and reports explicit auth
 
 test('browser session state uses a no-store D1 session endpoint while strict me returns 401 when logged out', async () => {
   const auth = await readFile(authUrl, 'utf8');
-  const client = await readFile(new URL('../src/lib/supabase.js', import.meta.url), 'utf8');
+  const client = await readFile(sessionUrl, 'utf8');
   assert.match(auth, /path === '\/api\/auth\/session' && method === 'GET'/);
   assert.match(auth, /async function onSession\(request, env\)/);
   assert.match(auth, /authenticated:\s*Boolean\(user\)/);

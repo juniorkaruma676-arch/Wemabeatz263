@@ -222,6 +222,8 @@ test('YouTube Worker imports every uploads-playlist page and supports the Supaba
   assert.ok(worker.includes('videos?part=snippet,statistics,status'));
   assert.ok(worker.includes('while(true)'));
   assert.ok(worker.includes('env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY'));
+  assert.ok(worker.includes("siteUrl + '/api/auth/health'"));
+  assert.doesNotMatch(worker, /auth\/v1\/settings|supabase_auth_google/);
   assert.ok(worker.includes('apikey: apiKey'));
   assert.ok(worker.includes('platform_health_checks'));
   assert.ok(worker.includes('scheduledAt.getUTCMinutes() === 0'));

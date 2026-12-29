@@ -4,12 +4,21 @@ import test from 'node:test';
 
 const redirectsUrl = new URL('../public/_redirects', import.meta.url);
 const headersUrl = new URL('../public/_headers', import.meta.url);
+const routesUrl = new URL('../public/_routes.json', import.meta.url);
 
 test('Pages SPA fallback does not contain the rejected catch-all rewrite', async () => {
   const redirects = await readFile(redirectsUrl, 'utf8');
 
   assert.match(redirects, /Cloudflare Pages automatically serves index\.html/i);
   assert.doesNotMatch(redirects, /^\s*\/\*\s+\/index\.html\s+200\s*$/m);
+});
+
+test('Pages API requests are routed to Cloudflare Functions', async () => {
+  const routes = JSON.parse(await readFile(routesUrl, 'utf8'));
+  assert.equal(routes.version, 1);
+  assert.ok(routes.include.includes('/api'));
+  assert.ok(routes.include.includes('/api/*'));
+  assert.deepEqual(routes.exclude, []);
 });
 
 test('production security headers allow required WEMABEATZ media and identity origins', async () => {

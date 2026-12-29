@@ -105,7 +105,13 @@ try {
   try { authHealthBody = JSON.parse(authHealthText); } catch { authHealthBody = authHealthText; }
   record('GET /api/auth/health', { status: authHealthResponse.status(), body: authHealthBody });
   assert.equal(authHealthResponse.status(), 200, 'Auth health endpoint must return HTTP 200 when D1 is available.');
-  assert.equal(authHealthBody?.d1, 'ok', 'D1 health probe must succeed.');
+  assert.equal(authHealthBody?.d1, true, 'D1 health probe must succeed.');
+  for (const key of ['google_client_id_set', 'google_client_secret_set', 'resend_set', 'email_from_set', 'site_url']) {
+    assert.equal(typeof authHealthBody?.[key], 'boolean', 'Health field must be boolean: ' + key);
+  }
+  assert.deepEqual(Object.keys(authHealthBody).sort(), [
+    'd1', 'email_from_set', 'google_client_id_set', 'google_client_secret_set', 'resend_set', 'site_url'
+  ].sort(), 'Auth health exposes boolean flags only.');
 
   const googleResponse = await desktop.request.get(baseUrl + '/api/auth/google?next=%2F', { maxRedirects: 0 });
   const googleLocation = googleResponse.headers().location || null;
@@ -218,10 +224,16 @@ try {
   assert.ok(googleStartResponse, 'Google button did not receive an HTTP response from Cloudflare.');
   assert.equal(googleStartResponse.status(), 302, 'Google button must trigger a Cloudflare 302 redirect.');
   assert.match(googleStartResponse.headers().location || '', /^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
-  await googlePage.waitForURL(url => url.hostname === 'accounts.google.com' && url.pathname === '/o/oauth2/v2/auth');
-  record('Continue with Google button navigates to Google through Cloudflare', {
+  const googleDestination = new URL(googleStartResponse.headers().location || '');
+  assert.equal(googleDestination.origin, 'https://accounts.google.com');
+  assert.equal(googleDestination.pathname, '/o/oauth2/v2/auth');
+  assert.equal(googleDestination.searchParams.get('redirect_uri'), 'https://wemabeatz263.pages.dev/api/auth/callback');
+  assert.equal(googleDestination.searchParams.get('code_challenge_method'), 'S256');
+  record('Continue with Google receives a valid PKCE redirect from Cloudflare', {
     status: googleStartResponse.status(),
-    destination: new URL(googlePage.url()).origin + new URL(googlePage.url()).pathname
+    destination: googleDestination.origin + googleDestination.pathname,
+    redirect_uri: googleDestination.searchParams.get('redirect_uri'),
+    pkce: googleDestination.searchParams.get('code_challenge_method')
   });
   await googlePage.close();
 

@@ -21,3 +21,5 @@ jobs:
         run: npm test
       - name: Build Cloudflare Pages site
         run: npm run build
+      - name: Verify Cloudflare auth cutover and PayNow removal
+        run: npm run verify:cutover

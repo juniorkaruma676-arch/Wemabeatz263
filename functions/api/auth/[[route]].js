@@ -205,7 +205,7 @@ async function onRegister(request, env) {
   const passwordData = await hashPassword(password);
   const userId = randomId();
   const memberCode = await uniqueMemberCode(env);
-  const role = email === String(env.ADMIN_EMAIL || ADMIN_EMAIL_DEFAULT).trim().toLowerCase() ? 'super_admin' : 'user';
+  const role = 'user';
   const country = String(body.country || 'Zimbabwe').trim().slice(0, 80) || 'Zimbabwe';
   const phone = String(body.phone || '').trim().slice(0, 32) || null;
   const now = new Date().toISOString();
@@ -228,7 +228,7 @@ async function onRegister(request, env) {
   return json({
     ok: true,
     user: sanitizedUser({ id: userId, email, full_name: fullName, role, member_code: memberCode, email_verified: false, country, phone }),
-    redirect: role === 'super_admin' ? '/admin' : '/account',
+    redirect: '/account',
     verification_email_sent: delivery.sent === true,
     verification_required: true
   }, 201, { 'set-cookie': sessionCookie(session.token) });
@@ -655,24 +655,26 @@ export async function onRequest({ request, env }) {
     const method = request.method.toUpperCase();
 
     if (path === '/api/auth/health' && method === 'GET') {
-      let d1 = 'ok';
+      let d1 = false;
       let status = 200;
       try {
         if (!env.DB) throw new Error('D1 binding is missing.');
         await env.DB.prepare('SELECT 1 AS ok').first();
+        d1 = true;
       } catch (error) {
-        d1 = 'unavailable';
         status = 503;
         console.error('[WEMABEATZ] Auth health D1 probe failed:', {
           message: String(error?.message || 'D1 health probe failed').slice(0, 160)
         });
       }
+      const siteUrl = String(env.SITE_URL || '').trim();
       return json({
         d1,
         google_client_id_set: Boolean(String(env.GOOGLE_CLIENT_ID || '').trim()),
         google_client_secret_set: Boolean(String(env.GOOGLE_CLIENT_SECRET || '').trim()),
         resend_set: Boolean(String(env.RESEND_API_KEY || '').trim()),
-        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim())
+        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim()),
+        site_url: siteUrl === 'https://wemabeatz263.pages.dev'
       }, status, { 'cache-control': 'no-store' });
     }
 

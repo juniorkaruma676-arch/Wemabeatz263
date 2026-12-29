@@ -12,3 +12,4 @@ crons = ["*/10 * * * *"]
 [vars]
 SUPABASE_URL = "https://ykryezwminmmwhjmexjy.supabase.co"
 YOUTUBE_CHANNEL_HANDLE = "prod.wemabeatz263"
+SITE_URL = "https://wemabeatz263.pages.dev"

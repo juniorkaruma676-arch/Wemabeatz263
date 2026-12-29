@@ -144,24 +144,23 @@ export function playerTime() {
   return { current: audio?.currentTime || 0, duration: audio?.duration || 0 };
 }
 
-window.addEventListener('wema:player-mode',event=>{
-  if(!current) return;
-  const mode=event.detail?.mode;
-  if(mode==='video' && /^[A-Za-z0-9_-]{11}$/.test(String(current.youtube_video_id||''))) {
-    current={...current,source:'youtube',playing:true,error:null};
-  } else if(mode==='song' && current.preview_url) {
-    current={...current,source:'audio',playing:Boolean(audio && !audio.paused),error:null};
+window.addEventListener('wema:player-mode', event => {
+  if (!current) return;
+  const source = event.detail?.source || (event.detail?.mode === 'video' ? 'youtube' : null);
+  if (source === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(String(current.youtube_video_id || ''))) {
+    current = { ...current, source: 'youtube', error: null };
+  } else if (source === 'audio' && current.preview_url) {
+    current = { ...current, source: 'audio', error: null };
   }
   onChange(current);
 });
 
-window.addEventListener('wema:player-state',event=>{
-  if(!current) return;
-  if(event.detail?.mode==='video' && current.youtube_video_id) {
-    current={...current,source:'youtube',playing:Boolean(event.detail.playing)};
-  } else if(event.detail?.mode==='song') {
-    current={...current,playing:Boolean(event.detail.playing)};
-  }
+window.addEventListener('wema:player-state', event => {
+  if (!current) return;
+  const source = event.detail?.source || (event.detail?.mode === 'video' ? 'youtube' : 'audio');
+  if (source === 'youtube' && current.youtube_video_id) current.source = 'youtube';
+  if (source === 'audio' && current.preview_url) current.source = 'audio';
+  current = { ...current, playing: Boolean(event.detail?.playing) };
   onChange(current);
 });
 

@@ -7,10 +7,10 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "verify:cutover": "node scripts/verify-auth-cutover.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.90.0",
     "jspdf": "^3.0.4",
     "tus-js-client": "^4.3.1"
   },

@@ -36,7 +36,7 @@ Legacy endpoints that required Supabase bearer tokens have been retired with HTT
 
 ## D1 migrations
 
-Production migrations 0001–0006 are applied. The later account-data additions are:
+Migrations 0001–0006 are recorded as applied. The 0007 play-deduplication table and index were applied directly to production D1 and read back successfully; the idempotent migration file is committed so Wrangler migration history can be brought into sync. The later account-data additions are:
 
 - `0005_d1_user_engagement.sql`: account favourites and likes.
 - `0006_d1_admin_inventory_collaboration.sql`: administrator feature flags and collaboration requests.
