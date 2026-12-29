@@ -315,6 +315,9 @@ try {
 
   await desktop.setViewportSize({ width: 360, height: 800 });
   await open(desktop, '/');
+  await desktop.locator('.site-header .nav-actions [data-action="notifications"]').waitFor({ state: 'visible', timeout: 20000 });
+  await desktop.locator('.site-header .nav-actions [data-action="cart"]').waitFor({ state: 'visible', timeout: 20000 });
+  await desktop.locator('.site-header .nav-actions [data-action="mobile-menu"]').waitFor({ state: 'visible', timeout: 20000 });
   const mobile360 = await desktop.evaluate(() => ({
     width: window.innerWidth,
     scrollWidth: document.documentElement.scrollWidth,
