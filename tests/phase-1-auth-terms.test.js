@@ -105,7 +105,8 @@ test('direct password reset navigation renders the first-class reset page throug
   assert.match(main, /path === '\/reset-password'\) content = passwordResetPage\(\)/);
   assert.match(main, /function passwordResetPage\(\)/);
   assert.match(main, /function passwordRecoveryFormMarkup\(token = ''\)/);
-  assert.match(redirects, /^\/reset-password \/index\.html 200$/m);
+  assert.match(redirects, /native SPA fallback/i);
+  assert.deepEqual(redirects.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')), []);
 });
 
 test('migration adds acceptance evidence without replacing customer or order records', async () => {
