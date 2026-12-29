@@ -89,7 +89,7 @@ test('collaboration page requires consent and provides inline errors for require
   assert.match(collab, /data-collab-error="consent"/);
   assert.match(main, /function validateCollabForm\(form\)/);
   assert.match(main, /form\.dataset\.submitting === 'true'/);
-  assert.match(main, /api\('\\/api\\/collabs'/);
+  assert.ok(main.includes("api('/api/collabs'"), 'Collaboration form must submit to the production API endpoint.');
   assert.match(main, /email_notifications_sent/);
 });
 
