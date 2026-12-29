@@ -669,6 +669,8 @@ test('overlay manager queries every matching background element and cannot leave
   assert.match(manager, /document\.body\.classList\.remove\('modal-open'\)/);
   assert.match(manager, /owners\.splice\(owners\.lastIndexOf\(owner\), 1\)/);
   assert.match(manager, /if \(owners\.length === 0\) endLock\(\)/);
+  assert.match(manager, /requestAnimationFrame\(\(\) => \{[\s\S]*?requestAnimationFrame\(restoreScrollPosition\)/);
+  assert.match(manager, /owners\.length > 0\) return/);
 });
 
 test('cart shows line-item prices and a live subtotal while empty actions are disabled', async () => {

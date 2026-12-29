@@ -124,11 +124,20 @@ const ModalLockManager = (() => {
 
     const previousScroll = savedScrollY;
     savedScrollY = 0;
-    const oldScrollBehavior = document.documentElement.style.scrollBehavior;
-    document.documentElement.style.scrollBehavior = 'auto';
-    window.scrollTo(0, previousScroll);
-    if (oldScrollBehavior) document.documentElement.style.scrollBehavior = oldScrollBehavior;
-    else document.documentElement.style.removeProperty('scroll-behavior');
+    const restoreScrollPosition = () => {
+      if (owners.length > 0) return;
+      const root = document.documentElement;
+      const oldScrollBehavior = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      window.scrollTo({ left: 0, top: previousScroll, behavior: 'instant' });
+      if (oldScrollBehavior) root.style.scrollBehavior = oldScrollBehavior;
+      else root.style.removeProperty('scroll-behavior');
+    };
+    restoreScrollPosition();
+    requestAnimationFrame(() => {
+      restoreScrollPosition();
+      requestAnimationFrame(restoreScrollPosition);
+    });
   }
 
   return {
