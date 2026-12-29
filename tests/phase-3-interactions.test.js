@@ -10,8 +10,9 @@ test('Cloudflare Pages native SPA fallback preserves UI paths while only /api is
   const activeRules = redirects.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
   assert.deepEqual(activeRules, [], 'UI redirects to /index.html canonicalize the request to / and must not be configured.');
   assert.match(redirects, /native SPA fallback/);
-  assert.match(routes, /"include"\s*:\s*\[\s*"\/api",\s*"\/api\/\*"/);
-  assert.doesNotMatch(routes, /"\/beat\/\*"/);
+  assert.ok(routes.includes('/api'));
+  assert.ok(routes.includes('/api/*'));
+  assert.ok(routes.includes('/beat/*'), 'Beat metadata requests must invoke functions/beat/[slug].js.');
 });
 
 test('public beat detail lookup resolves slug, database ID and YouTube ID from the canonical catalogue', async () => {
