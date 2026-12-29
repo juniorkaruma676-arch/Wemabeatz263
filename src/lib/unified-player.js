@@ -739,8 +739,10 @@ window.WemaUnifiedPlayer = Object.freeze({
   prepareTrack,
   minimize: () => {
     const root = document.querySelector('#expanded-player');
-    if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.videoId) {
-      setModeUI('song', 'video');
+    if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.videoId && PLAYER_STATE.youtube) {
+      // Minimize is a presentation change only. Keep the selected Song/Video
+      // mode and the live iframe state intact so reopening cannot desynchronise
+      // the mode buttons from the active source.
       if (root) {
         root.classList.add('minimized');
         root.hidden = false;
