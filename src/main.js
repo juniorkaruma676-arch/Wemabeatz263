@@ -3045,6 +3045,7 @@ async function init() {
 }
 
 window.addEventListener('wema:player-error',event=>{
+  if (getCurrentTrack()) return;
   const message=String(event.detail?.message||'The player could not start. Please try again.');
   toast(message,'error',6000);
 });
