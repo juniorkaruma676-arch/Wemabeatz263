@@ -1006,10 +1006,21 @@ function updatePlayerUI(track) {
     $('#player-play').disabled = true;
     $('#expanded-play')?.setAttribute('disabled', '');
     $('#expanded-unified-play')?.setAttribute('disabled', '');
-    $('[data-action="previous-track"]')?.setAttribute('disabled', '');
-    $('[data-action="next-track"]')?.setAttribute('disabled', '');
+    qsa('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled = true; });
     $('#player-seek')?.setAttribute('disabled', '');
     $('#expanded-seek')?.setAttribute('disabled', '');
+    ['#player-inline-status','#expanded-player-status'].forEach(selector => {
+      const status=$(selector);
+      if (status) { status.replaceChildren(); status.hidden=true; }
+    });
+    qsa('[data-action="play-track"][data-track]').forEach(button => {
+      button.classList.remove('is-playing');
+      button.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-label','Play beat');
+      if (button.classList.contains('track-play')) button.innerHTML=icon('play');
+      else button.innerHTML=icon('play') + ' Play preview';
+    });
+    state.currentPlayer = null;
     return;
   }
   bar.hidden = false;
@@ -2603,6 +2614,7 @@ function openExpandedPlayer() {
   if (!player) return;
   player.hidden = false;
   player.classList.remove('minimized');
+  player.setAttribute('aria-modal','true');
   if (!player.classList.contains('open')) {
     player.classList.add('open');
     player.setAttribute('aria-hidden','false');
@@ -2617,6 +2629,7 @@ function closeExpandedPlayer(force = false) {
   const preserveVideo = !force && active?.source === 'youtube' && Boolean(active.youtube_video_id);
   player.classList.remove('open');
   player.setAttribute('aria-hidden','true');
+  player.setAttribute('aria-modal','false');
   if (preserveVideo && window.WemaUnifiedPlayer?.minimize?.()) {
     player.hidden = false;
   } else {
