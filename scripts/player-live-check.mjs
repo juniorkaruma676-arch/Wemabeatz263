@@ -166,10 +166,10 @@ try {
   await songButton.click();
   await page.waitForFunction(() =>
     window.WemaUnifiedPlayer?.getState?.().viewMode === 'song' &&
-    document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true'
+    document.querySelector('#expanded-player [data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true'
   );
   const songMode = await page.evaluate(() => ({
-    songSelected: document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true',
+    songSelected: document.querySelector('#expanded-player [data-wema-player-mode="song"]')?.getAttribute('aria-pressed') === 'true',
     iframeCount: document.querySelectorAll('#youtube-preview-slot iframe').length,
     audioOnly: document.querySelector('#youtube-preview-slot')?.classList.contains('wema-youtube-audio-only') || false
   }));
@@ -179,7 +179,7 @@ try {
   await videoButton.click();
   await page.waitForFunction(() =>
     window.WemaUnifiedPlayer?.getState?.().viewMode === 'video' &&
-    document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true'
+    document.querySelector('#expanded-player [data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true'
   );
   record('Song / Video toggle retains the current YouTube source', songMode);
 
