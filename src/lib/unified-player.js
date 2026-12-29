@@ -316,6 +316,8 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
   if (PLAYER_STATE.youtube && PLAYER_STATE.videoId === id) {
     slot.hidden = false;
     setModeUI('video', 'video');
+    window.dispatchEvent(new CustomEvent('wema:player-mode', { detail: { mode: 'video', source: 'youtube' } }));
+    window.dispatchEvent(new CustomEvent('wema:player-ready', { detail: { videoId: id } }));
     if (autoplay) {
       try { PLAYER_STATE.youtube.playVideo?.(); } catch (error) {
         console.warn('[WEMABEATZ] YouTube resume request was rejected:', error);
