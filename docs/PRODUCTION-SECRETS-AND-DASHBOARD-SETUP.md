@@ -82,8 +82,10 @@ Resend cannot authenticate a sender on `gmail.com` just because the reply-to add
    - `RESEND_API_KEY` (secret): the API key.
    - `EMAIL_FROM` (text): e.g. `WemaBeatz263 <accounts@mail.example.com>`, replacing the example with your verified sender domain.
    - `EMAIL_REPLY_TO` (text, optional): `wemabeatz263@gmail.com`.
+9. Save the settings and trigger a new production deployment (for example, merge the Phase 1 branch or use **Deployments → Retry deployment** on the latest production deployment). Pages Functions receive updated environment values on the next deployment.
+10. After that deployment succeeds, open the site and submit a real signup using an inbox you control. Confirm the Resend dashboard records the message and verify it arrives. Do not test with made-up or non-existent recipient addresses.
 
-The deployed email module uses inline dark-and-gold HTML, plain-text alternatives, the exact production website and the confirmed YouTube, Instagram, TikTok and BeatStars links. Email delivery is not live until the Resend key, a verified sender domain and `EMAIL_FROM` are configured.
+The deployed email module uses inline dark-and-gold HTML, plain-text alternatives, the exact production website and the confirmed YouTube, Instagram, TikTok and BeatStars links. Email delivery is not live until the Resend key, a verified sender domain, `EMAIL_FROM` and a new production deployment are complete.
 
 ## 4. Values already configured in the production Pages project
 
