@@ -1886,7 +1886,7 @@ async function submitManualProof(form) {
     throw new Error('Payment proof must be JPG, PNG, WebP or PDF.');
   }
   const button = form.querySelector('[type="submit"]');
-  if (button) { button.disabled = true; button.textContent = 'Uploading proof…'; }
+  if (button) { button.disabled = true; button.textContent = 'Uploading proof…'; button.setAttribute('aria-busy','true'); }
   try {
     await uploadD1R2File(file, 'payment-proofs', 'proof', orderId);
     const result = await api('/api/commerce/orders/' + encodeURIComponent(orderId) + '/payment', {
@@ -1898,32 +1898,40 @@ async function submitManualProof(form) {
     storageRemove('wb-cart-pack');
     saveCart();
     closeModal();
+    const emailNote = result.email_sent === true
+      ? ' An order confirmation email was sent. Check your inbox and Spam folder.'
+      : ' The order was saved, but its confirmation email could not be delivered yet. Your order remains in the review queue.';
     showModal('Payment submitted for review', '<span class="success-mark">✓</span><h3>Payment details received.</h3><p class="muted">Order ' +
-      esc(result.order_code || orderId) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.</p>' +
+      esc(result.order_code || orderId) + ' is now <strong>Pending Approval</strong>. Your receipt and licence will appear in your account after the administrator verifies the payment.' + esc(emailNote) + '</p>' +
       '<a class="btn btn-primary" href="/account" data-link>View my account</a>');
-    toast('Payment submitted. Your order is Pending Approval.', 'success');
+    toast(result.email_sent === true ? 'Payment submitted. Confirmation email sent.' : 'Payment submitted. Email confirmation unavailable.', result.email_sent === true ? 'success' : 'warning');
   } finally {
-    if (button?.isConnected) { button.disabled = false; button.textContent = 'Submit payment details'; }
+    if (button?.isConnected) { button.disabled = false; button.textContent = 'Submit payment details'; button.removeAttribute('aria-busy'); }
   }
 }
-
 async function reviewManualPayment(orderId, approve) {
   if (!state.isAdmin) throw new Error('Administrator access is required.');
   if (!orderId) throw new Error('The order reference is missing.');
+  let result;
   if (approve) {
-    await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/approve', { method: 'POST', body: JSON.stringify({}) });
+    result = await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/approve', { method: 'POST', body: JSON.stringify({}) });
   } else {
     const note = window.prompt('Reason for rejecting this proof (at least 5 characters):', 'Payment could not be verified. Please contact support.');
     if (!note || note.trim().length < 5) throw new Error('A clear rejection reason of at least five characters is required.');
-    await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/reject', {
+    result = await api('/api/commerce/admin/orders/' + encodeURIComponent(orderId) + '/reject', {
       method: 'POST',
       body: JSON.stringify({ reason: note.trim() })
     });
   }
   await loadAdminTab();
-  toast(approve ? 'Payment confirmed. The official receipt and licence have been issued.' : 'Payment proof rejected.', 'success');
+  const completed = approve
+    ? 'Payment confirmed. The official receipt and licence have been issued.'
+    : 'Payment proof rejected.';
+  toast(result.email_sent === true
+    ? completed + ' Customer email sent.'
+    : completed + ' Customer email could not be delivered; the update is saved in the Account Inbox.',
+    result.email_sent === true ? 'success' : 'warning', 7000);
 }
-
 function closeDrawer() {
   const layer = $('#cart-drawer');
   const wasOpen = Boolean(layer?.classList.contains('open'));
