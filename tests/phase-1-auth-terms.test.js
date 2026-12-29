@@ -99,11 +99,13 @@ test('frontend sends actual signup and checkout checkbox state and links readabl
   assert.match(main, /form\.dataset\.submitting === 'true'/);
 });
 
-test('direct password reset navigation is handled by the app route and SPA fallback', async () => {
+test('direct password reset navigation renders the first-class reset page through the SPA fallback', async () => {
   const main = await read('src/main.js');
   const redirects = await read('public/_redirects');
-  assert.match(main, /location\.pathname === '\/reset-password'/);
-  assert.match(redirects, /automatically serves index\.html for SPA deep links/);
+  assert.match(main, /path === '\/reset-password'\) content = passwordResetPage\(\)/);
+  assert.match(main, /function passwordResetPage\(\)/);
+  assert.match(main, /function passwordRecoveryFormMarkup\(token = ''\)/);
+  assert.match(redirects, /^\/reset-password \/index\.html 200$/m);
 });
 
 test('migration adds acceptance evidence without replacing customer or order records', async () => {
