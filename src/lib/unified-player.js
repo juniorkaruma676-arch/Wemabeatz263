@@ -220,6 +220,16 @@ function ensureModeControls() {
     else inner.prepend(controls);
   }
   const songButton = controls.querySelector('[data-wema-player-mode="song"]');
+  const videoButton = controls.querySelector('[data-wema-player-mode="video"]');
+  for (const button of [songButton, videoButton]) {
+    if (!button || button.dataset.wemaModeBound === 'true') continue;
+    button.dataset.wemaModeBound = 'true';
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      void switchMode(button.dataset.wemaPlayerMode);
+    });
+  }
   if (songButton) {
     songButton.disabled = false;
     songButton.setAttribute('aria-disabled', 'false');
@@ -228,6 +238,11 @@ function ensureModeControls() {
       : currentVideoId()
         ? 'Show artwork while the YouTube source keeps playing'
         : 'Song mode will be available when this track has a playable source';
+  }
+  if (videoButton) {
+    videoButton.disabled = false;
+    videoButton.setAttribute('aria-disabled', 'false');
+    videoButton.title = 'Show the YouTube video preview';
   }
   inner.querySelector('.expanded-slider')?.setAttribute('hidden','');
   inner.querySelector('.expanded-controls')?.setAttribute('hidden','');
@@ -683,13 +698,6 @@ function initUnifiedPlayer() {
   },true);
   PLAYER_STATE.observer=new MutationObserver(() => syncPlayerDom());
   PLAYER_STATE.observer.observe(document.documentElement,{childList:true,subtree:true});
-  document.addEventListener('click',event=>{
-    const mode=event.target.closest('[data-wema-player-mode]');
-    if(mode){ event.preventDefault(); switchMode(mode.dataset.wemaPlayerMode); return; }
-    const action=event.target.closest('[data-wema-player-action="stop"]');
-    if(action) return;
-
-  });
   document.addEventListener('input',event=>{
     if(event.target.matches('[data-wema-volume]')){
       const volume=Math.max(0,Math.min(100,Number(event.target.value)));
