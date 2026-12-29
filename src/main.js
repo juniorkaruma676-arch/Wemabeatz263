@@ -1014,6 +1014,10 @@ function renderPage() {
   else if (path.startsWith('/beat/')) content = beatPage(path.split('/')[2]);
   else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
   shell(content);
+  if (path === '/collab') {
+    const form = $('#collab-form');
+    if (form) wireCollabValidation(form);
+  }
   document.title = `${path === '/' ? 'Beats That Hit Different' : path.replaceAll('/',' ').trim()} · WEMABEATZ`;
   document.querySelector('meta[name="description"]')?.setAttribute('content', path.startsWith('/beat/') ? 'Listen to and license an original WEMABEATZ production.' : 'Original Traphall, Trap and Dancehall production from Prod. WemaBeatz, Mhangura, Zimbabwe.');
   if (path === '/account' || path === '/tickets') loadAccountData();
@@ -3010,7 +3014,20 @@ document.addEventListener('submit', async event=>{
         if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.textContent='Create order and continue'; }
       }
     }
-    if(form.id==='collab-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting…';try{await submitCollab(form);}finally{btn.disabled=false;btn.textContent='Submit project enquiry';}}
+    if(form.id==='collab-form') {
+      event.preventDefault();
+      if (!validateCollabForm(form)) return;
+      const btn = form.querySelector('[type=submit]');
+      if (form.dataset.submitting === 'true') return;
+      form.dataset.submitting = 'true';
+      if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; btn.setAttribute('aria-busy', 'true'); }
+      try {
+        await submitCollab(form);
+      } finally {
+        form.dataset.submitting = 'false';
+        if (btn?.isConnected) { btn.disabled = false; btn.textContent = 'Submit project enquiry'; btn.removeAttribute('aria-busy'); }
+      }
+    }
     if(form.id==='admin-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Uploading…';try{await adminUpload(form);}finally{btn.disabled=false;btn.textContent='Upload and publish beat';}}
     if(form.id==='order-beat-media-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');if(btn){btn.disabled=true;btn.textContent='Uploading…';}try{await saveOrderDeliveryMedia(form);}finally{if(btn?.isConnected){btn.disabled=false;btn.textContent='Upload and attach to order';}}}
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
