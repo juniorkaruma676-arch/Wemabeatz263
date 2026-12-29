@@ -20,76 +20,68 @@ This runbook describes the existing multi-file WEMABEATZ263 application. Do not 
 5. Run npm test and npm run build before merging/deploying.
 6. Confirm the corresponding GitHub Actions run passes before considering a commit ready for production.
 
-## 2. Supabase
+## 2. Runtime identity and legacy Supabase data
 
-Project URL: https://ykryezwminmmwhjmexjy.supabase.co
+The current website authentication, user profiles, sessions, account permissions, admin operations and commerce APIs run through **Cloudflare Pages Functions + Cloudflare D1**.
 
-1. Open Supabase Dashboard and verify the project is healthy.
-2. Keep the already-applied migration history. Do not run the canonical bootstrap over a populated production database.
-3. Apply only new timestamped additive migrations in version order and verify each migration is recorded.
-4. The clean-install bootstrap is supabase/migrations/001_wemabeatz263_full_schema.sql.
-5. Preserve RLS and Storage policies. Do not make payment proofs, master audio, stems, receipts or generated documents public.
-6. Confirm Storage plan/global upload cap before enabling any promised large-media upload limit.
-7. Configure Auth → URL Configuration:
-   - Site URL: https://wemabeatz263.pages.dev
-   - Redirect URL: https://wemabeatz263.pages.dev/auth/callback
-   - Add only the preview/local redirect URLs that are actually required.
-8. Configure Auth → Providers → Google with the real OAuth Client ID and Client Secret from Google Cloud Console. Never paste the client secret into this repository or public browser config.
-9. Keep email verification enabled and configure a verified sender domain/SMTP provider for reliable production email.
+- Production Pages project: `wemabeatz263`
+- D1 database: `wemabeatz263-production`
+- D1 binding name: `DB`
+- Current architecture and migration record: `docs/D1-AUTH-CUTOVER.md`
+
+Supabase is retained only for legacy public catalogue/analytics reads where still used by the frontend. Do not configure Supabase Auth Google provider or Supabase SMTP as part of the current login flow. Do not delete the existing Supabase project, tables or RLS policies; they still contain legacy/public data and may be needed by existing reads.
 
 ## 3. Google Cloud OAuth
 
-In Google Cloud Console → APIs & Services → Credentials:
+The current Google integration is a Cloudflare-native authorization-code + PKCE flow. It does not use Firebase Authentication or Supabase Auth.
 
-- Create or use an OAuth 2.0 Web Client.
-- Authorized JavaScript origin: https://wemabeatz263.pages.dev
-- Authorized redirect URI: https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback
+In Google Cloud Console → Google Auth Platform → Clients:
 
-The Google redirect URI is Supabase's provider callback. Supabase then redirects the user to the application's /auth/callback route. These are two different URLs. Do not substitute the application callback for the Supabase provider callback.
+- OAuth client type: **Web application**
+- App branding: **WEMABEATZ263**
+- Authorized JavaScript origin: `https://wemabeatz263.pages.dev`
+- Authorized redirect URI: `https://wemabeatz263.pages.dev/api/auth/callback`
 
-After saving the client in Supabase, test:
-- new customer registration and email confirmation
-- Google sign-in for an ordinary account
-- Google sign-in for the configured administrator
-- sign-out, recovery email and password update
-- expired/denied OAuth flow and a safe redirect back to the application
+The redirect URI must match exactly. Do not use `https://fx-dawgz-institution.firebaseapp.com/__/auth/handler`, the retired Supabase callback, or the old frontend `/auth/callback` route.
+
+In Cloudflare Pages Production, store the matching client's values as encrypted Secrets named `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Never expose the client secret in browser variables, GitHub or chat.
+
+The browser calls `GET /api/auth/google`; the Pages Function verifies state and PKCE at `GET /api/auth/callback`, fetches the Google profile and creates or signs in the matching D1 account. First-time Google signup requires acceptance of the WEMABEATZ Terms and Privacy checkbox. No Resend or custom sender email is required for Google sign-in/sign-up.
+
+Open `https://wemabeatz263.pages.dev/api/auth/health` to check the D1 and Google-secret presence flags without exposing credential values.
 
 ## 4. Cloudflare Pages settings
 
-Build-time public variables, separately configured for Production and Preview:
+Production Pages Function bindings and values:
 
-- VITE_SUPABASE_URL
-- VITE_SUPABASE_ANON_KEY
-- VITE_SITE_URL
-- VITE_YOUTUBE_CHANNEL_URL
-- VITE_YOUTUBE_CHANNEL_HANDLE
-- VITE_GOOGLE_OAUTH_ENABLED=true or false
+- D1 database binding: `DB`
+- `SITE_URL=https://wemabeatz263.pages.dev`
+- `ADMIN_EMAIL=wemabeatz263@gmail.com`
+- `SUPABASE_URL` and `SUPABASE_ANON_KEY` only for any remaining legacy public Supabase reads.
 
-Server-only Pages Function variables/secrets:
+Server-only encrypted Secrets:
 
-- SUPABASE_URL
-- SUPABASE_ANON_KEY
-- SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY where supported by the server code
-- SITE_URL
-- YOUTUBE_SYNC_URL
-- YOUTUBE_SYNC_SECRET
-- YOUTUBE_API_KEY only for server-side YouTube metadata lookups
-- RESEND_API_KEY only after outbound mail is configured
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `RESEND_API_KEY` only if enabling email/password verification and password-reset delivery.
+- `SUPABASE_SECRET_KEY` only for any remaining server code that requires it.
+- `YOUTUBE_API_KEY` and `SYNC_SECRET` for server-side YouTube sync/metadata operations.
 
-Rules:
+Google Client ID/Secret must be stored as secrets and must never be exposed with a `VITE_` prefix. Resend is separate from Google authentication; Google signup and sign-in do not need `RESEND_API_KEY` or `EMAIL_FROM`.
 
-- Never put a service-role/secret key in a VITE_ variable.
-- Never commit credential values to GitHub.
-- Use distinct Preview and Production secrets.
-- Do not expose raw secret values in logs or diagnostic output.
+Set each environment deliberately. Production identity secrets and the production D1 binding must not be copied into Preview.
 
 ## 5. Google Auth callback and app routes
 
-The Pages SPA fallback in public/_redirects must remain:
+- Google start: `GET /api/auth/google`
+- Google callback: `GET /api/auth/callback`
+- Auth health: `GET /api/auth/health`
+- Account page: `/account`
+- Admin page: `/admin`
 
-    /* /index.html 200
+The Google code uses a secure state cookie, a short-lived D1 state record and PKCE S256. Keep `public/_routes.json` routing `/api` and `/api/*` to Pages Functions. Keep the native Pages SPA fallback; do not add a catch-all rewrite to `/index.html`.
 
-Verify direct refresh and deep links for /, /discover, /store, /bulk, /beat/<slug>, /account, /admin and /auth/callback. Admin pages and RPCs must continue to rely on PostgreSQL role checks; hiding a link in the browser is not an authorization control.
+Verify direct refresh and deep links for `/`, `/discover`, `/store`, `/bulk`, `/beat/<slug>`, `/account` and `/admin`.
 
 ## 6. YouTube Worker
 
@@ -147,13 +139,9 @@ A customer download can be signed only after order/ownership/licence checks and 
 
 ## 9. Admin account and security
 
-1. Register the owner/admin account through the normal Supabase Auth process.
-2. Confirm the correct auth user ID in Supabase Dashboard.
-3. Promote that exact user to super_admin using a reviewed SQL operation; do not guess by email display or expose personal details publicly.
-4. Verify public.profiles.role and the active suspension state.
-5. Test an ordinary customer's denial of the Admin route and protected RPCs.
-6. Enable MFA for GitHub, Cloudflare, Supabase and Google accounts.
-7. Rotate any credential that has previously been exposed and use a unique password.
+The application resolves administrative access from the role stored in the D1 `users` table. The configured `ADMIN_EMAIL` is used by the Google callback to establish the configured owner account's `super_admin` role. Do not grant admin privileges from a browser parameter or a client-side form.
+
+Verify the owner signs in with the intended Google identity, reaches `/admin`, and an ordinary customer is denied access to protected Admin APIs. Enable MFA for GitHub, Cloudflare and Google accounts. Rotate any credential that has previously been exposed and use a unique password.
 
 ## 10. Release checks
 
@@ -173,7 +161,15 @@ Before sign-off, verify:
 Do not call the release production-verified until the external provider and real-device steps above have been performed.
 
 
-## 11. Branded email verification and password recovery
+## 11. Optional email verification and password recovery
+
+Google sign-in and sign-up are independent of Resend and do not require a custom email sender, verified sending domain or SMTP configuration.
+
+The separate email/password signup and password-reset functions use the Resend mailer. They require both `RESEND_API_KEY` and a valid `EMAIL_FROM` value from a sender domain that Resend has verified. Until then, leave those email-dependent flows unavailable; do not block Google sign-in because Resend is not configured.
+
+Do not claim email verification or password-reset delivery works until a real message has been received and followed in an external inbox.
+
+
 
 Use the complete template and SMTP activation guide in docs/SUPABASE-AUTH-EMAIL-SETUP.md.
 
