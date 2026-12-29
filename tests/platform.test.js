@@ -657,6 +657,8 @@ test('closing overlays restores focus without scrolling the page away from its s
   assert.match(main, /modalReturnFocus\.focus\(\{ preventScroll: true \}\)/);
   assert.match(main, /drawerReturnFocus\.focus\(\{ preventScroll: true \}\)/);
   assert.match(main, /target\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(main, /first\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(main, /\$\('#global-search'\)\?\.focus\(\{ preventScroll: true \}\)/);
 });
 
 test('overlay manager queries every matching background element and cannot leave the page scroll-locked', async () => {

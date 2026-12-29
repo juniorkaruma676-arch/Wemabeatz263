@@ -1025,7 +1025,7 @@ function showModal(title, body, sizeClass = '') {
   $('#active-modal').addEventListener('click', e => { if (e.target.id === 'active-modal') closeModal(); });
   setTimeout(() => {
     const first = $('#active-modal .modal input:not([type="hidden"]):not([disabled]), #active-modal .modal button:not([disabled])');
-    if (first) first.focus(); else $('#active-modal .modal')?.focus();
+    if (first) first.focus({ preventScroll: true }); else $('#active-modal .modal')?.focus({ preventScroll: true });
   }, 0);
 }
 function closeModal() {
@@ -1732,7 +1732,7 @@ function openDrawer() {
   layer.setAttribute('aria-hidden', 'false');
   document.body.classList.add('drawer-open');
   ModalLockManager.lock('drawer');
-  layer.querySelector('.modal-close')?.focus();
+  layer.querySelector('.modal-close')?.focus({ preventScroll: true });
 }
 
 function chooseBulk(packId) {
@@ -2313,7 +2313,7 @@ function mobileMenu(forceOpen) {
   $('[data-action="mobile-menu"]')?.setAttribute('aria-expanded', String(shouldOpen));
   if (shouldOpen && !wasOpen) {
     ModalLockManager.lock('mobile');
-    nav.querySelector('.mobile-nav-links a, .mobile-nav-signin, button')?.focus();
+    nav.querySelector('.mobile-nav-links a, .mobile-nav-signin, button')?.focus({ preventScroll: true });
   } else if (!shouldOpen && wasOpen) {
     ModalLockManager.unlock('mobile');
     const target = mobileNavReturnFocus?.isConnected ? mobileNavReturnFocus : $('[data-action="mobile-menu"]');
@@ -2368,7 +2368,7 @@ function focusSearch() {
     <div class="search-field">${icon('search')}<input id="global-search" name="query" type="search" maxlength="100" autocomplete="off" placeholder="Try Traphall, ZimDancehall or Afro…" value="${esc(state.search)}" required></div>
     <button type="submit" class="btn btn-primary btn-block">Search the store</button>
   </form>`);
-  setTimeout(() => $('#global-search')?.focus(), 0);
+  setTimeout(() => $('#global-search')?.focus({ preventScroll: true }), 0);
 }
 function submitSearch(form) {
   state.search = String(new FormData(form).get('query') || '').trim().slice(0, 100);
@@ -2573,10 +2573,10 @@ document.addEventListener('keydown',event=>{
     const modal=ModalLockManager.target();
     if(!modal) return;
     const focusable=$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]',modal).filter(el=>el.getClientRects().length);
-    if(!focusable.length){event.preventDefault();modal.focus();return;}
+    if(!focusable.length){event.preventDefault();modal.focus({ preventScroll: true });return;}
     const first=focusable[0],last=focusable[focusable.length-1];
-    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
-    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+    if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus({ preventScroll: true });}
+    else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus({ preventScroll: true });}
   }
 });
 
