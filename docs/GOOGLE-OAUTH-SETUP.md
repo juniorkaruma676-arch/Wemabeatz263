@@ -1,140 +1,81 @@
-# WEMABEATZ263 Google and email authentication release checklist
+# WEMABEATZ263 — Google sign-in and sign-up
 
-This guide is specific to the connected production Supabase project:
+## The implementation already in this repository
 
-- Supabase project: `ykryezwminmmwhjmexjy`
-- Auth URL: `https://ykryezwminmmwhjmexjy.supabase.co`
+WEMABEATZ uses **Google OAuth directly through Cloudflare Pages Functions and Cloudflare D1**. It does not use Firebase Authentication or Supabase Auth for the Google login flow.
+
+- Google button on both Sign in and Create account tabs: `src/main.js`
+- Start endpoint: `GET /api/auth/google`
+- Google callback: `GET /api/auth/callback`
+- D1 identity tables: `users`, `oauth_accounts`, `sessions`, `google_oauth_states`
 - Production website: `https://wemabeatz263.pages.dev`
-- App callback: `https://wemabeatz263.pages.dev/auth/callback`
-- Google/Supabase provider callback: `https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback`
 
-## Current production diagnosis
+The server creates a WEMABEATZ account automatically on the first Google sign-in. The next Google sign-in logs into that same account. Google supplies the verified email address, so **Google sign-in/sign-up does not need Resend, EMAIL_FROM, SMTP, or a custom email sender**.
 
-The Google sign-in button is present in both Sign in and Create account tabs. The app calls Supabase OAuth and has a callback handler that exchanges PKCE codes, restores token sessions, reads the PostgreSQL profile, and routes administrator profiles to `/admin`.
+A new Google account must accept the WEMABEATZ Terms and Privacy checkbox on the Create account tab. Existing users can use the Sign in tab without that signup checkbox.
 
-The supplied mobile screenshot shows the Auth service response:
+## One-time Google Cloud configuration
 
-```json
-{"code":400,"error_code":"validation_failed","msg":"Unsupported provider: missing OAuth secret"}
-```
-
-Supabase Auth is rejecting the Google provider before the browser can reach Google's consent screen. This is a provider credential configuration problem. It cannot be fixed by changing the Cloudflare Pages JavaScript or by adding the Google secret to a `VITE_*` variable.
-
-The existing administrator account was checked in the connected production database:
-- The user row exists for the exact email address supplied.
-- Email is confirmed.
-- A password credential exists.
-- The profile role is `admin`.
-- The profile is not suspended.
-- The role mapping contains `admin` (not the conflicting `customer` mapping fixed earlier).
-
-A database record cannot reveal whether a password entered in a browser is correct. Use the built-in Forgot password action if the existing password is rejected.
-
-## 1. Create the Google OAuth Web client
-
-1. Open [Google Cloud Console](https://console.cloud.google.com/).
-2. Select or create the Google Cloud project for WEMABEATZ.
-3. Open Google Auth Platform / OAuth consent screen. Configure the app name as `WEMABEATZ263`, set a support email, and configure the audience as External if artists outside your Google Workspace need to sign in.
-4. Add only the basic identity scopes: `openid`, `email`, and `profile`.
-5. If the consent screen is still in Testing, add the Google accounts you will use under Test users. Users outside the test-user list will not be able to complete sign-in while the app remains in Testing.
-6. Open Clients / Credentials and create an OAuth Client ID with application type **Web application**.
-7. Add this **Authorized JavaScript origin**:
+1. Open [Google Cloud Console — OAuth clients](https://console.cloud.google.com/auth/clients).
+2. Select the Google Cloud project for WEMABEATZ.
+3. Create a **Web application** OAuth client, or edit the existing WEMABEATZ Web application client.
+4. Set the app name under Google Auth Platform → Branding to `WEMABEATZ263`.
+5. Add this exact Authorized JavaScript origin:
 
    `https://wemabeatz263.pages.dev`
 
-8. Add this exact **Authorized redirect URI**:
+6. Add this exact Authorized redirect URI:
 
-   `https://ykryezwminmmwhjmexjy.supabase.co/auth/v1/callback`
+   `https://wemabeatz263.pages.dev/api/auth/callback`
 
-9. Create the client and copy both the Client ID and Client Secret. Keep the Client Secret private; do not put it in this repository, Cloudflare Pages, a browser variable or a chat message.
+   Do not use the Firebase `/__/auth/handler` URL, the old Supabase `/auth/v1/callback` URL, or the frontend `/auth/callback` route. This deployed Cloudflare code exchanges the Google authorization code at `/api/auth/callback`.
 
-## 2. Enable Google in Supabase Auth
+7. Save the OAuth client and copy its Client ID and Client Secret.
 
-1. Open [Supabase Dashboard](https://supabase.com/dashboard/project/ykryezwminmmwhjmexjy).
-2. Go to **Authentication → Sign In / Providers → Google** (the menu wording can vary slightly).
-3. Enable Google.
-4. Paste the Google **Client ID** into the Client ID field.
-5. Paste the Google **Client Secret** into the Client Secret field.
-6. Save the provider configuration.
+Google requires the redirect URI sent by the app to match one of the client's authorized redirect URIs exactly, including the scheme and path:
+[Google's official web-server OAuth documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
-The Google Client Secret belongs in this Supabase provider configuration. Do not add it to Cloudflare Pages and do not expose it as a Vite environment variable.
+## Cloudflare Production secrets
 
-## 3. Set Supabase URL Configuration
+Open Cloudflare → Workers & Pages → `wemabeatz263` → Settings → Variables and Secrets → **Production**.
 
-Open **Authentication → URL Configuration** in the same project and set:
+Set these two values as encrypted **Secrets**:
 
-- **Site URL:** `https://wemabeatz263.pages.dev`
-- **Redirect URL:** `https://wemabeatz263.pages.dev/auth/callback`
-
-Add a local callback only if you actively test a local Vite server:
-
-- `http://localhost:5173/auth/callback`
-
-For a Cloudflare preview deployment, add its exact callback URL or a narrowly scoped preview wildcard only if you need OAuth on preview builds. Do not replace the production allowlist with an unrestricted wildcard.
-
-The Google Cloud **Authorized redirect URI** remains the Supabase callback in section 1. It is not the Pages app callback.
-
-## 4. Check Cloudflare Pages production variables
-
-Open Cloudflare → Workers & Pages → `wemabeatz263` → Settings → Variables and Secrets. In the Production environment, confirm:
-
-| Variable | Value / purpose |
+| Name | Value |
 |---|---|
-| `VITE_SUPABASE_URL` | `https://ykryezwminmmwhjmexjy.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | The project's publishable/anon client key only |
-| `VITE_SITE_URL` | `https://wemabeatz263.pages.dev` |
-| `VITE_GOOGLE_OAUTH_ENABLED` | `true` |
+| `GOOGLE_CLIENT_ID` | Client ID from the WEMABEATZ Web application OAuth client |
+| `GOOGLE_CLIENT_SECRET` | Client Secret from that same OAuth client |
 
-These are public client/build settings except for the server-side variables below. Do not create a Cloudflare variable containing the Google OAuth Client Secret.
+Do not use `VITE_GOOGLE_CLIENT_SECRET`, do not put either value in source code, and do not paste a secret into chat.
 
-Server-only variables remain separate:
-- `SUPABASE_SERVICE_ROLE_KEY` or the supported server secret, only for functions that genuinely need privileged database access.
-- `YOUTUBE_API_KEY` and `SYNC_SECRET` for the YouTube background worker.
+Save the settings and trigger a new Production deployment.
 
-After changing any `VITE_*` production variable, trigger a new Pages deployment because Vite embeds those values during the build. The app currently already defaults to the verified Supabase URL and publishable client key, and the Google button is enabled in the production source.
+## Email settings are separate and optional for Google
 
-## 5. Configure real email delivery
+`RESEND_API_KEY` and `EMAIL_FROM` are used only by the email/password verification and password-reset mailer. They are not read by the Google OAuth start or callback handlers. Do not block Google login while configuring Resend or buying a domain.
 
-Email/password account creation, confirmation and recovery use Supabase Auth. The branded HTML files in `supabase/templates/` are source files; they are not automatically uploaded into Supabase Auth.
+## Verify without exposing credentials
 
-Use the existing detailed guide: [`docs/SUPABASE-AUTH-EMAIL-SETUP.md`](./SUPABASE-AUTH-EMAIL-SETUP.md).
+Open:
 
-Required production steps:
-1. Choose a domain you own and verify it with an SMTP provider such as Resend.
-2. Publish the provider's DKIM and SPF records and a DMARC policy.
-3. Enable custom SMTP in Supabase Authentication settings.
-4. Set the verified sender address and sender name `WEMABEATZ263`.
-5. Use Resend SMTP host `smtp.resend.com`, port `465` (SSL) or `587` (STARTTLS), username `resend`, and the dedicated Resend API key as the SMTP password.
-6. Paste the six branded Auth templates from `supabase/templates/` into their matching Supabase Auth Email Templates.
-7. Send a test confirmation and password-reset email to an external mailbox.
+`https://wemabeatz263.pages.dev/api/auth/health`
 
-The built-in Supabase SMTP service is restricted to pre-authorised project/team addresses and has a low rate limit. It is not suitable for public customer account verification. Adding a Resend API key to Cloudflare by itself does not configure Supabase Auth SMTP.
+The JSON response reports boolean checks only:
 
-Never commit SMTP credentials or place them in any `VITE_*` variable.
+- `d1`
+- `google_client_id_set`
+- `google_client_secret_set`
+- `site_url`
+- `resend_set`
+- `email_from_set`
 
-## 6. Existing administrator account recovery
+For Google login, the required checks are `d1: true`, `google_client_id_set: true`, `google_client_secret_set: true`, and `site_url: true`. Resend and EMAIL_FROM are not Google login requirements.
 
-The supplied administrator email already exists in this production Auth project and its PostgreSQL profile resolves to role `admin`. Do not sign it up again and do not promote it from the browser.
+Then open `https://wemabeatz263.pages.dev/account`:
 
-If the sign-in form rejects the password:
-1. Open the website's Sign in modal.
-2. Enter the existing administrator email address.
-3. Select **Forgot password?**
-4. Complete the email reset using the verified WEMABEATZ sender.
-5. Return to `/auth/callback`, choose a new password, and sign in.
-6. After sign-in, open `/admin`. The application resolves the role from `public.profiles`; the account should open Admin Studio.
+1. Select **Sign in** or **Create account**.
+2. Select **Continue with Google**.
+3. Choose a Google account.
+4. A first-time Google account is created in D1 and sent to `/account`; an existing account is signed in. The configured administrator is sent to `/admin`.
 
-The password shared in the support conversation should be rotated to a new private password. Do not send the replacement password to support or place it in the repository.
-
-## 7. Acceptance checks after provider setup
-
-- Google button opens Google's consent screen instead of a Supabase JSON error.
-- A new Google account returns to `/auth/callback`, provisions a profile with role `user`, then opens `/account`.
-- The existing administrator's Google identity, if linked to the same verified email by Supabase, resolves the existing `admin` profile and opens `/admin`; do not create a second admin profile.
-- Existing email/password administrator sign-in works with the reset password.
-- A new external email can register, receive the branded confirmation email, confirm the address and return to `/account`.
-- Forgot password delivers a reset email and the callback allows a new password to be saved.
-- Terms and Privacy links open the correct sections, and the required checkbox blocks sign-up when unticked.
-- Contact links open WhatsApp, phone dialler, email app, YouTube, BeatStars, TikTok, Instagram and PayPal destinations.
-
-**Release gate:** the Google provider cannot pass its live sign-in test until the Google Client ID and Client Secret are saved in the Supabase Dashboard. The screenshot's `missing OAuth secret` response is direct evidence that this provider step is currently incomplete.
+If the Google chooser identifies a Firebase project such as `fx-dawgz-institution.firebaseapp.com`, check that the button is using the WEMABEATZ Cloudflare route and the WEMABEATZ OAuth client. A Firebase `__/auth/handler` callback belongs to Firebase Authentication and is not this app's callback.
