@@ -622,6 +622,9 @@ function syncPlayerDom() {
 function initUnifiedPlayer() {
   if (PLAYER_STATE.observer) return;
   syncPlayerDom();
+  ensureYouTubeApi().catch(error => {
+    console.warn('[WEMABEATZ] YouTube player preload failed; it will retry when requested:', error.message);
+  });
 
   document.addEventListener('click',event=>{
     const trackButton=event.target.closest('[data-action="play-track"]');
@@ -677,8 +680,6 @@ function initUnifiedPlayer() {
     if(event.target instanceof HTMLAudioElement && PLAYER_STATE.mode==='video') event.target.pause();
   },true);
   PLAYER_STATE.timer=window.setInterval(pollTime,200);
-  window.addEventListener('wema:player-stop',()=>{ if(PLAYER_STATE.timer){clearInterval(PLAYER_STATE.timer);PLAYER_STATE.timer=null;} });
-  window.addEventListener('wema:player-start',()=>{ if(!PLAYER_STATE.timer)PLAYER_STATE.timer=window.setInterval(pollTime,200); });
   document.addEventListener('click',event=>{
     if(event.target.closest('[data-action="play-track"]')){
       const bar=document.querySelector('#player-bar');
