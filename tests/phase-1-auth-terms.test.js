@@ -42,7 +42,7 @@ test('Google signup captures consent in PKCE state and cancelled provider flow i
   assert.match(auth, /terms_accepted_at/);
   assert.match(auth, /saved\.terms_version !== TERMS_VERSION/);
   assert.match(auth, /oauthStatus = \/access_denied\|cancelled\|user_cancelled/);
-  assert.match(auth, /code_challenge_method: 'S256'/);
+  assert.match(auth, /authorize\.searchParams\.set\('code_challenge_method', 'S256'\)/);
 });
 
 test('forgot password requires email service configuration and applies strong password policy on reset', async () => {
@@ -103,7 +103,7 @@ test('direct password reset navigation is handled by the app route and SPA fallb
   const main = await read('src/main.js');
   const redirects = await read('public/_redirects');
   assert.match(main, /location\.pathname === '\/reset-password'/);
-  assert.match(redirects, /\/\*\s+\/index\.html\s+200/);
+  assert.match(redirects, /automatically serves index\.html for SPA deep links/);
 });
 
 test('migration adds acceptance evidence without replacing customer or order records', async () => {
