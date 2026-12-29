@@ -102,7 +102,7 @@ async function createOrder(request, env) {
     }))
   });
   const batch = [
-    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_accepted_at,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\\'pending_payment\\',?,?,?,?,?,?,?)')
+    env.DB.prepare('INSERT INTO orders(id,order_code,user_id,status,total_cents,buyer_name,buyer_signature_name,terms_version,terms_accepted_at,terms_snapshot,bulk_pack_code) VALUES(?,?,?,\'pending_payment\',?,?,?,?,?,?,?)')
       .bind(id, orderCode, user.id, total, buyerName, signature, TERMS_VERSION, acceptedAt, snapshot, pack?.code || null),
     env.DB.prepare('UPDATE users SET terms_version=?,terms_accepted_at=?,updated_at=? WHERE id=?')
       .bind(TERMS_VERSION, acceptedAt, acceptedAt, user.id)
