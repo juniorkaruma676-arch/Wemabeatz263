@@ -973,6 +973,7 @@ function drawerMarkup() {
   return `<div id="cart-drawer" class="drawer-layer" aria-hidden="true"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabindex="-1">
     <div class="modal-head"><h2 id="cart-title">Your cart</h2><button type="button" class="modal-close" data-action="close-cart" aria-label="Close cart">×</button></div>
     <div id="cart-items">${renderCartItems()}</div>
+    <div class="cart-terms-consent"><label class="checkbox-row"><input id="cart-terms-accept" type="checkbox" value="yes" required> <span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> before continuing.</span></label><p id="cart-terms-error" class="field-error" role="alert" hidden>Please accept the Terms &amp; Conditions and Privacy Policy before checkout.</p></div>
     <div class="cart-total-row"><span id="cart-subtotal-label">Subtotal</span><strong id="cart-subtotal">${money(cartSubtotalCents())}</strong></div>
     <div class="hero-ctas" style="flex-direction:column">
       <button type="button" class="btn btn-primary btn-block" data-action="checkout" ${empty ? 'disabled aria-disabled="true"' : ''}>Continue to checkout</button>
@@ -982,14 +983,24 @@ function drawerMarkup() {
 }
 function renderCartItems() {
   if (!state.cart.length) return '<div class="track-empty"><strong>Your cart is empty.</strong>Choose a beat and a licence to begin.</div>';
-  const packCode=storageGet('wb-cart-pack');
-  const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
-  return state.cart.map((item,index)=>`<div class="cart-row">
-    <img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt="">
-    <div class="cart-row-copy"><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span><span class="cart-line-price">${pack ? 'Included in '+esc(pack.name) : money(item.price_cents)}</span></div>
-    <button class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove ${esc(item.title)}">${icon('close',14)}</button>
-  </div>`).join('');
+  const packCode = storageGet('wb-cart-pack');
+  const pack = packCode ? BULK_PACKS.find(item => item.id === packCode) : null;
+  return state.cart.map((item, index) => {
+    const beat = (state.catalog.beats || []).find(candidate => String(candidate.id) === String(item.beat_id));
+    const licenses = !pack ? (beat?.licenses || []) : [];
+    const licenseSelect = licenses.length
+      ? '<label class="cart-license-control"><span>Licence</span><select data-cart-license data-index="' + index + '" aria-label="Licence for ' + esc(item.title) + '">' +
+        licenses.map(license => '<option value="' + esc(license.id) + '" ' + (String(license.id) === String(item.license_id) ? 'selected' : '') + '>' +
+          esc(license.name) + ' · ' + money(license.price_cents) + '</option>').join('') + '</select></label>'
+      : '';
+    return `<div class="cart-row">
+      <img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt="">
+      <div class="cart-row-copy"><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span><span class="cart-line-price">${pack ? 'Included in ' + esc(pack.name) : money(item.price_cents)}</span>${licenseSelect}</div>
+      <button type="button" class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove ${esc(item.title)}">${icon('close',14)}</button>
+    </div>`;
+  }).join('');
 }
+
 
 function renderPage() {
   preparePageRender();
@@ -1817,6 +1828,17 @@ function addToCart(track, licenseId = null) {
 
 async function openCheckout() {
   if (!state.cart.length) return toast('Your cart is empty.', 'info');
+  const cartTerms = $('#cart-terms-accept');
+  const cartTermsError = $('#cart-terms-error');
+  if (!cartTerms?.checked) {
+    if (cartTermsError) cartTermsError.hidden = false;
+    cartTerms?.setAttribute('aria-invalid', 'true');
+    cartTerms?.focus();
+    toast('Accept the Terms & Conditions and Privacy Policy before checkout.', 'warning');
+    return;
+  }
+  if (cartTermsError) cartTermsError.hidden = true;
+  cartTerms?.removeAttribute('aria-invalid');
   if (!state.user) {
     closeDrawer();
     openAuth('login');
@@ -2924,7 +2946,24 @@ document.addEventListener('click', async event => {
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
     else if(action==='clear-cart') {if(!state.cart.length)return;state.cart=[];storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
-    else if(action==='remove-cart') {const index=Number(button.dataset.index);if(!Number.isInteger(index)||index<0||index>=state.cart.length)return;state.cart.splice(index,1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='remove-cart') {
+      const index = Number(button.dataset.index);
+      if (!Number.isInteger(index) || index < 0 || index >= state.cart.length) return;
+      if (storageGet('wb-cart-pack')) storageRemove('wb-cart-pack');
+      state.cart.splice(index, 1);
+      if (!state.cart.length) storageRemove('wb-cart-pack');
+      saveCart();
+      if ($('#cart-items')) $('#cart-items').innerHTML = renderCartItems();
+    }
+    else if(action==='reset-store-filters') {
+      state.search = '';
+      state.genre = 'All';
+      state.listFilter = 'all';
+      state.sort = 'newest';
+      renderPage();
+      $('#store-search')?.focus({ preventScroll: true });
+      toast('Store filters reset.', 'success');
+    }
     else if(action==='checkout') await openCheckout();
     else if(action==='theme-menu') {const menu=$('#theme-menu');const open=menu?.classList.toggle('hidden')===false;button.setAttribute('aria-expanded',String(open));if(open)menu?.querySelector('button')?.focus();}
     else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');if($('#mobile-nav.open'))mobileMenu(false);renderPage();toast(`${theme.label} applied.`,'success');}
@@ -2954,7 +2993,12 @@ document.addEventListener('click', async event => {
     else if(action==='favorite-track') await toggleEngagement('favorite',button.dataset.track);
     else if(action==='like-track') await toggleEngagement('like',button.dataset.track);
     else if(action==='genre') {state.genre=button.dataset.genre;renderPage();}
-    else if(action==='list-filter') {state.listFilter=button.dataset.filter;renderPage();}
+    else if(action==='list-filter') {
+      if (!['all', 'favorites', 'liked'].includes(button.dataset.filter)) throw new Error('That store filter is unavailable.');
+      if (button.dataset.filter !== 'all' && !state.user) return openAuth('login');
+      state.listFilter = button.dataset.filter;
+      renderPage();
+    }
     else if(action==='select-bulk') chooseBulk(button.dataset.pack);
     else if(action==='confirm-bulk') await handleBulkConfirm();
     else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
@@ -2989,8 +3033,18 @@ document.addEventListener('click', async event => {
       if(state.notifications.length) showModal('Your notifications',state.notifications.map(n=>`<div class="order-card"><strong>${esc(n.title)}</strong><p class="small muted">${esc(n.body||'')} · ${date(n.created_at)}</p></div>`).join(''));
       else showModal('Your notifications','<div class="track-empty"><strong>You are all caught up.</strong>New order and account alerts will appear here.</div>');
     }
-    else if(action==='share-beat') {const url=`${CONFIG.siteUrl}/beat/${button.dataset.slug}`;await copyText(url);toast('Beat link copied.','success');}
-    else if(action==='copy') {await copyText(button.dataset.copy);toast('Copied to clipboard.','success');}
+    else if(action==='share-beat') {
+      const slug = button.dataset.slug || button.dataset.beat || '';
+      if (!slug) throw new Error('This beat does not have a shareable link yet.');
+      const url = CONFIG.siteUrl.replace(/\/$/, '') + '/beat/' + encodeURIComponent(slug);
+      await copyText(url);
+      toast('Copied!', 'success');
+    }
+    else if(action==='share-copy-open') {
+      await copyText(button.dataset.copyUrl || location.href);
+      toast('Copied! Paste the beat link into your post.', 'success');
+    }
+    else if(action==='copy') {await copyText(button.dataset.copy);toast('Copied!','success');}
   } catch(error) { toast(error.message||'Something went wrong. Please try again.','error',6000); }
 });
 
