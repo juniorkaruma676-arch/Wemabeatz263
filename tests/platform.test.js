@@ -673,6 +673,10 @@ test('overlay manager queries every matching background element and cannot leave
   assert.equal((manager.match(/for \(const element of qsa\(selector\)\)/g) || []).length, 1);
   assert.doesNotMatch(manager, /for \(const element of \$\(selector\)\)/);
   assert.match(manager, /document\.body\.classList\.remove\('modal-open'\)/);
+  const styles = await readFile(join(root, 'src/styles.css'), 'utf8');
+  assert.match(styles, /body\.modal-open\{overscroll-behavior:none\}/);
+  assert.doesNotMatch(styles, /body\.modal-open\{overflow:hidden\}/);
+  assert.match(styles, /\.modal-layer,\.drawer-layer,\.mobile-nav,\.player-expanded\{overscroll-behavior:contain\}/);
   assert.match(manager, /owners\.splice\(owners\.lastIndexOf\(owner\), 1\)/);
   assert.match(manager, /if \(owners\.length === 0\) endLock\(\)/);
   assert.match(manager, /requestAnimationFrame\(\(\) => \{[\s\S]*?requestAnimationFrame\(restoreScrollPosition\)/);
