@@ -79,7 +79,7 @@ try {
   await videoButton.waitFor({ state: 'visible' });
   if (await videoButton.getAttribute('aria-pressed') !== 'true') await videoButton.click();
   await page.waitForFunction(() => document.querySelector('#expanded-player')?.classList.contains('wema-mode-video'));
-  const iframeBeforeRoute = await page.evaluate(() => document.querySelector('#youtube-preview-slot iframe'));
+  await page.evaluate(() => { window.__phase2Iframe = document.querySelector('#youtube-preview-slot iframe'); });
   await page.locator('#expanded-player [data-action="close-player"]').click();
   await page.waitForFunction(() => document.querySelector('#expanded-player')?.classList.contains('minimized'));
 
@@ -87,7 +87,7 @@ try {
   await page.waitForFunction(() => location.pathname === '/discover');
   const routeState = await page.evaluate(() => ({
     sameRoot: window.__phase2PlayerRoot === document.querySelector('#player-root'),
-    sameIframe: iframeBeforeRoute === document.querySelector('#youtube-preview-slot iframe'),
+    sameIframe: window.__phase2Iframe === document.querySelector('#youtube-preview-slot iframe'),
     title: document.querySelector('#player-title')?.textContent || '',
     barVisible: !document.querySelector('#player-bar')?.hidden
   }));
