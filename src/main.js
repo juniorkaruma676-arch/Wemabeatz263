@@ -109,8 +109,8 @@ const ModalLockManager = (() => {
       document.body.style.setProperty('left','0');
       document.body.style.setProperty('right','0');
       document.body.style.setProperty('width','100%');
+      document.body.style.setProperty('overflow','hidden');
     }
-    document.body.style.setProperty('overflow','hidden');
     document.body.style.setProperty('overscroll-behavior','none');
     document.body.classList.add('modal-open');
   }
