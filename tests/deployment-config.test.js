@@ -19,6 +19,7 @@ test('Pages API requests are routed to Cloudflare Functions', async () => {
   assert.equal(routes.version, 1);
   assert.ok(routes.include.includes('/api'));
   assert.ok(routes.include.includes('/api/*'));
+  assert.ok(routes.include.includes('/beat/*'), 'The existing functions/beat/[slug].js metadata handler must be invoked.');
   assert.deepEqual(routes.exclude, []);
 });
 
