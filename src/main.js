@@ -24,6 +24,7 @@ const ModalLockManager = (() => {
   let savedHtmlStyles = null;
   let savedScrollY = 0;
   let bodyHadModalOpen = false;
+  let fixedBodyLock = false;
 
   const overlaySelectors = {
     modal: '#modal-root',
@@ -98,14 +99,17 @@ const ModalLockManager = (() => {
     savedBodyStyles = snapshotStyles(document.body);
     savedHtmlStyles = snapshotStyles(document.documentElement);
     bodyHadModalOpen = document.body.classList.contains('modal-open');
+    fixedBodyLock = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches === true;
 
     document.documentElement.style.setProperty('overflow','hidden');
     document.documentElement.style.setProperty('overscroll-behavior','none');
-    document.body.style.setProperty('position','fixed');
-    document.body.style.setProperty('top','-' + savedScrollY + 'px');
-    document.body.style.setProperty('left','0');
-    document.body.style.setProperty('right','0');
-    document.body.style.setProperty('width','100%');
+    if (fixedBodyLock) {
+      document.body.style.setProperty('position','fixed');
+      document.body.style.setProperty('top','-' + savedScrollY + 'px');
+      document.body.style.setProperty('left','0');
+      document.body.style.setProperty('right','0');
+      document.body.style.setProperty('width','100%');
+    }
     document.body.style.setProperty('overflow','hidden');
     document.body.style.setProperty('overscroll-behavior','none');
     document.body.classList.add('modal-open');
@@ -124,6 +128,9 @@ const ModalLockManager = (() => {
 
     const previousScroll = savedScrollY;
     savedScrollY = 0;
+    const needsScrollRestore = fixedBodyLock;
+    fixedBodyLock = false;
+    if (!needsScrollRestore) return;
     const restoreScrollPosition = () => {
       if (owners.length > 0) return;
       const root = document.documentElement;
