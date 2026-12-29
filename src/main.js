@@ -6,7 +6,7 @@ import { currentSession } from './lib/d1-session.js';
 import { api, authenticatedApi, getCatalog } from './lib/api.js';
 import { esc, money, compact, date, slugify } from './lib/format.js';
 import { toast, clearToasts } from './lib/toast.js';
-import { playTrack, pauseTrack, next, previous, seek, getCurrentTrack, setQueue, queueLength } from './lib/player.js';
+import { playTrack, pauseTrack, resumeTrack, next, previous, seek, getCurrentTrack, setQueue, queueLength } from './lib/player.js';
 import { downloadPurchaseTicket, downloadLicenceAgreement } from './lib/documents.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -353,7 +353,12 @@ function footer() {
 }
 
 function shell(content) {
-  $('#app').innerHTML = `${header()}<main id="main-content">${content}</main>${footer()}${playerMarkup()}${mobileMenuMarkup()}${drawerMarkup()}`;
+  const playerRoot = $('#player-root');
+  if (playerRoot && !playerRoot.dataset.initialized) {
+    playerRoot.innerHTML = playerMarkup();
+    playerRoot.dataset.initialized = 'true';
+  }
+  $('#app').innerHTML = `${header()}<main id="main-content">${content}</main>${footer()}${mobileMenuMarkup()}${drawerMarkup()}`;
   ModalLockManager.refresh();
   updateCartCount();
   observeReveals();
@@ -401,6 +406,9 @@ function formatMusicalKey(value) {
 }
 
 function trackCard(track,index=0) {
+  const activeTrack = getCurrentTrack();
+  const isActiveTrack = Boolean(activeTrack && String(activeTrack.id) === String(track.id));
+  const activeIsPlaying = isActiveTrack && Boolean(activeTrack.playing);
   const videoOnly = track.source === 'youtube' && !track.beat_id;
   const canBuyBasic = !videoOnly && (track.licenses || []).some(license => license.code === 'basic');
   const cover = track.cover_url || track.thumbnail_url || '/assets/brand-logo.webp';
@@ -425,7 +433,7 @@ function trackCard(track,index=0) {
         <img src="${esc(cover)}" alt="${title} cover artwork" loading="${index<4?'eager':'lazy'}" fetchpriority="${index<4?'high':'auto'}" decoding="async" width="480" height="270" data-fallback-src="/assets/brand-logo.webp">
       </a>
       <span class="track-label">${videoOnly ? 'YouTube preview' : canBuyBasic ? esc(track.genre || 'Instrumental') : 'Master pending'}</span>
-      <button class="track-play" data-action="play-track" data-track="${esc(track.id)}" aria-label="Play ${title}">${icon('play')}</button>
+      <button class="track-play ${activeIsPlaying?'is-playing':''}" data-action="play-track" data-track="${esc(track.id)}" aria-label="${activeIsPlaying?'Pause':'Play'} ${title}" aria-pressed="${activeIsPlaying}">${icon(activeIsPlaying?'pause':'play')}</button>
     </div>
     <div class="track-info">
       <h3><a href="${productHref}" ${videoOnly ? 'target="_blank" rel="noopener noreferrer"' : 'data-link'}>${title}</a></h3>
@@ -901,8 +909,8 @@ function youtubeAdminPanel() {
 }
 
 function playerMarkup() {
-  return `<div id="player-bar" class="player-bar" hidden aria-hidden="true"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button type="button" class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div></div>
-  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true"><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><div class="expanded-player-actions"><button type="button" class="icon-btn expanded-player-minimize" data-action="close-player" aria-label="Minimize player" title="Minimize to the mini-player"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="icon-btn wema-player-exit" data-wema-player-action="stop" aria-label="Stop playback and close player" title="Stop playback">×</button></div></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
+  return `<div id="player-bar" class="player-bar" hidden aria-hidden="true"><div class="container player-inner"><div class="player-track"><img id="player-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"><div style="min-width:0"><strong id="player-title">Select a beat</strong><span id="player-subtitle">WEMABEATZ · Preview player</span></div></div><div class="player-controls"><button type="button" class="icon-btn optional" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="player-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play')}</button><button type="button" class="icon-btn optional" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div class="player-progress"><span id="player-current-time">0:00</span><input id="player-seek" type="range" min="0" max="100" value="0" aria-label="Seek preview" disabled><span id="player-total-time">0:00</span></div><button type="button" class="icon-btn player-expand" data-action="expand-player" aria-label="Expand player">${icon('external')}</button></div><div id="player-inline-status" class="player-inline-status" role="status" aria-live="polite" hidden></div></div>
+  <div id="expanded-player" class="player-expanded" role="dialog" aria-modal="true" aria-label="Now playing" aria-hidden="true" hidden><div class="expanded-inner"><div class="expanded-top"><span class="eyebrow">Now playing</span><div class="expanded-player-actions"><button type="button" class="icon-btn expanded-player-minimize" data-action="close-player" aria-label="Minimize player" title="Minimize to the mini-player"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="m5 9 7 7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="icon-btn wema-player-exit" data-wema-player-action="stop" aria-label="Stop playback and close player" title="Stop playback">×</button></div></div><div id="youtube-preview-slot" class="youtube-preview-slot" hidden></div><div class="expanded-art"><img id="expanded-cover" src="/assets/brand-logo.webp" alt="Current beat artwork"></div><h2 id="expanded-title">No track selected</h2><p id="expanded-subtitle">WEMABEATZ · Beats That Hit Different</p><div id="expanded-player-status" class="expanded-player-status" role="status" aria-live="polite" hidden></div><div class="expanded-slider"><span id="expanded-current">0:00</span><input id="expanded-seek" type="range" min="0" max="100" value="0" aria-label="Seek current track" disabled><span id="expanded-total">0:00</span></div><div class="expanded-controls"><button type="button" class="icon-btn" data-action="previous-track" aria-label="Previous track" disabled>${icon('prev')}</button><button type="button" class="icon-btn play-main" id="expanded-play" data-action="toggle-player" aria-label="Play or pause" disabled>${icon('play',23)}</button><button type="button" class="icon-btn" data-action="next-track" aria-label="Next track" disabled>${icon('next')}</button></div><div style="margin-top:26px" class="muted small">A YouTube preview plays from the official channel embed. Master files are delivered only through a verified paid licence.</div></div></div>`;
 }
 function mobileMenuMarkup() {
   return `<div id="mobile-nav" class="mobile-nav" aria-hidden="true"><div class="mobile-nav-panel"><div class="mobile-nav-head"><strong>WEMABEATZ</strong><button type="button" class="icon-btn" data-action="mobile-menu" aria-label="Close menu">${icon('close')}</button></div><div class="mobile-nav-links">${[...navItems, ...(state.user && state.isAdmin ? [['Admin Studio','/admin']] : [])].map(([label,href])=>`<a href="${href}" data-link>${label}</a>`).join('')}${state.user ? '<a href="/account" data-link>My Account</a>' : '<button type="button" class="mobile-nav-signin" data-action="auth">Sign In</button>'}<a href="/terms" data-link>Terms & Conditions</a></div><div class="mobile-theme-options"><span class="eyebrow">Choose theme</span><div>${THEME_OPTIONS.map(theme=>`<button type="button" class="chip ${state.theme===theme.id?'active':''}" data-action="set-theme" data-theme="${theme.id}" aria-pressed="${state.theme===theme.id}">${theme.label}</button>`).join('')}</div></div></div></div>`;
@@ -998,10 +1006,21 @@ function updatePlayerUI(track) {
     $('#player-play').disabled = true;
     $('#expanded-play')?.setAttribute('disabled', '');
     $('#expanded-unified-play')?.setAttribute('disabled', '');
-    $('[data-action="previous-track"]')?.setAttribute('disabled', '');
-    $('[data-action="next-track"]')?.setAttribute('disabled', '');
+    qsa('[data-action="previous-track"],[data-action="next-track"]').forEach(control => { control.disabled = true; });
     $('#player-seek')?.setAttribute('disabled', '');
     $('#expanded-seek')?.setAttribute('disabled', '');
+    ['#player-inline-status','#expanded-player-status'].forEach(selector => {
+      const status=$(selector);
+      if (status) { status.replaceChildren(); status.hidden=true; status.classList.remove('is-loading'); status.setAttribute('aria-busy','false'); }
+    });
+    qsa('[data-action="play-track"][data-track]').forEach(button => {
+      button.classList.remove('is-playing');
+      button.setAttribute('aria-pressed','false');
+      button.setAttribute('aria-label','Play beat');
+      if (button.classList.contains('track-play')) button.innerHTML=icon('play');
+      else button.innerHTML=icon('play') + ' Play preview';
+    });
+    state.currentPlayer = null;
     return;
   }
   bar.hidden = false;
@@ -1016,10 +1035,55 @@ function updatePlayerUI(track) {
   $('#player-subtitle').textContent = track.producer || 'Prod. WemaBeatz';
   $('#expanded-subtitle').textContent = track.producer || 'Prod. WemaBeatz';
   const playSvg = track.playing ? icon('pause') : icon('play');
-  $('#player-play').innerHTML = playSvg; $('#expanded-play').innerHTML = playSvg;
+  $('#player-play').innerHTML = playSvg;
+  $('#player-play').setAttribute('aria-label', track.playing ? 'Pause playback' : 'Play playback');
+  $('#expanded-play').innerHTML = playSvg;
   const unifiedPlay=$('#expanded-unified-play');
   if(unifiedPlay){ unifiedPlay.innerHTML=playSvg; unifiedPlay.disabled=!playable; unifiedPlay.setAttribute('aria-label',track.playing?'Pause playback':'Play playback'); }
-  if (track.error) toast(track.error, 'error');
+  const subtitle = [track.producer || 'Prod. WemaBeatz', track.featured_artist ? 'w/ ' + track.featured_artist : ''].filter(Boolean).join(' · ');
+  $('#player-subtitle').textContent = subtitle;
+  $('#expanded-subtitle').textContent = subtitle;
+  const renderStatus = id => {
+    const node = $(id);
+    if (!node) return;
+    node.replaceChildren();
+    node.classList.toggle('is-loading', Boolean(track.loading));
+    node.setAttribute('aria-busy', String(Boolean(track.loading)));
+    const visible = Boolean(track.loading || track.error);
+    node.hidden = !visible;
+    if (!visible) return;
+    const message = document.createElement('span');
+    message.className = 'player-status-message';
+    message.textContent = track.loading ? (track.error || 'Loading preview…') : track.error;
+    node.append(message);
+    if (track.error) {
+      const channel = document.createElement('a');
+      channel.href = links.youtube;
+      channel.target = '_blank';
+      channel.rel = 'noopener noreferrer';
+      channel.textContent = 'Open YouTube channel';
+      channel.className = 'player-status-link';
+      node.append(channel);
+      const skip = document.createElement('button');
+      skip.type = 'button';
+      skip.dataset.action = 'next-track';
+      skip.textContent = 'Next playable beat';
+      skip.className = 'player-status-next';
+      skip.disabled = !canSkip;
+      node.append(skip);
+    }
+  };
+  renderStatus('#player-inline-status');
+  renderStatus('#expanded-player-status');
+  qsa('[data-action="play-track"][data-track]').forEach(button => {
+    const same = String(button.dataset.track) === String(track.id);
+    const activePlaying = same && Boolean(track.playing);
+    button.classList.toggle('is-playing', activePlaying);
+    button.setAttribute('aria-pressed', String(activePlaying));
+    button.setAttribute('aria-label', (activePlaying ? 'Pause ' : 'Play ') + (track.title || 'beat'));
+    if (button.classList.contains('track-play')) button.innerHTML = icon(activePlaying ? 'pause' : 'play');
+    else button.innerHTML = icon(activePlaying ? 'pause' : 'play') + (activePlaying ? ' Pause preview' : ' Play preview');
+  });
   state.currentPlayer = track;
 }
 
@@ -2551,23 +2615,34 @@ function openExpandedPlayer() {
   const player = $('#expanded-player');
   if (!player) return;
   player.hidden = false;
+  player.classList.remove('minimized');
+  player.setAttribute('aria-modal','true');
   if (!player.classList.contains('open')) {
     player.classList.add('open');
     player.setAttribute('aria-hidden','false');
     ModalLockManager.lock('player');
   }
 }
-function closeExpandedPlayer() {
+function closeExpandedPlayer(force = false) {
   const player = $('#expanded-player');
-  const wasOpen = Boolean(player?.classList.contains('open'));
-  player?.classList.remove('open');
+  if (!player) return;
+  const wasOpen = Boolean(player.classList.contains('open'));
+  const active = getCurrentTrack();
+  const preserveVideo = !force && active?.source === 'youtube' && Boolean(active.youtube_video_id);
+  player.classList.remove('open');
   player?.setAttribute('aria-hidden','true');
-  if (player) player.hidden = true;
+  player?.setAttribute('aria-modal','false');
+  if (preserveVideo && window.WemaUnifiedPlayer?.minimize?.()) {
+    player.hidden = false;
+  } else {
+    player.classList.remove('minimized');
+    player.hidden = true;
+  }
   if (wasOpen) ModalLockManager.unlock('player');
 }
 
 window.addEventListener('wema:player-stop', () => {
-  closeExpandedPlayer();
+  closeExpandedPlayer(true);
 });
 function closeTransientOverlays() {
   if ($('#active-modal')) closeModal();
@@ -2706,8 +2781,21 @@ document.addEventListener('click', async event => {
     else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');if($('#mobile-nav.open'))mobileMenu(false);renderPage();toast(`${theme.label} applied.`,'success');}
     else if(action==='mobile-menu') mobileMenu();
     else if(action==='focus-search') focusSearch();
-    else if(action==='play-track') { const track=trackByKey(button.dataset.track); if(!track) throw new Error('This release could not be found.'); const all=currentCatalogue(); const index=all.findIndex(x=>String(x.id)===String(track.id)); setQueue(all,index,updatePlayerUI); await playTrack(track); if(track.source==='manual') recordBeatPlay(track.id); }
-    else if(action==='toggle-player') { if(state.currentPlayer?.playing) await pauseTrack(); else if(state.currentPlayer) await playTrack(state.currentPlayer); }
+    else if(action==='play-track') {
+      const track=trackByKey(button.dataset.track);
+      if(!track) throw new Error('This release could not be found.');
+      const active=getCurrentTrack();
+      if(active && String(active.id)===String(track.id) && active.playing) await pauseTrack();
+      else if(active && String(active.id)===String(track.id) && !active.error && active.source!=='none') await resumeTrack();
+      else {
+        const all=currentCatalogue();
+        const index=all.findIndex(x=>String(x.id)===String(track.id));
+        setQueue(all,index,updatePlayerUI);
+        await playTrack(track);
+        if(track.source==='manual') recordBeatPlay(track.id);
+      }
+    }
+    else if(action==='toggle-player') { if(state.currentPlayer?.playing) await pauseTrack(); else if(state.currentPlayer) await resumeTrack(); }
     else if(action==='next-track') next();
     else if(action==='previous-track') previous();
     else if(action==='expand-player') openExpandedPlayer();
@@ -2957,6 +3045,7 @@ async function init() {
 }
 
 window.addEventListener('wema:player-error',event=>{
+  if (getCurrentTrack()) return;
   const message=String(event.detail?.message||'The player could not start. Please try again.');
   toast(message,'error',6000);
 });

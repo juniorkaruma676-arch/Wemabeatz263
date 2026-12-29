@@ -25,7 +25,7 @@ async function walk(dir) {
 
 test('unified player stop event closes the expanded dialog and releases its modal lock', async () => {
   const main = await readFile(join(root,'src/main.js'),'utf8');
-  assert.match(main, /window\.addEventListener\('wema:player-stop',[\s\S]*?closeExpandedPlayer\(\)/);
+  assert.match(main, /window\.addEventListener\('wema:player-stop',[\s\S]*?closeExpandedPlayer\(true\)/);
   assert.match(main, /if \(wasOpen\) ModalLockManager\.unlock\('player'\)/);
 });
 
@@ -615,13 +615,15 @@ test('player uses privacy-enhanced YouTube iframe and removes the iframe when So
 
 
 
-test('app loads one unified player controller and the legacy queue delegates YouTube playback to it', async () => {
+test('app loads one unified player controller and the queue delegates playback through the canonical source resolver', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const legacy = await readFile(join(root, 'src/lib/player.js'), 'utf8');
   const player = await readFile(join(root, 'src/lib/unified-player.js'), 'utf8');
   assert.match(main, /^import \* as tus from 'tus-js-client';\nimport '\.\/lib\/unified-player\.js';/);
-  assert.match(legacy, /function unifiedPlayer\(\)/);
-  assert.match(legacy, /engine\.prepareTrack\(String\(track\.id\),track\.youtube_video_id,'video'\)/);
+  assert.match(legacy, /function engine\(\)/);
+  assert.match(legacy, /resolveTrackSource\(track, location\.origin\)/);
+  assert.match(legacy, /player\?\.prepareTrack\(String\(track\.id\), videoId, 'song'\)/);
+  assert.match(legacy, /await player\.prepareTrack\(String\(track\.id\), videoId, 'video'\)/);
   assert.match(player, /window\.WemaUnifiedPlayer = Object\.freeze/);
   assert.match(player, /function stopAll\(\)/);
   assert.doesNotMatch(legacy, /createElement\(['"]iframe['"]\)/);

@@ -1,3 +1,5 @@
+import { normalizeYouTubeVideoId } from './player-source.js';
+
 const YOUTUBE_API_URL = 'https://www.youtube.com/iframe_api';
 const API_STATE = { loading: null, ready: false, previousCallback: null };
 const PLAYER_STATE = {
@@ -17,30 +19,11 @@ const PLAYER_STATE = {
 };
 
 function allAudio() {
-  return [...new Set([
-    ...document.querySelectorAll('#expanded-player audio, #player-bar audio, audio')
-  ])];
+  return [...new Set(document.querySelectorAll('audio[data-wema-player-audio]'))];
 }
 
 function extractVideoId(value) {
-  const raw = String(value || '').trim();
-  if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-  try {
-    const url = new URL(raw, window.location.origin);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
-    let id = '';
-    if (host === 'youtu.be') id = url.pathname.split('/').filter(Boolean)[0] || '';
-    else if (['youtube.com','music.youtube.com','m.youtube.com','youtube-nocookie.com'].includes(host)) {
-      if (url.pathname === '/watch') id = url.searchParams.get('v') || '';
-      else {
-        const parts = url.pathname.split('/').filter(Boolean);
-        if (['embed','shorts','live','v'].includes(parts[0])) id = parts[1] || '';
-      }
-    }
-    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
-  } catch {
-    return null;
-  }
+  return normalizeYouTubeVideoId(value);
 }
 
 function currentVideoId() {
@@ -87,32 +70,52 @@ function ensureYouTubeApi() {
   if (API_STATE.loading) return API_STATE.loading;
 
   API_STATE.loading = new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      API_STATE.loading = null;
-      reject(new Error('The YouTube player could not load. Check your connection and try again.'));
-    }, 15000);
-
-    API_STATE.previousCallback = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
+    let script = document.querySelector('script[data-wema-youtube-api]');
+    let settled = false;
+    const previousCallback = window.onYouTubeIframeAPIReady;
+    const restoreCallback = () => {
+      if (window.onYouTubeIframeAPIReady === readyHandler) {
+        window.onYouTubeIframeAPIReady = previousCallback || null;
+      }
+    };
+    const fail = message => {
+      if (settled) return;
+      settled = true;
       window.clearTimeout(timeout);
+      restoreCallback();
+      script?.remove();
+      API_STATE.ready = false;
+      API_STATE.loading = null;
+      reject(new Error(message));
+    };
+    const readyHandler = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      restoreCallback();
       API_STATE.ready = Boolean(window.YT?.Player);
-      try { API_STATE.previousCallback?.(); } catch (error) {
+      try { previousCallback?.(); } catch (error) {
         console.warn('[WEMABEATZ] Previous YouTube API callback failed:', error);
       }
       if (API_STATE.ready) resolve(window.YT);
-      else reject(new Error('YouTube player API did not initialise.'));
+      else {
+        API_STATE.loading = null;
+        reject(new Error('YouTube player API did not initialise. Retry the preview.'));
+      }
     };
 
-    let script = document.querySelector('script[data-wema-youtube-api]');
+    const timeout = window.setTimeout(() => {
+      fail('The YouTube player could not load. Check your connection and retry the preview.');
+    }, 15000);
+
+    window.onYouTubeIframeAPIReady = readyHandler;
     if (!script) {
       script = document.createElement('script');
       script.src = YOUTUBE_API_URL;
       script.async = true;
       script.dataset.wemaYoutubeApi = 'true';
       script.onerror = () => {
-        window.clearTimeout(timeout);
-        API_STATE.loading = null;
-        reject(new Error('YouTube player API could not be downloaded. Retry when your connection is available.'));
+        fail('The YouTube player API could not be downloaded. Retry when your connection is available.');
       };
       document.head.append(script);
     }
@@ -313,6 +316,8 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
   if (PLAYER_STATE.youtube && PLAYER_STATE.videoId === id) {
     slot.hidden = false;
     setModeUI('video', 'video');
+    window.dispatchEvent(new CustomEvent('wema:player-mode', { detail: { mode: 'video', source: 'youtube' } }));
+    window.dispatchEvent(new CustomEvent('wema:player-ready', { detail: { videoId: id } }));
     if (autoplay) {
       try { PLAYER_STATE.youtube.playVideo?.(); } catch (error) {
         console.warn('[WEMABEATZ] YouTube resume request was rejected:', error);
@@ -349,19 +354,31 @@ async function mountYouTubeVideo(videoId, autoplay = true) {
     },
     events: {
       onReady: event => {
-        try { event.target.setVolume(80); } catch (error) { console.warn('[WEMABEATZ] Player cleanup operation failed:', error); }
+        if (PLAYER_STATE.youtube !== event.target) {
+          try { event.target.destroy?.(); } catch (error) { console.warn('[WEMABEATZ] Stale YouTube player cleanup failed:', error); }
+          return;
+        }
+        try { event.target.setVolume(80); } catch (error) { console.warn('[WEMABEATZ] YouTube volume setup failed:', error); }
+        window.dispatchEvent(new CustomEvent('wema:player-ready', { detail: { videoId: id } }));
         if (autoplay) {
           try { event.target.playVideo(); } catch (error) {
-            console.warn('[WEMABEATZ] YouTube autoplay was rejected:', error);
+            console.warn('[WEMABEATZ] YouTube playback request was rejected:', error);
           }
         }
         updateModePlaybackState();
       },
-      onStateChange: () => updateModePlaybackState(),
+      onAutoplayBlocked: event => {
+        if (PLAYER_STATE.youtube !== event.target) return;
+        window.dispatchEvent(new CustomEvent('wema:player-autoplay-blocked', { detail: { videoId: id } }));
+        updateModePlaybackState();
+      },
+      onStateChange: event => {
+        if (PLAYER_STATE.youtube === event.target) updateModePlaybackState();
+      },
       onError: event => {
-        console.error('[WEMABEATZ] YouTube playback failed:', event.data);
+        if (PLAYER_STATE.youtube !== event.target) return;
         window.dispatchEvent(new CustomEvent('wema:player-error', {
-          detail: { message: 'YouTube could not play this video. Check whether it is still publicly available.' }
+          detail: { videoId: id, code: Number(event.data) || 0, message: 'YouTube could not play this video. It may be private, removed, restricted, or temporarily unavailable.' }
         }));
       }
     }
@@ -475,11 +492,20 @@ function updateModePlaybackState() {
   const playing = PLAYER_STATE.mode === 'video'
     ? PLAYER_STATE.youtube?.getPlayerState?.() === 1
     : allAudio().some(audio => !audio.paused && !audio.ended);
+  const activeKey = String(PLAYER_STATE.activeTrackKey || '');
   document.querySelectorAll('[data-wema-play-toggle]').forEach(button => {
     button.textContent = playing ? 'Ⅱ' : '▶';
-    button.setAttribute('aria-label',playing ? 'Pause playback' : 'Play playback');
+    button.setAttribute('aria-label', playing ? 'Pause playback' : 'Play playback');
   });
-  window.dispatchEvent(new CustomEvent('wema:player-state',{detail:{mode:PLAYER_STATE.viewMode,source:PLAYER_STATE.mode === 'video' ? 'youtube' : 'audio',playing}}));
+  document.querySelectorAll('[data-action="play-track"][data-track]').forEach(button => {
+    const active = activeKey && String(button.dataset.track) === activeKey;
+    if (!active) return;
+    button.setAttribute('aria-label', playing ? 'Pause current beat' : 'Resume current beat');
+    button.setAttribute('aria-pressed', String(playing));
+  });
+  window.dispatchEvent(new CustomEvent('wema:player-state', {
+    detail: { mode: PLAYER_STATE.viewMode, source: PLAYER_STATE.mode === 'video' ? 'youtube' : 'audio', playing }
+  }));
 }
 
 async function playPause() {
@@ -524,7 +550,7 @@ function stopAll() {
   PLAYER_STATE.viewMode = 'song';
   document.documentElement.dataset.wemaPlayerMode = '';
   const root = document.querySelector('#expanded-player');
-  root?.classList.remove('wema-mode-song','wema-mode-video');
+  root?.classList.remove('wema-mode-song','wema-mode-video','minimized');
   root?.querySelector('#youtube-preview-slot')?.classList.remove('wema-youtube-audio-only');
   const bar = document.querySelector('#player-bar');
   if (bar) {
@@ -626,6 +652,9 @@ function syncPlayerDom() {
 function initUnifiedPlayer() {
   if (PLAYER_STATE.observer) return;
   syncPlayerDom();
+  ensureYouTubeApi().catch(error => {
+    console.warn('[WEMABEATZ] YouTube player preload failed; it will retry when requested:', error.message);
+  });
 
   document.addEventListener('click',event=>{
     const trackButton=event.target.closest('[data-action="play-track"]');
@@ -681,8 +710,6 @@ function initUnifiedPlayer() {
     if(event.target instanceof HTMLAudioElement && PLAYER_STATE.mode==='video') event.target.pause();
   },true);
   PLAYER_STATE.timer=window.setInterval(pollTime,200);
-  window.addEventListener('wema:player-stop',()=>{ if(PLAYER_STATE.timer){clearInterval(PLAYER_STATE.timer);PLAYER_STATE.timer=null;} });
-  window.addEventListener('wema:player-start',()=>{ if(!PLAYER_STATE.timer)PLAYER_STATE.timer=window.setInterval(pollTime,200); });
   document.addEventListener('click',event=>{
     if(event.target.closest('[data-action="play-track"]')){
       const bar=document.querySelector('#player-bar');
@@ -710,9 +737,37 @@ window.WemaUnifiedPlayer = Object.freeze({
   resumeVideo: () => { PLAYER_STATE.youtube?.playVideo?.(); updateModePlaybackState(); },
   activateSong,
   prepareTrack,
+  minimize: () => {
+    const root = document.querySelector('#expanded-player');
+    if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.videoId) {
+      setModeUI('song', 'video');
+      if (root) {
+        root.classList.add('minimized');
+        root.hidden = false;
+      }
+      return true;
+    }
+    if (root) root.classList.remove('minimized');
+    return false;
+  },
+  setVolume: volume => {
+    const value = Math.max(0, Math.min(100, Number(volume) || 0));
+    if (PLAYER_STATE.mode === 'video' && PLAYER_STATE.youtube) {
+      PLAYER_STATE.youtube.setVolume?.(value);
+      if (value === 0) PLAYER_STATE.youtube.mute?.(); else PLAYER_STATE.youtube.unMute?.();
+    } else {
+      allAudio().forEach(audio => audio.volume = value / 100);
+    }
+  },
   seek: fraction => {
-    const duration=Number(PLAYER_STATE.youtube?.getDuration?.()||0);
-    if(duration>0) PLAYER_STATE.youtube?.seekTo?.(duration*Math.max(0,Math.min(1,Number(fraction)||0)),true);
+    const value = Math.max(0, Math.min(1, Number(fraction) || 0));
+    if (PLAYER_STATE.mode === 'video') {
+      const duration = Number(PLAYER_STATE.youtube?.getDuration?.() || 0);
+      if (duration > 0) PLAYER_STATE.youtube?.seekTo?.(duration * value, true);
+    } else {
+      const audio = getMainAudio();
+      if (audio && Number.isFinite(audio.duration)) audio.currentTime = audio.duration * value;
+    }
   },
   getTime: () => ({
     current:Number(PLAYER_STATE.youtube?.getCurrentTime?.()||0),
