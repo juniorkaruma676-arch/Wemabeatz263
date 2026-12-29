@@ -29,9 +29,12 @@ function valuesFrom(value) {
 }
 
 function parseUrl(value, origin) {
-  const raw = String(value || '').trim();
+  let raw = String(value || '').trim();
   if (!raw) return null;
   const base = origin || DEFAULT_ORIGIN;
+  if (/^(?:youtu\.be|(?:www\.)?youtube(?:-nocookie)?\.com|music\.youtube\.com)\//i.test(raw)) {
+    raw = 'https://' + raw;
+  }
   try {
     const url = new URL(raw, base);
     if (url.username || url.password) return null;
@@ -48,6 +51,16 @@ function isYouTubeHost(hostname) {
     || host.endsWith('.youtube.com')
     || host === 'youtube-nocookie.com'
     || host.endsWith('.youtube-nocookie.com');
+}
+
+function getOrigin(origin) {
+  try {
+    const parsed = new URL(origin || DEFAULT_ORIGIN);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return DEFAULT_ORIGIN;
+    return parsed.origin;
+  } catch {
+    return DEFAULT_ORIGIN;
+  }
 }
 
 export function normalizeYouTubeVideoId(...candidates) {
@@ -77,12 +90,13 @@ export function normalizeYouTubeVideoId(...candidates) {
 
 export function resolveAudioPreviewUrl(track, origin = DEFAULT_ORIGIN) {
   if (!track || typeof track !== 'object') return null;
+  const safeOrigin = getOrigin(origin);
   const candidates = AUDIO_PREVIEW_KEYS.flatMap(key => valuesFrom(track[key]));
 
   for (const candidate of candidates) {
-    const url = parseUrl(candidate, origin);
+    const url = parseUrl(candidate, safeOrigin);
     if (!url || isYouTubeHost(url.hostname)) continue;
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.origin === new URL(origin || DEFAULT_ORIGIN).origin)) continue;
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.origin === safeOrigin)) continue;
     return url.href;
   }
   return null;
