@@ -1260,7 +1260,7 @@ function wireAuthRealtimeValidation(form) {
   form.addEventListener('change', update);
 }
 
-async async function handleAuthSubmit(form) {
+async function handleAuthSubmit(form) {
   const fd = new FormData(form);
   const email = String(fd.get('email') || '').trim().toLowerCase();
   const password = String(fd.get('password') || '');
@@ -1359,7 +1359,7 @@ async async function handleAuthSubmit(form) {
 function forgotPassword() {
   showModal('Reset your password', '<form id="reset-form" novalidate><p class="muted small">Enter your account email. We will send a secure reset link if a matching account exists.</p><div class="form-field"><label for="reset-email">Email address</label><input id="reset-email" type="email" name="email" required maxlength="200" autocomplete="email" aria-describedby="reset-email-error"><p class="field-error" id="reset-email-error" data-reset-error hidden></p></div><button class="btn btn-primary btn-block auth-submit-btn" type="submit">Send reset email</button><p class="form-help" id="reset-status" role="status" aria-live="polite"></p></form>');
 }
-async async function handlePasswordUpdate(form) {
+async function handlePasswordUpdate(form) {
   const fd = new FormData(form);
   const password = String(fd.get('password') || '');
   const confirm = String(fd.get('confirm_password') || '');
@@ -1393,7 +1393,7 @@ async async function handlePasswordUpdate(form) {
     }
   }
 }
-async async function handleReset(form) {
+async function handleReset(form) {
   const email = String(new FormData(form).get('email') || '').trim().toLowerCase();
   const error = form.querySelector('[data-reset-error]');
   const status = form.querySelector('#reset-status');
@@ -1750,7 +1750,7 @@ async function openCheckout() {
   showModal('Secure checkout',body);
 }
 
-async async function handleCheckout(form) {
+async function handleCheckout(form) {
   const fd = new FormData(form);
   const accepted = fd.get('accept') === 'on';
   const acceptanceError = form.querySelector('[data-checkout-terms-error]');
@@ -2000,7 +2000,7 @@ async function toggleEngagement(kind, beatId) {
   toast(present ? 'Removed from saved beats.' : type === 'favorite' ? 'Beat saved to your account.' : 'Thanks for supporting the release.', 'success');
 }
 
-async async function submitCollab(form) {
+async function submitCollab(form) {
   const fd = new FormData(form);
   const payload = {
     name: String(fd.get('name') || '').trim(),
