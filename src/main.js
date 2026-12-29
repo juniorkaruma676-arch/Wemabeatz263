@@ -3104,9 +3104,37 @@ document.addEventListener('input',event=>{
     $('#bulk-selected-count').textContent=`${n} / ${max} selected`;$('#bulk-confirm').disabled=n!==max;
   }
 });
-document.addEventListener('change',async event=>{
+document.addEventListener('change', async event => {
   if(event.target.matches('#admin-beat-form input[type="file"],#order-beat-media-form input[type="file"]')) { rememberAdminFile(event.target); return; }
-  if(event.target.id==='store-sort'){state.sort=event.target.value;renderPage();}
+  if (event.target.id === 'store-sort') {
+    if (!['newest', 'popular', 'price-low', 'price-high'].includes(event.target.value)) return;
+    state.sort = event.target.value;
+    renderPage();
+  }
+  if (event.target.matches('[data-cart-license]')) {
+    const index = Number(event.target.dataset.index);
+    const item = state.cart[index];
+    if (!item || storageGet('wb-cart-pack')) return;
+    const beat = (state.catalog.beats || []).find(candidate => String(candidate.id) === String(item.beat_id));
+    const license = (beat?.licenses || []).find(candidate => String(candidate.id) === String(event.target.value));
+    if (!license || license.price_cents == null) {
+      toast('That licence is no longer available. Refresh the catalogue and try again.', 'warning');
+      updateCartDrawerState();
+      return;
+    }
+    item.license_id = license.id;
+    item.license_name = license.name;
+    item.license_terms = license.terms || '';
+    item.terms_version = license.terms_version || '';
+    item.price_cents = Number(license.price_cents);
+    saveCart();
+    toast('Cart licence updated.', 'success');
+  }
+  if (event.target.id === 'cart-terms-accept' && event.target.checked) {
+    const error = $('#cart-terms-error');
+    if (error) error.hidden = true;
+    event.target.removeAttribute('aria-invalid');
+  }
   if(event.target.id==='player-seek'||event.target.id==='expanded-seek')seek(event.target.value);
   if(event.target.matches('[data-collab-status]')) {
     try {
