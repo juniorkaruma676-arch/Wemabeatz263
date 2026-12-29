@@ -25,6 +25,12 @@ test('normalizes watch, short, Shorts, live, embed and no-cookie URLs', () => {
   for (const url of urls) assert.equal(normalizeYouTubeVideoId(url), VIDEO_ID, url);
 });
 
+
+test('normalizes scheme-less YouTube host URLs', () => {
+  assert.equal(normalizeYouTubeVideoId(`m.youtube.com/shorts/${VIDEO_ID}`), VIDEO_ID);
+  assert.equal(normalizeYouTubeVideoId(`youtu.be/${VIDEO_ID}`), VIDEO_ID);
+});
+
 test('rejects channel links and lookalike external hosts', () => {
   assert.equal(normalizeYouTubeVideoId('https://www.youtube.com/@Prod.Wemabeatz263'), null);
   assert.equal(normalizeYouTubeVideoId(`https://youtube.com.evil.example/watch?v=${VIDEO_ID}`), null);
