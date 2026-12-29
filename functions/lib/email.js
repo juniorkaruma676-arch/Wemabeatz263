@@ -101,9 +101,9 @@ export function collaborationEmails(env, request) {
       to: sender,
       subject: 'New WEMABEATZ collaboration request — ' + request.request_type,
       html: adminHtml,
-      text: 'New collaboration request ' + request.request_id + '\\nName: ' + request.name +
-        '\\nEmail: ' + request.email + '\\nCountry: ' + (request.country || 'Not provided') +
-        '\\nProject: ' + request.request_type + '\\n\\n' + request.details
+      text: 'New collaboration request ' + request.request_id + '\nName: ' + request.name +
+        '\nEmail: ' + request.email + '\nCountry: ' + (request.country || 'Not provided') +
+        '\nProject: ' + request.request_type + '\n\n' + request.details
     },
     requester: {
       to: request.email,
@@ -123,7 +123,7 @@ export async function sendEmail(env, { to, subject, html, text }) {
     });
   }
   const recipient = String(to || '').trim();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
     throw Object.assign(new Error('The email recipient address is invalid.'), { status: 400, code: 'EMAIL_RECIPIENT_INVALID' });
   }
   if (!String(subject || '').trim() || !String(html || '').trim() || !String(text || '').trim()) {
