@@ -77,11 +77,55 @@ try {
   const videoButton = page.locator('#expanded-player [data-wema-player-mode="video"]');
   const songButton = page.locator('#expanded-player [data-wema-player-mode="song"]');
   await videoButton.waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    window.__phase2ModeDiagnostics = { clicks: 0, modeEvents: [], errors: [] };
+    document.addEventListener('click', event => {
+      if (event.target.closest('[data-wema-player-mode="video"]')) {
+        window.__phase2ModeDiagnostics.clicks += 1;
+      }
+    }, true);
+    window.addEventListener('wema:player-mode', event => {
+      window.__phase2ModeDiagnostics.modeEvents.push(event.detail || null);
+    });
+    window.addEventListener('wema:player-error', event => {
+      window.__phase2ModeDiagnostics.errors.push(event.detail || null);
+    });
+  });
   if (await videoButton.getAttribute('aria-pressed') !== 'true') await videoButton.click();
-  await page.waitForFunction(() =>
-    window.WemaUnifiedPlayer?.getState?.().viewMode === 'video' &&
-    document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed') === 'true'
-  );
+  await page.waitForTimeout(750);
+  const afterButtonClick = await page.evaluate(() => ({
+    state: window.WemaUnifiedPlayer?.getState?.() || null,
+    diagnostics: window.__phase2ModeDiagnostics,
+    button: (() => {
+      const el = document.querySelector('#expanded-player [data-wema-player-mode="video"]');
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      return {
+        html: el.outerHTML,
+        bound: el.dataset.wemaModeBound || null,
+        disabled: el.disabled,
+        visible: rect.width > 0 && rect.height > 0,
+        pointerEvents: getComputedStyle(el).pointerEvents,
+        hitTarget: document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.outerHTML?.slice(0, 300) || null
+      };
+    })()
+  }));
+  if (afterButtonClick.state?.viewMode !== 'video') {
+    const directResult = await page.evaluate(async () => {
+      try {
+        await window.WemaUnifiedPlayer?.switchMode?.('video');
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+    await page.waitForTimeout(750);
+    const afterDirectCall = await page.evaluate(() => ({
+      state: window.WemaUnifiedPlayer?.getState?.() || null,
+      diagnostics: window.__phase2ModeDiagnostics
+    }));
+    throw new Error('Video mode did not change after the button click. Button snapshot=' + JSON.stringify(afterButtonClick) + '; direct switchMode=' + JSON.stringify(directResult) + '; after direct call=' + JSON.stringify(afterDirectCall));
+  }
   const modeBeforeMinimize = await page.evaluate(() => window.WemaUnifiedPlayer?.getState?.() || null);
   assert.equal(modeBeforeMinimize?.mode, 'video', 'Video mode must own playback before minimize: ' + JSON.stringify(modeBeforeMinimize));
   await page.evaluate(() => { window.__phase2Iframe = document.querySelector('#youtube-preview-slot iframe'); });
