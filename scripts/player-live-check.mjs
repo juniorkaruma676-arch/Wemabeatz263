@@ -183,6 +183,24 @@ try {
   );
   record('Song / Video toggle retains the current YouTube source', songMode);
 
+  const transportPlay = page.locator('#expanded-unified-play');
+  await transportPlay.waitFor({ state: 'visible' });
+  const initialPlayLabel = await transportPlay.getAttribute('aria-label');
+  assert.ok(['Play playback', 'Pause playback'].includes(initialPlayLabel), 'Expanded transport must expose its actual play/pause state.');
+  await transportPlay.click();
+  await page.waitForFunction(previous => {
+    const label = document.querySelector('#expanded-player #expanded-unified-play')?.getAttribute('aria-label');
+    return label && label !== previous;
+  }, initialPlayLabel, { timeout: 10000 });
+  const toggledPlayLabel = await transportPlay.getAttribute('aria-label');
+  await transportPlay.click();
+  await page.waitForFunction(previous => document.querySelector('#expanded-player #expanded-unified-play')?.getAttribute('aria-label') === previous, initialPlayLabel, { timeout: 10000 });
+  record('Expanded Play / Pause button toggles and restores the active transport state', {
+    initial: initialPlayLabel,
+    afterFirstToggle: toggledPlayLabel,
+    afterSecondToggle: await transportPlay.getAttribute('aria-label')
+  });
+
   const activeBeforeNext = await page.evaluate(() => window.WemaUnifiedPlayer?.getState?.().activeTrackKey || '');
   const nextButton = page.locator('#expanded-unified-next');
   const previousButton = page.locator('#expanded-unified-prev');
