@@ -4,16 +4,12 @@ import test from 'node:test';
 
 const read = async path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-test('Cloudflare Pages explicitly rewrites supported UI deep links while APIs remain Functions routes', async () => {
+test('Cloudflare Pages native SPA fallback preserves UI paths while only /api is routed to Functions', async () => {
   const redirects = await read('public/_redirects');
   const routes = await read('public/_routes.json');
-  const expected = [
-    '/beat/*','/store','/discover','/bulk','/about','/placements','/services',
-    '/contact','/collab','/terms','/royalties','/reset-password',
-    '/auth/callback','/account','/tickets','/payment-return','/admin'
-  ];
-  const redirectLines = redirects.split('\n').map(line => line.trim());
-  for (const route of expected) assert.ok(redirectLines.includes(route + ' /index.html 200'), 'Missing SPA rewrite for ' + route);
+  const activeRules = redirects.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'));
+  assert.deepEqual(activeRules, [], 'UI redirects to /index.html canonicalize the request to / and must not be configured.');
+  assert.match(redirects, /native SPA fallback/);
   assert.match(routes, /"include"\s*:\s*\[\s*"\/api",\s*"\/api\/\*"/);
   assert.doesNotMatch(routes, /"\/beat\/\*"/);
 });
@@ -125,7 +121,8 @@ test('password reset hard refresh renders a first-class page rather than a missi
   assert.match(main, /else if \(path === '\/reset-password'\) content = passwordResetPage\(\)/);
   assert.match(main, /function passwordResetPage\(\)/);
   assert.match(main, /function passwordRecoveryFormMarkup\(token = ''\)/);
-  assert.match(redirects, /^\/reset-password \/index\.html 200$/m);
+  assert.match(redirects, /native SPA fallback/i);
+  assert.deepEqual(redirects.split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#')), []);
   assert.doesNotMatch(main, /location\.pathname === '\/reset-password'\)[\s\S]*?showPasswordRecoveryForm/);
 });
 

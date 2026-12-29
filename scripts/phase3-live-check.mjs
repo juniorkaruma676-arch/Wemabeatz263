@@ -43,6 +43,8 @@ try {
     const response = await page.goto(baseUrl + path, { waitUntil: 'domcontentloaded', timeout: 45000 });
     assert.ok(response, 'No response for ' + path);
     assert.equal(response.status(), 200, 'Direct route did not return HTTP 200: ' + path);
+    const requestedPath = new URL(path, baseUrl).pathname;
+    assert.equal(new URL(page.url()).pathname, requestedPath, 'Cloudflare must preserve the requested path and query route: requested=' + path + '; final=' + page.url());
     await page.locator('#app').waitFor({ state: 'attached', timeout: 15000 });
     if (path.startsWith('/beat/')) {
       await page.locator('#main-content').waitFor({ state: 'visible' });
