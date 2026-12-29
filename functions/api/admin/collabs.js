@@ -7,7 +7,7 @@ export async function onRequest({ request, env }) {
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     if (request.method === 'GET' && path === '/api/admin/collabs') {
       const result = await env.DB.prepare(
-        'SELECT id,name,email,country,request_type,details,status,created_at FROM collaboration_requests ORDER BY created_at DESC LIMIT 100'
+        'SELECT id,name,email,country,request_type,details,consent_accepted_at,consent_version,status,created_at FROM collaboration_requests ORDER BY created_at DESC LIMIT 100'
       ).all();
       return json({ requests: result.results || [] }, 200, { 'cache-control': 'no-store' });
     }
