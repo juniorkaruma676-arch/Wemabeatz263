@@ -101,9 +101,9 @@ const ModalLockManager = (() => {
     bodyHadModalOpen = document.body.classList.contains('modal-open');
     fixedBodyLock = window.matchMedia?.('(hover: none) and (pointer: coarse)').matches === true;
 
-    document.documentElement.style.setProperty('overflow','hidden');
     document.documentElement.style.setProperty('overscroll-behavior','none');
     if (fixedBodyLock) {
+      document.documentElement.style.setProperty('overflow','hidden');
       document.body.style.setProperty('position','fixed');
       document.body.style.setProperty('top','-' + savedScrollY + 'px');
       document.body.style.setProperty('left','0');

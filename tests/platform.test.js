@@ -359,6 +359,7 @@ test('ModalLockManager reference-counts overlays, freezes/restores scroll and in
   assert.match(main, /savedScrollY = Math\.max\(0, window\.scrollY/);
   assert.match(main, /fixedBodyLock = window\.matchMedia\?\.\('\(hover: none\) and \(pointer: coarse\)'\)\.matches === true/);
   assert.match(main, /if \(fixedBodyLock\) \{[\s\S]*?document\.body\.style\.setProperty\('position','fixed'\)/);
+  assert.match(main, /if \(fixedBodyLock\) \{\s*document\.documentElement\.style\.setProperty\('overflow','hidden'\)/);
   assert.match(main, /document\.body\.style\.setProperty\('position','fixed'\)/);
   assert.match(main, /element\.inert = true/);
   assert.match(main, /window\.scrollTo\(\{ left: 0, top: previousScroll, behavior: 'instant' \}\)/);
