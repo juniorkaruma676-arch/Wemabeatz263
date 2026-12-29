@@ -2630,15 +2630,15 @@ function closeExpandedPlayer(force = false) {
   const active = getCurrentTrack();
   const preserveVideo = !force && active?.source === 'youtube' && Boolean(active.youtube_video_id);
   player.classList.remove('open');
-  player.setAttribute('aria-hidden','true');
-  player.setAttribute('aria-modal','false');
+  player?.setAttribute('aria-hidden','true');
+  player?.setAttribute('aria-modal','false');
   if (preserveVideo && window.WemaUnifiedPlayer?.minimize?.()) {
     player.hidden = false;
   } else {
     player.classList.remove('minimized');
     player.hidden = true;
   }
-  if (wasOpen || ModalLockManager.top() === 'player') ModalLockManager.unlock('player');
+  if (wasOpen) ModalLockManager.unlock('player');
 }
 
 window.addEventListener('wema:player-stop', () => {
