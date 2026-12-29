@@ -397,12 +397,16 @@ window.addEventListener('wema:player-state', event => {
 
 window.addEventListener('wema:player-error', event => {
   if (!current || current.source !== 'youtube') return;
+  const failedId = String(event.detail?.videoId || '');
+  if (failedId && failedId !== current.youtube_video_id) return;
   const message = String(event.detail?.message || 'YouTube could not play this preview.');
   setError(message + ' Open the WEMABEATZ channel or skip to another playable beat.');
 });
 
-window.addEventListener('wema:player-autoplay-blocked', () => {
+window.addEventListener('wema:player-autoplay-blocked', event => {
   if (!current || current.source !== 'youtube') return;
+  const blockedId = String(event.detail?.videoId || '');
+  if (blockedId && blockedId !== current.youtube_video_id) return;
   current.playing = false;
   current.loading = false;
   current.error = 'Your browser blocked automatic video playback. Tap Play in the YouTube player to start this preview.';
