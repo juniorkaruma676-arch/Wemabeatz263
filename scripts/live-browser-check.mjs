@@ -168,8 +168,8 @@ try {
   await desktop.locator('#auth-terms').waitFor({ state: 'visible' });
   assert.equal(await desktop.locator('#auth-terms').getAttribute('required'), '');
   assert.equal(await desktop.locator('.google-login').isVisible(), true);
-  assert.equal(await desktop.locator('a.auth-terms-link[href="/terms"]').count(), 1);
-  assert.equal(await desktop.locator('a.auth-terms-link[href="/terms#privacy"]').count(), 1);
+  assert.equal(await desktop.locator('#auth-form a.auth-terms-link[href="/terms"]').count(), 1);
+  assert.equal(await desktop.locator('#auth-form a.auth-terms-link[href="/terms#privacy"]').count(), 1);
 
   await desktop.locator('#auth-tab-login').click();
   await desktop.locator('#auth-form').waitFor({ state: 'visible' });
