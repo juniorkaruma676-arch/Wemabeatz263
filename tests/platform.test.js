@@ -360,7 +360,10 @@ test('ModalLockManager reference-counts overlays, freezes/restores scroll and in
   assert.match(main, /fixedBodyLock = window\.matchMedia\?\.\('\(hover: none\) and \(pointer: coarse\)'\)\.matches === true/);
   assert.match(main, /if \(fixedBodyLock\) \{[\s\S]*?document\.body\.style\.setProperty\('position','fixed'[\s\S]*?document\.body\.style\.setProperty\('overflow','hidden'\)/);
   const beginLock = main.slice(main.indexOf('function beginLock'), main.indexOf('function endLock'));
-  assert.doesNotMatch(beginLock, /^\s*document\.body\.style\.setProperty\('overflow','hidden'\);/m);
+  const mobileLockStart = beginLock.indexOf('if (fixedBodyLock)');
+  const bodyOverflowLock = beginLock.indexOf("document.body.style.setProperty('overflow','hidden')");
+  assert.ok(mobileLockStart >= 0 && bodyOverflowLock > mobileLockStart);
+  assert.equal(beginLock.split("document.body.style.setProperty('overflow','hidden')").length - 1, 1);
   assert.match(main, /if \(fixedBodyLock\) \{\s*document\.documentElement\.style\.setProperty\('overflow','hidden'\)/);
   assert.match(main, /document\.body\.style\.setProperty\('position','fixed'\)/);
   assert.match(main, /element\.inert = true/);
