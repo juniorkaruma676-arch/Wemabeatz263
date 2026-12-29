@@ -369,7 +369,12 @@ window.addEventListener('wema:player-mode', event => {
   if (!current) return;
   const requested = event.detail?.source || (event.detail?.mode === 'video' ? 'youtube' : null);
   if (requested === 'youtube' && current.youtube_video_id) {
-    current = { ...current, source: 'youtube', loading: false, error: null };
+    current = {
+      ...current,
+      source: 'youtube',
+      loading: event.detail?.mode === 'video' ? true : current.loading,
+      error: null
+    };
   } else if (requested === 'audio' && current.audio_url) {
     current = { ...current, source: 'audio', loading: false, error: null };
   }
