@@ -128,9 +128,8 @@ const ModalLockManager = (() => {
 
     const previousScroll = savedScrollY;
     savedScrollY = 0;
-    const needsScrollRestore = fixedBodyLock;
     fixedBodyLock = false;
-    if (!needsScrollRestore) return;
+    // Restore the previous viewport for mouse, touch and keyboard users.
     const restoreScrollPosition = () => {
       if (owners.length > 0) return;
       const root = document.documentElement;
@@ -247,7 +246,15 @@ function loadCart() {
     return value.filter(item=>item&&typeof item==='object'&&typeof item.beat_id==='string'&&typeof item.title==='string'&&typeof item.license_id==='string'&&Number.isFinite(Number(item.price_cents))&&Number(item.price_cents)>=0).slice(0,50);
   } catch { return []; }
 }
-function saveCart() { storageSet('wb-cart',JSON.stringify(state.cart)); updateCartCount(); updateCartDrawerState(); }
+function saveCart() {
+  storageSet('wb-cart', JSON.stringify(state.cart));
+  const accepted = $('#cart-terms-accept');
+  if (accepted) { accepted.checked = false; accepted.removeAttribute('aria-invalid'); }
+  const error = $('#cart-terms-error');
+  if (error) error.hidden = true;
+  updateCartCount();
+  updateCartDrawerState();
+}
 function cartSubtotalCents() {
   const packCode=storageGet('wb-cart-pack');
   const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
@@ -265,7 +272,33 @@ function updateCartTotals() {
 function updateCartCount() { const count=$('#cart-count'); if(count){count.textContent=String(state.cart.length);count.setAttribute('aria-label',`${state.cart.length} item${state.cart.length===1?'':'s'} in cart`);} }
 function updateCartDrawerState() { const empty=state.cart.length===0; const items=$('#cart-items'); if(items) items.innerHTML=renderCartItems(); ['[data-action="checkout"]','[data-action="clear-cart"]'].forEach(sel=>{const b=$('#cart-drawer')?.querySelector(sel);if(b){b.disabled=empty;b.setAttribute('aria-disabled',String(empty));}}); updateCartTotals(); }
 function applyTheme(theme) { state.theme=safeTheme(theme); document.documentElement.dataset.theme=state.theme; storageSet('wb-theme',state.theme); }
-function availableGenres() { const map=new Map(); [...BEAT_GENRES,...currentCatalogue().map(t=>t.genre).filter(Boolean)].forEach(v=>{const label=String(v).trim(),key=label.toLocaleLowerCase();if(label&&!map.has(key))map.set(key,label);});return [...map.values()]; }
+function genreCounts() {
+  const counts = new Map();
+  currentCatalogue().forEach(track => {
+    const label = String(track.genre || '').trim();
+    if (!label) return;
+    const key = label.toLocaleLowerCase();
+    if (counts.has(key)) counts.get(key).count += 1;
+    else counts.set(key, { label, count: 1 });
+  });
+  return [...counts.values()].sort((a, b) => {
+    const aOrder = BEAT_GENRES.findIndex(value => value.toLocaleLowerCase() === a.label.toLocaleLowerCase());
+    const bOrder = BEAT_GENRES.findIndex(value => value.toLocaleLowerCase() === b.label.toLocaleLowerCase());
+    if (aOrder >= 0 && bOrder >= 0) return aOrder - bOrder;
+    if (aOrder >= 0) return -1;
+    if (bOrder >= 0) return 1;
+    return a.label.localeCompare(b.label);
+  });
+}
+function availableGenres() { return genreCounts().map(item => item.label); }
+function genreFilterMarkup() {
+  const genres = genreCounts();
+  const total = genres.reduce((sum, item) => sum + item.count, 0);
+  return '<div class="feed-tabs genre-filter" style="margin-bottom:12px">' +
+    '<button type="button" class="chip ' + (state.genre === 'All' ? 'active' : '') + '" data-action="genre" data-genre="All">All Beats (' + total + ')</button>' +
+    genres.map(item => '<button type="button" class="chip ' + (state.genre.toLocaleLowerCase() === item.label.toLocaleLowerCase() ? 'active' : '') + '" data-action="genre" data-genre="' + esc(item.label) + '">' + esc(item.label) + ' (' + item.count + ')</button>').join('') +
+    '</div>';
+}
 applyTheme(state.theme);
 
 const navItems = [
@@ -394,6 +427,15 @@ function currentCatalogue() {
   return [...linkedManual, ...videos.filter(v => !manual.some(b => b.youtube_video_id === v.youtube_video_id))];
 }
 
+function formatBpm(value) {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (!raw || /^(?:null|undefined|nan)$/i.test(raw)) return null;
+  const bpm = Number(raw);
+  if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240) return null;
+  return bpm + ' BPM';
+}
+
 function formatMusicalKey(value) {
   const raw = String(value || '').trim();
   const match = raw.match(/^([A-G](?:#|b)?)\s*(major|maj|minor|min|m)?$/i);
@@ -424,7 +466,7 @@ function trackCard(track,index=0) {
   const priceLabel = price == null ? 'Quote' : 'From ' + money(price);
   const credit = track.featured_artist ? 'w/ ' + track.featured_artist : (track.producer || 'Prod. WemaBeatz');
   const details = [
-    track.bpm ? Number(track.bpm) + ' BPM' : null,
+    formatBpm(track.bpm),
     track.musical_key ? formatMusicalKey(track.musical_key) : null
   ].filter(Boolean).join(' · ') || 'Original production';
   return `<article class="track-card reveal" data-track-id="${esc(track.id)}">
@@ -451,7 +493,7 @@ function trackCard(track,index=0) {
 }
 function gridOrEmpty(list, emptyTitle = 'No releases yet', emptyText = 'New WEMABEATZ releases will appear here as soon as they are published.') {
   if (state.catalog.status === 'loading') return `<div class="music-grid">${[1,2,3,4].map(() => '<div class="skeleton"></div>').join('')}</div>`;
-  if (!Array.isArray(list) || !list.length) return `<div class="track-empty" role="status"><strong>${esc(emptyTitle)}</strong><p>${esc(emptyText)}</p><div class="hero-ctas empty-state-actions"><a class="btn btn-sm btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Visit YouTube channel ${icon('external',13)}</a><a class="btn btn-sm btn-primary" href="/contact" data-link>Ask about a beat</a></div></div>`;
+  if (!Array.isArray(list) || !list.length) return `<div class="track-empty" role="status"><strong>${esc(emptyTitle)}</strong><p>${esc(emptyText)}</p><div class="hero-ctas empty-state-actions">${state.route === '/store' ? '<button type="button" class="btn btn-sm btn-primary" data-action="reset-store-filters">Reset filters</button>' : ''}<a class="btn btn-sm btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Visit YouTube channel ${icon('external',13)}</a><a class="btn btn-sm btn-primary" href="/contact" data-link>Ask about a beat</a></div></div>`;
   return `<div class="music-grid">${list.map(trackCard).join('')}</div>`;
 }
 
@@ -513,7 +555,7 @@ function storePage() {
   if (state.sort === 'price-high') filtered.sort((a,b) => Number(b.min_price_cents ?? b.price_cents ?? 0)-Number(a.min_price_cents ?? a.price_cents ?? 0));
   return `${pageHeading('Official catalogue', 'Find your next sound.', 'Browse published beat products and official YouTube previews. Saleable beats show their active licence options.')}
     <section class="section"><div class="container"><div class="store-toolbar"><div class="search-field">${icon('search')}<input id="store-search" class="field" type="search" placeholder="Search beats, artists, genres…" value="${esc(state.search)}" autocomplete="off"></div><div class="sort-select-wrap"><label class="sr-only" for="store-sort">Sort beats</label><select id="store-sort" class="field toolbar-select" aria-label="Sort beats"><option value="newest" ${state.sort==='newest'?'selected':''}>Newest first</option><option value="popular" ${state.sort==='popular'?'selected':''}>Trending / most played</option><option value="price-low" ${state.sort==='price-low'?'selected':''}>Price: low to high</option><option value="price-high" ${state.sort==='price-high'?'selected':''}>Price: high to low</option></select><svg class="select-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
-      <div class="feed-tabs" style="margin-bottom:12px">${['All',...availableGenres()].map(g=>`<button type="button" class="chip ${state.genre===g?'active':''}" data-action="genre" data-genre="${esc(g)}">${g==='All'?'All Beats':esc(g)}</button>`).join('')}</div>
+      ${genreFilterMarkup()}
       <div class="feed-tabs" style="margin-bottom:20px"><button class="chip ${state.listFilter==='all'?'active':''}" data-action="list-filter" data-filter="all">All releases</button><button class="chip ${state.listFilter==='favorites'?'active':''}" data-action="list-filter" data-filter="favorites">My favourites</button><button class="chip ${state.listFilter==='liked'?'active':''}" data-action="list-filter" data-filter="liked">Liked</button></div>
       ${state.listFilter!=='all'&&!state.user?'<div class="notice">Sign in to see your saved or liked beats.</div>':''}
       ${gridOrEmpty(filtered, 'No beats match this view', state.listFilter==='favorites'?'Save beats to build your favourites.':state.listFilter==='liked'?'Like a beat to find it here.':'There are no published beats in this view. Browse the official channel or contact Wema about a specific production.')}
@@ -588,6 +630,10 @@ function servicesPage() {
 }
 
 function contactPage() {
+  const params = new URLSearchParams(location.search);
+  const subject = String(params.get('subject') || '').trim().slice(0, 160);
+  const subjectMarkup = subject ? '<div class="notice"><strong>Enquiry topic:</strong> ' + esc(subject) + '</div>' : '';
+  const contactEmail = 'mailto:' + CONFIG.contacts.email + '?subject=' + encodeURIComponent(subject || 'WEMABEATZ enquiry');
   const items = [
     ['whatsapp','WhatsApp · +263 71 305 7303',links.whatsapp,'Messages and beat enquiries','whatsapp'],
     ['phone','Call · +263 78 476 2920',links.call,'Direct voice calls and EcoCash contact number','phone'],
@@ -599,16 +645,31 @@ function contactPage() {
     ['paypal','PayPal',links.paypal,'PayPal profile','paypal']
   ];
   return `${pageHeading('Let’s work', 'Connect with Wema.', 'For beats, custom production, licensing, collaborations and support, use the direct contact links below.')}
-    <section class="section"><div class="container"><div class="contact-grid">${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
+    <section class="section"><div class="container"><div class="contact-grid">${subjectMarkup}${items.map(([name,label,url,caption,brand])=>`<a class="contact-card reveal" href="${esc(name === 'mail' ? contactEmail : url)}" ${url.startsWith('http')?'target="_blank" rel="noopener noreferrer"':''}><span class="contact-icon">${brand==='external'?icon('external',25):socialIcon(brand)}</span><span><strong>${esc(label)}</strong><span>${esc(caption)}</span></span>${icon('arrow',15)}</a>`).join('')}</div>
     <div class="content-grid" style="margin-top:28px"><div class="panel" style="padding:24px"><img class="ecocash-logo" src="https://upload.wikimedia.org/wikipedia/commons/5/54/EcoCash.png" alt="EcoCash official logo" width="120" height="120" decoding="async" decoding="async"><small class="ecocash-logo-credit">Logo by EcoCash Holdings · <a href="https://commons.wikimedia.org/wiki/File:EcoCash.png" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0 source</a></small><h3 style="font-size:21px;margin:10px 0">EcoCash · +263 78 476 2920</h3><p class="muted small">EcoCash and direct calls use the same number: +263 78 476 2920. WhatsApp is a separate number: +263 71 305 7303. You can open the EcoCash USSD menu from your phone. A mobile number by itself does not create an automatic debit request or pre-fill an amount; the customer must confirm the actual transaction. Pay via EcoCash USSD or PayPal. Instant online checkout is coming soon.</p><div class="hero-ctas"><a class="btn btn-primary" href="${links.ecocashDial}">Open EcoCash USSD ${icon('phone',13)}</a><button class="btn btn-ghost" data-action="copy" data-copy="${CONFIG.contacts.ecocashNumber}">Copy EcoCash number</button></div></div><div class="panel" style="padding:24px"><span class="eyebrow">Need assistance?</span><h3 style="font-size:21px;margin:10px 0">Talk to the producer.</h3><p class="muted small">WhatsApp support is available for order questions, custom beat enquiries and licence clarification.</p><a class="btn btn-primary btn-block" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Message WemaBeatz ${icon('arrow',13)}</a><p class="small muted" style="margin:14px 0 0">Support email: ${esc(CONFIG.contacts.email)}</p></div></div></div></section>`;
 }
 
 function collabPage() {
   const params = new URLSearchParams(location.search);
   const selected = params.get('service') || '';
-  return `${pageHeading('Start a project', 'Let’s create something.', 'Send a collaboration, remake, custom beat, production or mixing request. The team will respond using the contact details you provide.')}
-    <section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include as much detail as you can so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> We typically reply within 24–48 hours using the contact details you provide.</div></div><form id="collab-form" class="form-card"><div class="form-grid"><div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required maxlength="100" autocomplete="name"></div><div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email"></div><div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required>${['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'].map(x=>`<option ${selected===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…"></textarea></div><div class="form-field full consent-field"><label class="checkbox-row"><input type="checkbox" required> <span>I agree that WEMABEATZ may use these details to respond to my enquiry.</span></label></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ${icon('arrow',14)}</button><p class="form-help" id="collab-status">Please provide a valid email and at least 20 characters of project details.</p></div></div></form></div></section>`;
+  const requestTypes = ['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'];
+  const selectedType = requestTypes.includes(selected) ? selected : 'Collaboration';
+  const options = requestTypes.map(value =>
+    '<option value="' + esc(value) + '" ' + (selectedType === value ? 'selected' : '') + '>' + esc(value) + '</option>'
+  ).join('');
+  return pageHeading('Start a project', 'Let’s create something.', 'Send a collaboration, remake, custom beat, production or mixing request. The team will respond using the contact details you provide.') +
+    '<section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include at least 20 characters of detail so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> We typically reply within 24–48 hours using the contact details you provide.</div></div>' +
+    '<form id="collab-form" class="form-card" novalidate><div class="form-grid">' +
+    '<div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required minlength="2" maxlength="100" autocomplete="name" aria-describedby="collab-error-name"><p class="field-error" id="collab-error-name" data-collab-error="name" hidden></p></div>' +
+    '<div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email" aria-describedby="collab-error-email"><p class="field-error" id="collab-error-email" data-collab-error="email" hidden></p></div>' +
+    '<div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name" aria-describedby="collab-error-country"><p class="field-error" id="collab-error-country" data-collab-error="country" hidden></p></div>' +
+    '<div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required aria-describedby="collab-error-request_type">' + options + '</select><p class="field-error" id="collab-error-request_type" data-collab-error="request_type" hidden></p></div>' +
+    '<div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…" aria-describedby="collab-error-details"></textarea><p class="field-error" id="collab-error-details" data-collab-error="details" hidden></p></div>' +
+    '<div class="form-field full consent-field"><label class="checkbox-row"><input id="collab-consent" name="consent" type="checkbox" value="yes" required aria-describedby="collab-error-consent"> <span>I agree that WEMABEATZ may use these details to respond to my enquiry.</span></label><p class="field-error" id="collab-error-consent" data-collab-error="consent" hidden></p></div>' +
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ' + icon('arrow',14) + '</button><p class="form-help" id="collab-status" role="status" aria-live="polite">Required fields must be completed. Project details need at least 20 characters and consent is required.</p></div>' +
+    '</div></form></div></section>';
 }
+
 
 function termsPage() {
   /* Internal legal review: obtain Zimbabwe-qualified review of governing law, consumer/refund wording, copyright assignments and royalty provisions before treating this template as a final legal instrument. */
@@ -649,7 +710,8 @@ function royaltiesPage() {
     <section class="section-tight"><div class="container notice"><strong>Royalty transparency:</strong> a beat lease does not automatically create a particular publishing split or royalty percentage. Any producer royalty points, publishing split, registration responsibilities, or master ownership transfer must be expressly recorded in the beat-specific agreement. Numeric stream and video caps are not specified by the current templates.</div></section>`;
 }
 function beatShareMarkup(beat) {
-  const url = CONFIG.siteUrl.replace(/\/$/,'') + '/beat/' + encodeURIComponent(beat.slug);
+  const shareSlug = beat.slug || beat.id || slugify(beat.title || 'beat');
+  const url = CONFIG.siteUrl.replace(/\/$/,'') + '/beat/' + encodeURIComponent(shareSlug);
   const title = String(beat.title || 'WEMABEATZ beat');
   const caption = 'Listen to ' + title + ' by Prod.WemaBeatz. ' + url;
   const encodedUrl = encodeURIComponent(url);
@@ -660,23 +722,27 @@ function beatShareMarkup(beat) {
     '<a href="https://www.facebook.com/sharer/sharer.php?u=' + encodedUrl + '" target="_blank" rel="noopener noreferrer">Facebook</a>' +
     '<a href="https://twitter.com/intent/tweet?url=' + encodedUrl + '&text=' + encodedTitle + '" target="_blank" rel="noopener noreferrer">X</a>' +
     '<a href="https://t.me/share/url?url=' + encodedUrl + '&text=' + encodedTitle + '" target="_blank" rel="noopener noreferrer">Telegram</a>' +
-    '<a href="https://www.youtube.com/upload" target="_blank" rel="noopener noreferrer">YouTube Studio</a>' +
-    '<a href="' + esc(CONFIG.contacts.instagram) + '" target="_blank" rel="noopener noreferrer">Instagram</a>' +
-    '<a href="' + esc(CONFIG.contacts.tiktok) + '" target="_blank" rel="noopener noreferrer">TikTok</a>' +
+    '<a href="https://www.youtube.com/upload" data-action="share-copy-open" data-copy-url="' + esc(url) + '" target="_blank" rel="noopener noreferrer">YouTube Studio · copy link</a>' +
+    '<a href="' + esc(CONFIG.contacts.instagram) + '" data-action="share-copy-open" data-copy-url="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Instagram · copy link</a>' +
+    '<a href="' + esc(CONFIG.contacts.tiktok) + '" data-action="share-copy-open" data-copy-url="' + esc(url) + '" target="_blank" rel="noopener noreferrer">TikTok · copy link</a>' +
     '</div><p class="small muted">Copy the beat link or open a platform to add it to your post.</p></div>';
 }
 
 function beatPage(slugOrId) {
   let lookup = String(slugOrId || '');
   try { lookup = decodeURIComponent(lookup); } catch {}
-  const beat = (state.catalog.beats || []).find(b => String(b.slug) === lookup || String(b.id) === lookup || String(b.youtube_video_id || '') === lookup);
+  const beat = currentCatalogue().find(item =>
+    String(item.slug || '') === lookup ||
+    String(item.id || '') === lookup ||
+    String(item.youtube_video_id || '') === lookup
+  );
   if (!beat && lookup === 'lifestyle-mjk-ft-wema') {
     const video=(state.catalog.youtube||[]).find(v=>/lifestyle/i.test(v.title)&&/mjk/i.test(v.title));
     return `${pageHeading('Featured WEMABEATZ release','Lifestyle — MJK ft Wema.','A featured collaboration from the WEMABEATZ catalogue.') }<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(video?.thumbnail_url||'/assets/brand-logo.webp')}" alt="Lifestyle — MJK ft Wema cover artwork"></div><div><span class="eyebrow">MJK ft Wema</span><h2>Lifestyle.</h2><p class="muted">The release page is prepared. A YouTube preview will appear once the public upload is imported; purchase licences and master downloads will appear only after WEMABEATZ publishes the verified product files.</p>${video?`<a class="btn btn-primary" href="${esc(video.video_url||`https://www.youtube.com/watch?v=${video.video_id}`)}" target="_blank" rel="noopener noreferrer">Watch official release ${icon('external',14)}</a>`:`<a class="btn btn-ghost" href="${links.youtube}" target="_blank" rel="noopener noreferrer">Open YouTube channel</a>`}<a class="btn btn-ghost" href="/contact" data-link>Ask about this production</a></div></div></section>`;
   }
   if (!beat) return `${pageHeading('Beat not found', 'This production is unavailable.', 'It may have been unpublished or the link may be incorrect.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/store" data-link>Return to store</a></div></section>`;
   const licenseCards = (beat.licenses || []).map(l => `<article class="service-card"><h3>${esc(l.name)}</h3><p>${esc(l.description || '')}</p><details class="license-terms"><summary>Full rights and restrictions</summary><p>${esc(l.terms || 'The specific order licence terms will be recorded in the signed agreement.')}</p><p class="small muted"><strong>Numeric usage caps:</strong> Not specified in this current licence template. Additional limits must appear in a signed beat-specific agreement.</p></details><div class="service-foot"><strong class="gold">${money(l.price_cents)}</strong><button type="button" class="btn btn-sm btn-primary" data-action="buy-beat-license" data-beat="${esc(beat.id)}" data-license="${esc(l.id)}">Select licence</button></div></article>`).join('') + `<article class="service-card exclusive-request-card"><h3>Exclusive Rights</h3><p>Quote required. Availability, previous non-exclusive licences, ownership, publishing, producer credit and royalty splits must be confirmed in a separate signed written agreement. A quote request or pending payment does not transfer rights.</p><div class="service-foot"><span class="quote">Separate agreement</span><a class="btn btn-sm btn-ghost" href="/contact?subject=exclusive%20rights" data-link>Request a quote</a></div></article>`;
-  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${beat.bpm?`<span class="sound-pill">${Number(beat.bpm)} BPM</span>`:''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}<div class="notice" role="status">Your order can be placed now. WEMABEATZ attaches the licensed master during payment review; secure downloads unlock after approval.</div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
+  return `${pageHeading(esc(beat.genre || 'Instrumental'), esc(beat.title), esc(beat.description || 'Original WEMABEATZ production. Listen to the preview and review the available licence options.'))}<section class="section"><div class="container content-grid"><div class="about-photo"><img src="${esc(beat.cover_url || '/assets/brand-logo.webp')}" alt="${esc(beat.title)} cover artwork"></div><div><span class="eyebrow">${esc(beat.producer || 'Prod. WemaBeatz')}</span><h2 style="font-size:34px">${esc(beat.title)}</h2><p class="muted">${esc(beat.featured_artist || '')}</p><div class="sound-pills"><span class="sound-pill">${esc(beat.genre || 'Traphall')}</span>${formatBpm(beat.bpm) ? `<span class="sound-pill">${esc(formatBpm(beat.bpm))}</span>` : ''}${beat.musical_key?`<span class="sound-pill">${esc(formatMusicalKey(beat.musical_key))}</span>`:''}</div><div class="hero-ctas"><button class="btn btn-primary" data-action="play-track" data-track="${esc(beat.id)}">${icon('play')} Play preview</button><button class="btn btn-ghost" type="button" data-action="share-beat" data-slug="${esc(beat.slug || beat.id)}">Copy beat link ${icon('external',13)}</button></div>${beatShareMarkup(beat)}<div class="notice" role="status">Your order can be placed now. WEMABEATZ attaches the licensed master during payment review; secure downloads unlock after approval.</div></div></div><div class="container" style="margin-top:44px"><div class="section-head"><div><span class="eyebrow">Choose your rights</span><h2>Available licences.</h2></div></div><div class="service-grid">${licenseCards || '<p class="muted">Licences are being configured. Contact WemaBeatz for availability.</p>'}</div></div></section>`;
 }
 
 
@@ -920,6 +986,7 @@ function drawerMarkup() {
   return `<div id="cart-drawer" class="drawer-layer" aria-hidden="true"><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabindex="-1">
     <div class="modal-head"><h2 id="cart-title">Your cart</h2><button type="button" class="modal-close" data-action="close-cart" aria-label="Close cart">×</button></div>
     <div id="cart-items">${renderCartItems()}</div>
+    <div class="cart-terms-consent"><label class="checkbox-row"><input id="cart-terms-accept" type="checkbox" value="yes" required> <span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a> before continuing.</span></label><p id="cart-terms-error" class="field-error" role="alert" hidden>Please accept the Terms &amp; Conditions and Privacy Policy before checkout.</p></div>
     <div class="cart-total-row"><span id="cart-subtotal-label">Subtotal</span><strong id="cart-subtotal">${money(cartSubtotalCents())}</strong></div>
     <div class="hero-ctas" style="flex-direction:column">
       <button type="button" class="btn btn-primary btn-block" data-action="checkout" ${empty ? 'disabled aria-disabled="true"' : ''}>Continue to checkout</button>
@@ -929,14 +996,24 @@ function drawerMarkup() {
 }
 function renderCartItems() {
   if (!state.cart.length) return '<div class="track-empty"><strong>Your cart is empty.</strong>Choose a beat and a licence to begin.</div>';
-  const packCode=storageGet('wb-cart-pack');
-  const pack=packCode ? BULK_PACKS.find(item=>item.id===packCode) : null;
-  return state.cart.map((item,index)=>`<div class="cart-row">
-    <img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt="">
-    <div class="cart-row-copy"><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span><span class="cart-line-price">${pack ? 'Included in '+esc(pack.name) : money(item.price_cents)}</span></div>
-    <button class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove ${esc(item.title)}">${icon('close',14)}</button>
-  </div>`).join('');
+  const packCode = storageGet('wb-cart-pack');
+  const pack = packCode ? BULK_PACKS.find(item => item.id === packCode) : null;
+  return state.cart.map((item, index) => {
+    const beat = (state.catalog.beats || []).find(candidate => String(candidate.id) === String(item.beat_id));
+    const licenses = !pack ? (beat?.licenses || []) : [];
+    const licenseSelect = licenses.length
+      ? '<label class="cart-license-control"><span>Licence</span><select data-cart-license data-index="' + index + '" aria-label="Licence for ' + esc(item.title) + '">' +
+        licenses.map(license => '<option value="' + esc(license.id) + '" ' + (String(license.id) === String(item.license_id) ? 'selected' : '') + '>' +
+          esc(license.name) + ' · ' + money(license.price_cents) + '</option>').join('') + '</select></label>'
+      : '';
+    return `<div class="cart-row">
+      <img src="${esc(item.cover_url || '/assets/brand-logo.webp')}" alt="">
+      <div class="cart-row-copy"><strong>${esc(item.title)}</strong><span>${esc(item.license_name || 'Licence to be selected')}</span><span class="cart-line-price">${pack ? 'Included in ' + esc(pack.name) : money(item.price_cents)}</span>${licenseSelect}</div>
+      <button type="button" class="icon-btn" data-action="remove-cart" data-index="${index}" aria-label="Remove ${esc(item.title)}">${icon('close',14)}</button>
+    </div>`;
+  }).join('');
 }
+
 
 function renderPage() {
   preparePageRender();
@@ -955,12 +1032,17 @@ function renderPage() {
   else if (path === '/terms') content = termsPage();
   else if (path === '/royalties') content = royaltiesPage();
   else if (path === '/account' || path === '/tickets') content = accountPage();
+  else if (path === '/reset-password') content = passwordResetPage();
   else if (path === '/payment-return') content = paymentReturnPage();
   else if (path === '/auth/callback') content = authCallbackPage();
   else if (path === '/admin') content = adminPage();
   else if (path.startsWith('/beat/')) content = beatPage(path.split('/')[2]);
   else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
   shell(content);
+  if (path === '/collab') {
+    const form = $('#collab-form');
+    if (form) wireCollabValidation(form);
+  }
   document.title = `${path === '/' ? 'Beats That Hit Different' : path.replaceAll('/',' ').trim()} · WEMABEATZ`;
   document.querySelector('meta[name="description"]')?.setAttribute('content', path.startsWith('/beat/') ? 'Listen to and license an original WEMABEATZ production.' : 'Original Traphall, Trap and Dancehall production from Prod. WemaBeatz, Mhangura, Zimbabwe.');
   if (path === '/account' || path === '/tickets') loadAccountData();
@@ -1719,7 +1801,7 @@ async function loadAdminTab() {
     } catch (caught) { error = caught; }
     const host = $('#admin-collabs');
     if (host) host.innerHTML = error ? 'Unable to load D1 collaboration enquiries: ' + esc(error.message) : (data || []).map(item =>
-      '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>' + esc(item.name) + '</strong><span class="status-pill">' + esc(item.status) + '</span></div><p class="small muted">' + esc(item.email) + ' · ' + esc(item.country || 'Country not supplied') + ' · ' + esc(item.request_type) + ' · ' + date(item.created_at) + '</p><p class="small">' + esc(item.details) + '</p><label class="small muted" for="collab-' + esc(item.id) + '">Update enquiry status</label><select id="collab-' + esc(item.id) + '" data-collab-status data-id="' + esc(item.id) + '"><option value="new" ' + (item.status === 'new' ? 'selected' : '') + '>New</option><option value="reviewing" ' + (item.status === 'reviewing' ? 'selected' : '') + '>Reviewing</option><option value="responded" ' + (item.status === 'responded' ? 'selected' : '') + '>Responded</option><option value="closed" ' + (item.status === 'closed' ? 'selected' : '') + '>Closed</option></select></article>'
+      '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>' + esc(item.name) + '</strong><span class="status-pill">' + esc(item.status) + '</span></div><p class="small muted">' + esc(item.email) + ' · ' + esc(item.country || 'Country not supplied') + ' · ' + esc(item.request_type) + ' · ' + date(item.created_at) + '</p><p class="small muted">' + (item.consent_accepted_at ? 'Consent accepted ' + date(item.consent_accepted_at) + ' · ' + esc(item.consent_version || 'version not recorded') : 'Legacy enquiry · consent timestamp not recorded') + '</p><p class="small">' + esc(item.details) + '</p><label class="small muted" for="collab-' + esc(item.id) + '">Update enquiry status</label><select id="collab-' + esc(item.id) + '" data-collab-status data-id="' + esc(item.id) + '"><option value="new" ' + (item.status === 'new' ? 'selected' : '') + '>New</option><option value="reviewing" ' + (item.status === 'reviewing' ? 'selected' : '') + '>Reviewing</option><option value="responded" ' + (item.status === 'responded' ? 'selected' : '') + '>Responded</option><option value="closed" ' + (item.status === 'closed' ? 'selected' : '') + '>Closed</option></select></article>'
     ).join('') || '<p class="muted">No collaboration enquiries yet.</p>';
   }
   if (state.adminTab === 'licenses') {
@@ -1749,17 +1831,46 @@ function trackByKey(key) {
 function addToCart(track, licenseId = null) {
   if (storageGet('wb-cart-pack')) return toast('Finish or clear the current bulk package before adding individual beats.', 'info', 5000);
   if (!track || (track.source === 'youtube' && !track.beat_id)) return toast('This YouTube upload is a preview only. The producer must publish a licence and master files before it can be purchased.', 'info', 6000);
-  const license = (track.licenses||[]).find(l=>String(l.id)===String(licenseId)) || (track.licenses||[]).find(l=>l.code==='basic') || track.licenses?.[0];
+  const license = (track.licenses || []).find(item => String(item.id) === String(licenseId)) ||
+    (track.licenses || []).find(item => item.code === 'basic') || track.licenses?.[0];
   if (!license) return toast('This beat does not have an active licence yet. Contact the producer.', 'error');
-  if (license.code === 'exclusive' && license.price_cents == null) { location.href = '/contact'; return; }
-  state.cart.push({ beat_id: track.id, title: track.title, cover_url: track.cover_url, license_id: license.id, license_name: license.name, license_terms: license.terms || '', terms_version: license.terms_version || '', price_cents: license.price_cents });
+  if (license.price_cents == null || !Number.isFinite(Number(license.price_cents))) {
+    navigate('/contact?subject=' + encodeURIComponent('Exclusive rights: ' + track.title));
+    return;
+  }
+  const existing = state.cart.find(item => String(item.beat_id) === String(track.id));
+  if (existing) {
+    existing.license_id = license.id;
+    existing.license_name = license.name;
+    existing.license_terms = license.terms || '';
+    existing.terms_version = license.terms_version || '';
+    existing.price_cents = Number(license.price_cents);
+  } else {
+    state.cart.push({
+      beat_id: track.id, title: track.title, cover_url: track.cover_url,
+      license_id: license.id, license_name: license.name,
+      license_terms: license.terms || '', terms_version: license.terms_version || '',
+      price_cents: Number(license.price_cents)
+    });
+  }
   saveCart();
   openDrawer();
-  toast(`${track.title} added to your cart.`, 'success');
+  toast(existing ? track.title + ' licence updated in your cart.' : track.title + ' added to your cart.', 'success');
 }
 
 async function openCheckout() {
   if (!state.cart.length) return toast('Your cart is empty.', 'info');
+  const cartTerms = $('#cart-terms-accept');
+  const cartTermsError = $('#cart-terms-error');
+  if (!cartTerms?.checked) {
+    if (cartTermsError) cartTermsError.hidden = false;
+    cartTerms?.setAttribute('aria-invalid', 'true');
+    cartTerms?.focus();
+    toast('Accept the Terms & Conditions and Privacy Policy before checkout.', 'warning');
+    return;
+  }
+  if (cartTermsError) cartTermsError.hidden = true;
+  cartTerms?.removeAttribute('aria-invalid');
   if (!state.user) {
     closeDrawer();
     openAuth('login');
@@ -2087,23 +2198,84 @@ async function toggleEngagement(kind, beatId) {
   toast(present ? 'Removed from saved beats.' : type === 'favorite' ? 'Beat saved to your account.' : 'Thanks for supporting the release.', 'success');
 }
 
+function validateCollabForm(form) {
+  const data = new FormData(form);
+  const fields = {
+    name: String(data.get('name') || '').trim(),
+    email: String(data.get('email') || '').trim(),
+    country: String(data.get('country') || '').trim(),
+    request_type: String(data.get('request_type') || '').trim(),
+    details: String(data.get('details') || '').trim(),
+    consent: data.get('consent') === 'yes'
+  };
+  const errors = {
+    name: fields.name.length < 2 || fields.name.length > 100 ? 'Enter your name (2–100 characters).' : '',
+    email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email) || fields.email.length > 200 ? 'Enter a valid email address.' : '',
+    country: fields.country.length > 80 ? 'Country must be 80 characters or fewer.' : '',
+    request_type: fields.request_type.length < 2 || fields.request_type.length > 80 ? 'Choose a valid project type.' : '',
+    details: fields.details.length < 20 || fields.details.length > 4000 ? 'Project details must contain 20–4,000 characters.' : '',
+    consent: fields.consent ? '' : 'Consent is required before WEMABEATZ can use these details to respond.'
+  };
+  let firstInvalid = null;
+  for (const [name, message] of Object.entries(errors)) {
+    const input = form.querySelector('[name="' + name + '"]');
+    const error = form.querySelector('[data-collab-error="' + name + '"]');
+    if (error) { error.textContent = message; error.hidden = !message; }
+    if (input) {
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+      if (message && !firstInvalid) firstInvalid = input;
+    }
+  }
+  if (firstInvalid) { firstInvalid.focus(); return false; }
+  return true;
+}
+
+function wireCollabValidation(form) {
+  const update = event => {
+    const input = event.target;
+    if (!input?.name || !form.querySelector('[data-collab-error="' + input.name + '"]')) return;
+    const data = new FormData(form);
+    const value = String(data.get(input.name) || '').trim();
+    let message = '';
+    if (input.name === 'name' && value && (value.length < 2 || value.length > 100)) message = 'Enter your name (2–100 characters).';
+    else if (input.name === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) message = 'Enter a valid email address.';
+    else if (input.name === 'country' && value.length > 80) message = 'Country must be 80 characters or fewer.';
+    else if (input.name === 'details' && value && value.length < 20) message = 'Project details must contain at least 20 characters.';
+    else if (input.name === 'consent' && !input.checked) message = 'Consent is required before submitting this enquiry.';
+    const error = form.querySelector('[data-collab-error="' + input.name + '"]');
+    if (error) { error.textContent = message; error.hidden = !message; }
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  };
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+}
+
 async function submitCollab(form) {
+  if (!validateCollabForm(form)) throw new Error('Please correct the highlighted fields and try again.');
   const fd = new FormData(form);
   const payload = {
     name: String(fd.get('name') || '').trim(),
     email: String(fd.get('email') || '').trim(),
     country: String(fd.get('country') || '').trim(),
     request_type: String(fd.get('request_type') || '').trim(),
-    details: String(fd.get('details') || '').trim()
+    details: String(fd.get('details') || '').trim(),
+    consent: fd.get('consent') === 'yes'
   };
   const result = await api('/api/collabs', { method: 'POST', body: JSON.stringify(payload) });
-  form.reset();
   const status = $('#collab-status');
+  const reference = String(result.request_id || '').slice(0, 8).toUpperCase();
   if (status) status.textContent = result.email_notifications_sent
-    ? 'Your request was received. WEMABEATZ sent an email confirmation to the provided address.'
-    : 'Your request was saved successfully. Email confirmation is temporarily unavailable; WEMABEATZ can still review the saved request.';
-  toast(result.email_notifications_sent ? 'Collaboration request received and email confirmed.' : 'Collaboration request saved; email confirmation unavailable.', result.email_notifications_sent ? 'success' : 'warning', 6500);
+    ? 'Your request was saved. Confirmation email sent. Reference: ' + reference + '.'
+    : 'Your request was saved. Email confirmation is temporarily unavailable. Reference: ' + reference + '.';
+  form.reset();
+  form.querySelectorAll('[data-collab-error]').forEach(node => { node.hidden = true; node.textContent = ''; });
+  form.querySelectorAll('[aria-invalid="true"]').forEach(node => node.removeAttribute('aria-invalid'));
+  toast(result.email_notifications_sent ? 'Collaboration enquiry received and email confirmed.' : 'Collaboration enquiry saved; email confirmation unavailable.', result.email_notifications_sent ? 'success' : 'warning', 6500);
 }
+
+
 function editBeat(beatId) {
   const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
   if(!beat) return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
@@ -2681,16 +2853,37 @@ function submitSearch(form) {
   window.scrollTo({ top: 0, behavior: 'instant' });
   $('#store-search')?.focus();
 }
-function navigate(path, options={}) {
-  if(!path.startsWith('/')) path=`/${path}`;
-  if(path===state.route) return;
+function navigate(path, options = {}) {
+  let target;
+  try { target = new URL(String(path || '/'), window.location.origin); }
+  catch { throw new Error('That page address is invalid.'); }
+  if (target.origin !== window.location.origin) {
+    window.location.assign(target.href);
+    return;
+  }
+  const route = target.pathname || '/';
+  const destination = route + target.search + target.hash;
+  const current = location.pathname + location.search + location.hash;
+  if (destination === current) return;
   closeTransientOverlays();
   clearToasts();
-  history.pushState({},'',path);
-  state.route=path;
-  if(path==='/store' && !options.preserveStoreState) { state.search=''; state.genre='All'; state.listFilter='all'; }
+  history.pushState({}, '', destination);
+  state.route = route;
+  if (route === '/store' && !options.preserveStoreState) {
+    state.search = '';
+    state.genre = 'All';
+    state.listFilter = 'all';
+  }
   renderPage();
-  if(!options.preserveScroll) window.scrollTo({top:0,behavior:'instant'});
+  if (target.hash) {
+    requestAnimationFrame(() => {
+      let id = target.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch {}
+      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+  } else if (!options.preserveScroll) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   mobileMenu(false);
 }
 
@@ -2710,7 +2903,17 @@ document.addEventListener('click', event => {
     event.preventDefault(); navigate(anchor.getAttribute('href'));
   }
 });
-window.addEventListener('popstate',()=>{closeTransientOverlays();clearToasts();state.route=location.pathname;renderPage();});
+window.addEventListener('popstate', () => {
+  closeTransientOverlays();
+  clearToasts();
+  state.route = location.pathname;
+  renderPage();
+  if (location.hash) requestAnimationFrame(() => {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  });
+});
 
 document.addEventListener('click', async event => {
   if (!event.target.closest('.theme-wrap')) {
@@ -2775,7 +2978,24 @@ document.addEventListener('click', async event => {
     else if(action==='cart') openDrawer();
     else if(action==='close-cart') closeDrawer();
     else if(action==='clear-cart') {if(!state.cart.length)return;state.cart=[];storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
-    else if(action==='remove-cart') {const index=Number(button.dataset.index);if(!Number.isInteger(index)||index<0||index>=state.cart.length)return;state.cart.splice(index,1);if(!state.cart.length)storageRemove('wb-cart-pack');saveCart();if($('#cart-items'))$('#cart-items').innerHTML=renderCartItems();}
+    else if(action==='remove-cart') {
+      const index = Number(button.dataset.index);
+      if (!Number.isInteger(index) || index < 0 || index >= state.cart.length) return;
+      if (storageGet('wb-cart-pack')) storageRemove('wb-cart-pack');
+      state.cart.splice(index, 1);
+      if (!state.cart.length) storageRemove('wb-cart-pack');
+      saveCart();
+      if ($('#cart-items')) $('#cart-items').innerHTML = renderCartItems();
+    }
+    else if(action==='reset-store-filters') {
+      state.search = '';
+      state.genre = 'All';
+      state.listFilter = 'all';
+      state.sort = 'newest';
+      renderPage();
+      $('#store-search')?.focus({ preventScroll: true });
+      toast('Store filters reset.', 'success');
+    }
     else if(action==='checkout') await openCheckout();
     else if(action==='theme-menu') {const menu=$('#theme-menu');const open=menu?.classList.toggle('hidden')===false;button.setAttribute('aria-expanded',String(open));if(open)menu?.querySelector('button')?.focus();}
     else if(action==='set-theme') {const theme=THEME_OPTIONS.find(item=>item.id===button.dataset.theme);if(!theme)throw new Error('That theme is not available.');applyTheme(theme.id);$('#theme-menu')?.classList.add('hidden');$('[data-action="theme-menu"]')?.setAttribute('aria-expanded','false');if($('#mobile-nav.open'))mobileMenu(false);renderPage();toast(`${theme.label} applied.`,'success');}
@@ -2805,7 +3025,12 @@ document.addEventListener('click', async event => {
     else if(action==='favorite-track') await toggleEngagement('favorite',button.dataset.track);
     else if(action==='like-track') await toggleEngagement('like',button.dataset.track);
     else if(action==='genre') {state.genre=button.dataset.genre;renderPage();}
-    else if(action==='list-filter') {state.listFilter=button.dataset.filter;renderPage();}
+    else if(action==='list-filter') {
+      if (!['all', 'favorites', 'liked'].includes(button.dataset.filter)) throw new Error('That store filter is unavailable.');
+      if (button.dataset.filter !== 'all' && !state.user) return openAuth('login');
+      state.listFilter = button.dataset.filter;
+      renderPage();
+    }
     else if(action==='select-bulk') chooseBulk(button.dataset.pack);
     else if(action==='confirm-bulk') await handleBulkConfirm();
     else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
@@ -2840,8 +3065,18 @@ document.addEventListener('click', async event => {
       if(state.notifications.length) showModal('Your notifications',state.notifications.map(n=>`<div class="order-card"><strong>${esc(n.title)}</strong><p class="small muted">${esc(n.body||'')} · ${date(n.created_at)}</p></div>`).join(''));
       else showModal('Your notifications','<div class="track-empty"><strong>You are all caught up.</strong>New order and account alerts will appear here.</div>');
     }
-    else if(action==='share-beat') {const url=`${CONFIG.siteUrl}/beat/${button.dataset.slug}`;await copyText(url);toast('Beat link copied.','success');}
-    else if(action==='copy') {await copyText(button.dataset.copy);toast('Copied to clipboard.','success');}
+    else if(action==='share-beat') {
+      const slug = button.dataset.slug || button.dataset.beat || '';
+      if (!slug) throw new Error('This beat does not have a shareable link yet.');
+      const url = CONFIG.siteUrl.replace(/\/$/, '') + '/beat/' + encodeURIComponent(slug);
+      await copyText(url);
+      toast('Copied!', 'success');
+    }
+    else if(action==='share-copy-open') {
+      await copyText(button.dataset.copyUrl || location.href);
+      toast('Copied! Paste the beat link into your post.', 'success');
+    }
+    else if(action==='copy') {await copyText(button.dataset.copy);toast('Copied!','success');}
   } catch(error) { toast(error.message||'Something went wrong. Please try again.','error',6000); }
 });
 
@@ -2865,7 +3100,20 @@ document.addEventListener('submit', async event=>{
         if (btn?.isConnected) { btn.disabled = false; btn.classList.remove('is-loading'); btn.removeAttribute('aria-busy'); btn.textContent='Create order and continue'; }
       }
     }
-    if(form.id==='collab-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting…';try{await submitCollab(form);}finally{btn.disabled=false;btn.textContent='Submit project enquiry';}}
+    if(form.id==='collab-form') {
+      event.preventDefault();
+      if (!validateCollabForm(form)) return;
+      const btn = form.querySelector('[type=submit]');
+      if (form.dataset.submitting === 'true') return;
+      form.dataset.submitting = 'true';
+      if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; btn.setAttribute('aria-busy', 'true'); }
+      try {
+        await submitCollab(form);
+      } finally {
+        form.dataset.submitting = 'false';
+        if (btn?.isConnected) { btn.disabled = false; btn.textContent = 'Submit project enquiry'; btn.removeAttribute('aria-busy'); }
+      }
+    }
     if(form.id==='admin-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Uploading…';try{await adminUpload(form);}finally{btn.disabled=false;btn.textContent='Upload and publish beat';}}
     if(form.id==='order-beat-media-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');if(btn){btn.disabled=true;btn.textContent='Uploading…';}try{await saveOrderDeliveryMedia(form);}finally{if(btn?.isConnected){btn.disabled=false;btn.textContent='Upload and attach to order';}}}
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
@@ -2888,9 +3136,37 @@ document.addEventListener('input',event=>{
     $('#bulk-selected-count').textContent=`${n} / ${max} selected`;$('#bulk-confirm').disabled=n!==max;
   }
 });
-document.addEventListener('change',async event=>{
+document.addEventListener('change', async event => {
   if(event.target.matches('#admin-beat-form input[type="file"],#order-beat-media-form input[type="file"]')) { rememberAdminFile(event.target); return; }
-  if(event.target.id==='store-sort'){state.sort=event.target.value;renderPage();}
+  if (event.target.id === 'store-sort') {
+    if (!['newest', 'popular', 'price-low', 'price-high'].includes(event.target.value)) return;
+    state.sort = event.target.value;
+    renderPage();
+  }
+  if (event.target.matches('[data-cart-license]')) {
+    const index = Number(event.target.dataset.index);
+    const item = state.cart[index];
+    if (!item || storageGet('wb-cart-pack')) return;
+    const beat = (state.catalog.beats || []).find(candidate => String(candidate.id) === String(item.beat_id));
+    const license = (beat?.licenses || []).find(candidate => String(candidate.id) === String(event.target.value));
+    if (!license || license.price_cents == null) {
+      toast('That licence is no longer available. Refresh the catalogue and try again.', 'warning');
+      updateCartDrawerState();
+      return;
+    }
+    item.license_id = license.id;
+    item.license_name = license.name;
+    item.license_terms = license.terms || '';
+    item.terms_version = license.terms_version || '';
+    item.price_cents = Number(license.price_cents);
+    saveCart();
+    toast('Cart licence updated.', 'success');
+  }
+  if (event.target.id === 'cart-terms-accept' && event.target.checked) {
+    const error = $('#cart-terms-error');
+    if (error) error.hidden = true;
+    event.target.removeAttribute('aria-invalid');
+  }
   if(event.target.id==='player-seek'||event.target.id==='expanded-seek')seek(event.target.value);
   if(event.target.matches('[data-collab-status]')) {
     try {
@@ -2957,17 +3233,26 @@ function authCallbackPage() {
   return '<section class="page-hero"><div class="container page-heading"><span class="eyebrow">Secure account access</span><h1>Completing your sign-in.</h1><p>Your secure WEMABEATZ session is being checked.</p></div></section><section class="section"><div class="container form-card" style="max-width:560px"><div class="auth-callback-loading" role="status"><span class="auth-callback-spinner" aria-hidden="true"></span><p>Verifying your secure account session…</p></div></div></section>';
 }
 
-function showPasswordRecoveryForm(token = '') {
+function passwordRecoveryFormMarkup(token = '') {
   const missingToken = String(token || '').length < 20;
   const errorMarkup = missingToken
     ? '<div class="notice" role="alert">This password reset link is missing or invalid. Request a new reset email from the Sign in screen.</div>'
     : '';
-  const body = '<form id="password-update-form" novalidate><input type="hidden" name="token" value="' + esc(token) + '">' + errorMarkup +
+  return '<form id="password-update-form" novalidate><input type="hidden" name="token" value="' + esc(token) + '">' + errorMarkup +
     '<div class="form-field"><label for="password-update-new">New password</label><input id="password-update-new" name="password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>' +
     '<div class="auth-password-rules"><span>10+ characters</span><span>Uppercase</span><span>Lowercase</span><span>Number</span></div>' +
     '<div class="form-field"><label for="password-update-confirm">Confirm password</label><input id="password-update-confirm" name="confirm_password" type="password" minlength="10" maxlength="256" autocomplete="new-password" required></div>' +
     '<p class="field-error" data-password-update-error hidden></p><button class="btn btn-primary btn-block" type="submit"' + (missingToken ? ' disabled' : '') + '>Update password</button>' +
     '<p class="form-help" role="status">Use at least 10 characters with uppercase, lowercase and a number. The reset link expires after one hour.</p></form>';
+}
+function passwordResetPage() {
+  const token = new URLSearchParams(location.search).get('token') || '';
+  return pageHeading('Secure your account', 'Reset password.', 'Enter a new password to finish resetting your WEMABEATZ account.') +
+    '<section class="section"><div class="container"><div class="form-card" style="max-width:560px;margin:auto">' +
+    passwordRecoveryFormMarkup(token) + '</div></div></section>';
+}
+function showPasswordRecoveryForm(token = '') {
+  const body = passwordRecoveryFormMarkup(token);
   showModal('Set a new password', body);
 }
 async function init() {
@@ -3012,6 +3297,11 @@ async function init() {
 
     await refreshCatalog();
     renderPage();
+    if (location.hash) requestAnimationFrame(() => {
+      let id = location.hash.slice(1);
+      try { id = decodeURIComponent(id); } catch {}
+      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
 
     const currentUrl = new URL(window.location.href);
     const verifiedStatus = currentUrl.searchParams.get('verified');
@@ -3033,9 +3323,8 @@ async function init() {
       showPasswordRecoveryForm();
     }
 
-    if (location.pathname === '/reset-password') {
-      showPasswordRecoveryForm(new URLSearchParams(location.search).get('token') || '');
-    }
+    // /reset-password is rendered as a first-class page route above; do not
+    // open a second modal over the page on hard refresh.
   } catch (error) {
     if (app) app.innerHTML = `<main class="section"><div class="container form-card"><h1>WEMABEATZ</h1><p>${esc(error.message || 'The website could not finish loading.')}</p><button class="btn btn-primary" data-action="reload">Refresh website</button><a class="btn btn-ghost" href="${links.whatsapp}" target="_blank" rel="noopener noreferrer">Contact support</a></div></main>`;
     toast('WEMABEATZ encountered a startup problem. Please refresh or contact support.', 'error', 6500);

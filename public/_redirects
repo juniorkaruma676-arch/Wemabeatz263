@@ -1,2 +1,22 @@
 # Cloudflare Pages automatically serves index.html for SPA deep links when no 404.html exists.
 # Keep /api/* routed to Pages Functions; do not add a catch-all rewrite that loops.
+
+# Explicit SPA deep-link rewrites. API traffic remains owned by Pages Functions via _routes.json.
+/beat/* /index.html 200
+/store /index.html 200
+/discover /index.html 200
+/bulk /index.html 200
+/about /index.html 200
+/placements /index.html 200
+/services /index.html 200
+/contact /index.html 200
+/collab /index.html 200
+/terms /index.html 200
+/royalties /index.html 200
+/reset-password /index.html 200
+/auth/callback /index.html 200
+/account /index.html 200
+/tickets /index.html 200
+/payment-return /index.html 200
+/admin /index.html 200
+/lifestyle-mjk-ft-wema /index.html 200

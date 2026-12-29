@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 const baseUrl = (process.env.BASE_URL || 'https://wemabeatz263.pages.dev').replace(/\/+$/, '');
-const expectedRelease = 'wema-20261229-phase2-player-buttons';
+const expectedRelease = 'wema-20261229-phase3-interactions';
 
 async function waitForRelease() {
   const deadline = Date.now() + 120000;

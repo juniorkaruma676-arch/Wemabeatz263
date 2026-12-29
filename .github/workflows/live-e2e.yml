@@ -33,6 +33,10 @@ jobs:
         env:
           BASE_URL: https://wemabeatz263.pages.dev
         run: node scripts/player-live-check.mjs
+      - name: Verify Phase 3 routes, filters, cart, theme and forms
+        env:
+          BASE_URL: https://wemabeatz263.pages.dev
+        run: node scripts/phase3-live-check.mjs
       - name: Verify production routes, account modals, cart and mobile layouts
         env:
           BASE_URL: https://wemabeatz263.pages.dev

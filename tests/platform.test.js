@@ -522,7 +522,7 @@ test('canonical YouTube beats render as store products with one licence CTA and 
 test('beat detail resolves canonical products by slug, UUID and YouTube video ID', async () => {
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const beatApi = await readFile(join(root, 'functions/beat/[slug].js'), 'utf8');
-  assert.match(main, /String\(b\.slug\) === lookup \|\| String\(b\.id\) === lookup \|\| String\(b\.youtube_video_id \|\| ''\) === lookup/);
+  assert.match(main, /currentCatalogue\(\)\.find\(item =>[\s\S]*?String\(item\.slug \|\| ''\) === lookup[\s\S]*?String\(item\.id \|\| ''\) === lookup[\s\S]*?String\(item\.youtube_video_id \|\| ''\) === lookup/);
   assert.match(beatApi, /beats\?slug=eq\./);
   assert.match(beatApi, /beats\?id=eq\./);
   assert.match(beatApi, /beats\?youtube_video_id=eq\./);
@@ -1050,7 +1050,9 @@ test('Contact page routes WhatsApp, phone, email and social cards to real config
   assert.match(links, /https:\/\/wa\.me\/\$\{CONFIG\.contacts\.whatsappNumber/);
   assert.match(links, /tel:\$\{CONFIG\.contacts\.callNumber\}/);
   assert.match(links, /mailto:\$\{CONFIG\.contacts\.email\}/);
-  assert.match(contact, /href="\$\{esc\(url\)\}"/);
+  assert.match(contact, /href="\$\{esc\(name === 'mail' \? contactEmail : url\)\}"/);
+  assert.match(contact, /Enquiry topic:/);
+  assert.match(contact, /encodeURIComponent\(subject \|\| 'WEMABEATZ enquiry'\)/);
   assert.match(contact, /target="_blank" rel="noopener noreferrer"/);
   assert.match(config, /youtubeUrl: env\.VITE_YOUTUBE_CHANNEL_URL \|\| 'https:\/\/www\.youtube\.com\/@Prod\.Wemabeatz263'/);
   assert.match(config, /instagram: 'https:\/\/instagram\.com\/prod\.wemabeatz'/);
