@@ -150,8 +150,8 @@ try {
   const reopenedMode = await page.evaluate(() => ({
     state: window.WemaUnifiedPlayer?.getState?.() || null,
     playerModeClass: document.querySelector('#expanded-player')?.className || '',
-    songPressed: document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed'),
-    videoPressed: document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed'),
+    songPressed: document.querySelector('#expanded-player [data-wema-player-mode="song"]')?.getAttribute('aria-pressed'),
+    videoPressed: document.querySelector('#expanded-player [data-wema-player-mode="video"]')?.getAttribute('aria-pressed'),
     modeButtons: [...document.querySelectorAll('#expanded-player [data-wema-player-mode]')].map(button => ({
       mode: button.dataset.wemaPlayerMode,
       pressed: button.getAttribute('aria-pressed'),
