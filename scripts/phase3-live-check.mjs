@@ -50,7 +50,16 @@ try {
       assert.ok(!body.includes('beat not found'), 'Published beat returned Beat not found: ' + path);
     }
     if (path.startsWith('/reset-password')) {
-      assert.equal(await page.locator('#password-update-form').count(), 1, 'Reset route must render its page form.');
+      const resetState = await page.evaluate(() => ({
+        href: location.href,
+        pathname: location.pathname,
+        heading: document.querySelector('#main-content h1')?.textContent || '',
+        title: document.title,
+        appText: (document.querySelector('#app')?.innerText || '').slice(0, 1200),
+        formCount: document.querySelectorAll('#password-update-form').length,
+        formMarkup: document.querySelector('#main-content')?.innerHTML.slice(0, 3000) || ''
+      }));
+      assert.equal(resetState.formCount, 1, 'Reset route must render its page form: ' + JSON.stringify(resetState));
       assert.equal(await page.locator('#active-modal').count(), 0, 'Reset route must not stack a modal over the page.');
     }
     record('Direct hard-refresh route ' + path, response.status());
