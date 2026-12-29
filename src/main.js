@@ -640,9 +640,24 @@ function contactPage() {
 function collabPage() {
   const params = new URLSearchParams(location.search);
   const selected = params.get('service') || '';
-  return `${pageHeading('Start a project', 'Let’s create something.', 'Send a collaboration, remake, custom beat, production or mixing request. The team will respond using the contact details you provide.')}
-    <section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include as much detail as you can so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> We typically reply within 24–48 hours using the contact details you provide.</div></div><form id="collab-form" class="form-card"><div class="form-grid"><div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required maxlength="100" autocomplete="name"></div><div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email"></div><div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name"></div><div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required>${['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'].map(x=>`<option ${selected===x?'selected':''}>${x}</option>`).join('')}</select></div><div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…"></textarea></div><div class="form-field full consent-field"><label class="checkbox-row"><input type="checkbox" required> <span>I agree that WEMABEATZ may use these details to respond to my enquiry.</span></label></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ${icon('arrow',14)}</button><p class="form-help" id="collab-status">Please provide a valid email and at least 20 characters of project details.</p></div></div></form></div></section>`;
+  const requestTypes = ['Collaboration','Remake','Custom Beat','Beat Leasing','Exclusive Rights','Traphall Production','Trap Production','Dancehall Production','Mixing Assistance','Other'];
+  const selectedType = requestTypes.includes(selected) ? selected : 'Collaboration';
+  const options = requestTypes.map(value =>
+    '<option value="' + esc(value) + '" ' + (selectedType === value ? 'selected' : '') + '>' + esc(value) + '</option>'
+  ).join('');
+  return pageHeading('Start a project', 'Let’s create something.', 'Send a collaboration, remake, custom beat, production or mixing request. The team will respond using the contact details you provide.') +
+    '<section class="section"><div class="container content-grid"><div><span class="eyebrow">Work with WemaBeatz</span><h2 style="font-size:38px;line-height:1.06;letter-spacing:-.05em">Your idea.<br><span class="gold">Our next record.</span></h2><p class="copy-block">Share the sound you are aiming for, the artists involved, reference tracks and your release timeline. Include at least 20 characters of detail so the enquiry can be reviewed properly.</p><div class="notice"><strong>Response note:</strong> We typically reply within 24–48 hours using the contact details you provide.</div></div>' +
+    '<form id="collab-form" class="form-card" novalidate><div class="form-grid">' +
+    '<div class="form-field"><label for="collab-name">Your name *</label><input id="collab-name" name="name" required minlength="2" maxlength="100" autocomplete="name" aria-describedby="collab-error-name"><p class="field-error" id="collab-error-name" data-collab-error="name" hidden></p></div>' +
+    '<div class="form-field"><label for="collab-email">Email *</label><input id="collab-email" name="email" type="email" required maxlength="200" autocomplete="email" aria-describedby="collab-error-email"><p class="field-error" id="collab-error-email" data-collab-error="email" hidden></p></div>' +
+    '<div class="form-field"><label for="collab-country">Country</label><input id="collab-country" name="country" maxlength="80" autocomplete="country-name" aria-describedby="collab-error-country"><p class="field-error" id="collab-error-country" data-collab-error="country" hidden></p></div>' +
+    '<div class="form-field"><label for="collab-type">Request type *</label><select id="collab-type" name="request_type" required aria-describedby="collab-error-request_type">' + options + '</select><p class="field-error" id="collab-error-request_type" data-collab-error="request_type" hidden></p></div>' +
+    '<div class="form-field full"><label for="collab-details">Project details *</label><textarea id="collab-details" name="details" required minlength="20" maxlength="4000" placeholder="Tell us about the sound, reference tracks, artists and timeline…" aria-describedby="collab-error-details"></textarea><p class="field-error" id="collab-error-details" data-collab-error="details" hidden></p></div>' +
+    '<div class="form-field full consent-field"><label class="checkbox-row"><input id="collab-consent" name="consent" type="checkbox" value="yes" required aria-describedby="collab-error-consent"> <span>I agree that WEMABEATZ may use these details to respond to my enquiry.</span></label><p class="field-error" id="collab-error-consent" data-collab-error="consent" hidden></p></div>' +
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Submit project enquiry ' + icon('arrow',14) + '</button><p class="form-help" id="collab-status" role="status" aria-live="polite">Required fields must be completed. Project details need at least 20 characters and consent is required.</p></div>' +
+    '</div></form></div></section>';
 }
+
 
 function termsPage() {
   /* Internal legal review: obtain Zimbabwe-qualified review of governing law, consumer/refund wording, copyright assignments and royalty provisions before treating this template as a final legal instrument. */
@@ -2125,23 +2140,84 @@ async function toggleEngagement(kind, beatId) {
   toast(present ? 'Removed from saved beats.' : type === 'favorite' ? 'Beat saved to your account.' : 'Thanks for supporting the release.', 'success');
 }
 
+function validateCollabForm(form) {
+  const data = new FormData(form);
+  const fields = {
+    name: String(data.get('name') || '').trim(),
+    email: String(data.get('email') || '').trim(),
+    country: String(data.get('country') || '').trim(),
+    request_type: String(data.get('request_type') || '').trim(),
+    details: String(data.get('details') || '').trim(),
+    consent: data.get('consent') === 'yes'
+  };
+  const errors = {
+    name: fields.name.length < 2 || fields.name.length > 100 ? 'Enter your name (2–100 characters).' : '',
+    email: !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email) || fields.email.length > 200 ? 'Enter a valid email address.' : '',
+    country: fields.country.length > 80 ? 'Country must be 80 characters or fewer.' : '',
+    request_type: fields.request_type.length < 2 || fields.request_type.length > 80 ? 'Choose a valid project type.' : '',
+    details: fields.details.length < 20 || fields.details.length > 4000 ? 'Project details must contain 20–4,000 characters.' : '',
+    consent: fields.consent ? '' : 'Consent is required before WEMABEATZ can use these details to respond.'
+  };
+  let firstInvalid = null;
+  for (const [name, message] of Object.entries(errors)) {
+    const input = form.querySelector('[name="' + name + '"]');
+    const error = form.querySelector('[data-collab-error="' + name + '"]');
+    if (error) { error.textContent = message; error.hidden = !message; }
+    if (input) {
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+      if (message && !firstInvalid) firstInvalid = input;
+    }
+  }
+  if (firstInvalid) { firstInvalid.focus(); return false; }
+  return true;
+}
+
+function wireCollabValidation(form) {
+  const update = event => {
+    const input = event.target;
+    if (!input?.name || !form.querySelector('[data-collab-error="' + input.name + '"]')) return;
+    const data = new FormData(form);
+    const value = String(data.get(input.name) || '').trim();
+    let message = '';
+    if (input.name === 'name' && value && (value.length < 2 || value.length > 100)) message = 'Enter your name (2–100 characters).';
+    else if (input.name === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) message = 'Enter a valid email address.';
+    else if (input.name === 'country' && value.length > 80) message = 'Country must be 80 characters or fewer.';
+    else if (input.name === 'details' && value && value.length < 20) message = 'Project details must contain at least 20 characters.';
+    else if (input.name === 'consent' && !input.checked) message = 'Consent is required before submitting this enquiry.';
+    const error = form.querySelector('[data-collab-error="' + input.name + '"]');
+    if (error) { error.textContent = message; error.hidden = !message; }
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  };
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+}
+
 async function submitCollab(form) {
+  if (!validateCollabForm(form)) throw new Error('Please correct the highlighted fields and try again.');
   const fd = new FormData(form);
   const payload = {
     name: String(fd.get('name') || '').trim(),
     email: String(fd.get('email') || '').trim(),
     country: String(fd.get('country') || '').trim(),
     request_type: String(fd.get('request_type') || '').trim(),
-    details: String(fd.get('details') || '').trim()
+    details: String(fd.get('details') || '').trim(),
+    consent: fd.get('consent') === 'yes'
   };
   const result = await api('/api/collabs', { method: 'POST', body: JSON.stringify(payload) });
-  form.reset();
   const status = $('#collab-status');
+  const reference = String(result.request_id || '').slice(0, 8).toUpperCase();
   if (status) status.textContent = result.email_notifications_sent
-    ? 'Your request was received. WEMABEATZ sent an email confirmation to the provided address.'
-    : 'Your request was saved successfully. Email confirmation is temporarily unavailable; WEMABEATZ can still review the saved request.';
-  toast(result.email_notifications_sent ? 'Collaboration request received and email confirmed.' : 'Collaboration request saved; email confirmation unavailable.', result.email_notifications_sent ? 'success' : 'warning', 6500);
+    ? 'Your request was saved. Confirmation email sent. Reference: ' + reference + '.'
+    : 'Your request was saved. Email confirmation is temporarily unavailable. Reference: ' + reference + '.';
+  form.reset();
+  form.querySelectorAll('[data-collab-error]').forEach(node => { node.hidden = true; node.textContent = ''; });
+  form.querySelectorAll('[aria-invalid="true"]').forEach(node => node.removeAttribute('aria-invalid'));
+  toast(result.email_notifications_sent ? 'Collaboration enquiry received and email confirmed.' : 'Collaboration enquiry saved; email confirmation unavailable.', result.email_notifications_sent ? 'success' : 'warning', 6500);
 }
+
+
 function editBeat(beatId) {
   const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
   if(!beat) return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
