@@ -27,7 +27,7 @@ test('public beat detail lookup resolves slug, database ID and YouTube ID from t
 test('store genre filters are derived from populated catalogue genres and display accurate counts', async () => {
   const main = await read('src/main.js');
   assert.match(main, /function genreCounts\(\)[\s\S]*?currentCatalogue\(\)\.forEach/);
-  assert.match(main, /function genreFilterMarkup\(\)[\s\S]*?genre\.count/);
+  assert.match(main, /function genreFilterMarkup\(\)[\s\S]*?item\.count/);
   assert.match(main, /data-genre="All">All Beats \(' \+ total \+ '\)/);
   assert.doesNotMatch(main, /\[\.\.\.BEAT_GENRES,\.\.\.currentCatalogue\(\)/);
   assert.match(main, /data-action="reset-store-filters"/);
@@ -74,7 +74,7 @@ test('theme selection is restricted to four palettes and persisted in localStora
   assert.match(main, /function safeTheme\(value\) \{ return \['dark','light','white-blue','blue-white'\]/);
   assert.match(main, /theme: safeTheme\(storageGet\('wb-theme','dark'\)\)/);
   assert.match(main, /storageSet\('wb-theme',state\.theme\)/);
-  assert.match(css, /^:root\\{/m, 'Default Dark & Gold theme must define root tokens.');
+  assert.ok(css.includes(':root{'), 'Default Dark & Gold theme must define root tokens.');
   for (const theme of ['light','white-blue','blue-white']) assert.ok(css.includes(':root[data-theme="' + theme + '"]'), 'Theme missing: ' + theme);
   assert.match(css, /\.modal\{[^}]*background:var\(--panel\)/);
   assert.match(css, /\.toast\{[^}]*background:var\(--panel\)/);
