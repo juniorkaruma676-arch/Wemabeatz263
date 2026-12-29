@@ -100,8 +100,14 @@ try {
   await page.locator('#expanded-player.open').waitFor({ state: 'visible' });
   const reopenedMode = await page.evaluate(() => ({
     state: window.WemaUnifiedPlayer?.getState?.() || null,
+    playerModeClass: document.querySelector('#expanded-player')?.className || '',
     songPressed: document.querySelector('[data-wema-player-mode="song"]')?.getAttribute('aria-pressed'),
-    videoPressed: document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed')
+    videoPressed: document.querySelector('[data-wema-player-mode="video"]')?.getAttribute('aria-pressed'),
+    modeButtons: [...document.querySelectorAll('#expanded-player [data-wema-player-mode]')].map(button => ({
+      mode: button.dataset.wemaPlayerMode,
+      pressed: button.getAttribute('aria-pressed'),
+      disabled: button.disabled
+    }))
   }));
   assert.equal(reopenedMode.state?.mode, 'video', 'Minimizing/reopening must preserve the active YouTube playback mode.');
   assert.equal(reopenedMode.videoPressed, 'true', 'Video mode selection must be retained after minimizing.');
