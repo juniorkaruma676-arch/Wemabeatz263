@@ -742,7 +742,7 @@ export async function onRequest({ request, env }) {
         google_client_secret_set: Boolean(String(env.GOOGLE_CLIENT_SECRET || '').trim()),
         google_redirect_uri: validSiteUrl ? siteUrl + '/api/auth/callback' : null,
         resend_set: Boolean(String(env.RESEND_API_KEY || '').trim()),
-        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim(),
+        email_from_set: Boolean(String(env.EMAIL_FROM || '').trim()),
         site_url: validSiteUrl
       }, status, { 'cache-control': 'no-store' });
     }
