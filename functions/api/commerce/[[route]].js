@@ -590,8 +590,14 @@ async function approveOrder(env,admin,id) {
         WHERE o.id=? AND o.status='approved' AND o.approval_nonce=?`
     ).bind(crypto.randomUUID(),admin.id,JSON.stringify({order_item_id:item.id,document_number:docNumber,checksum}),id,nonce));
   }
+  const completionIndex=statements.length;
+  statements.push(env.DB.prepare(
+    "UPDATE orders SET workflow_status='COMPLETED',updated_at=? WHERE id=? AND status='approved' AND workflow_status='APPROVED' AND payment_verification_status='VERIFIED' AND approval_nonce=? AND document_status='ISSUED'"
+  ).bind(now,id,nonce));
   const batch=await env.DB.batch(statements);
-  if(Number(batch[0]?.meta?.changes||0)!==1)return errorJson('This order was already processed by another administrator.',409);
+  if(Number(batch[0]?.meta?.changes||0)!==1 || Number(batch[completionIndex]?.meta?.changes||0)!==1) {
+    return errorJson('This order was already processed or its document issue transaction did not complete.',409);
+  }
   let emailSent=false;
   try{
     const mail=paymentApprovedEmail(env,{...order,receipt_number:receiptNumber,licence_number:licenceNumber,first_beat_title:items[0].beat_title});
@@ -600,7 +606,7 @@ async function approveOrder(env,admin,id) {
   }catch(error){
     console.error('[WEMABEATZ] Approved order email could not be delivered:',{order_id:id,status:error?.status||502});
   }
-  return json({success:true,status:'APPROVED',workflow_status:'APPROVED',receipt_number:receiptNumber,licence_number:licenceNumber,email_sent:emailSent});
+  return json({success:true,status:'APPROVED',workflow_status:'COMPLETED',receipt_number:receiptNumber,licence_number:licenceNumber,email_sent:emailSent});
 }
 
 async function rejectOrder(request,env,admin,id) {
