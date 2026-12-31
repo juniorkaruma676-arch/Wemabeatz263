@@ -419,6 +419,20 @@ function agreementHtml(order, items, number) {
     '</p>' + entries + '<p>This agreement records the licence terms accepted at checkout.</p></main></body></html>';
 }
 
+function agreementItemHtml(order,item,number,issuedAt) {
+  return '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(number)+'</title></head>'+
+    '<body style="font-family:Georgia,serif;background:#f7f4ee;color:#191919;padding:28px"><main style="max-width:780px;margin:auto;background:#fff;padding:38px;border:1px solid #222">'+
+    '<h1 style="font-family:Arial,sans-serif;letter-spacing:2px">WEMABEATZ</h1><p style="font-family:Arial,sans-serif">BEATS THAT HIT DIFFERENT</p>'+
+    '<h2>Beat Licence &amp; Commercial Use Agreement</h2><p>Agreement: <strong>'+esc(number)+'</strong><br>Order: '+esc(order.order_code)+
+    '<br>Buyer: '+esc(order.buyer_name)+'<br>Buyer email: '+esc(order.email)+'<br>Beat: '+esc(item.beat_title)+
+    '<br>Licence: '+esc(item.license_name)+'<br>Licence version: '+esc(item.terms_version)+
+    '<br>Fee: '+money(item.unit_price_cents)+'<br>Signed: '+esc(issuedAt)+'</p><hr>'+
+    '<h3>Licence terms accepted</h3><p style="white-space:pre-wrap;line-height:1.7">'+esc(item.terms_snapshot)+'</p>'+
+    '<h3>Electronic acceptance</h3><p>Buyer: '+esc(order.buyer_signature_name)+'<br>Acceptance recorded by WEMABEATZ checkout at '+esc(order.terms_accepted_at)+
+    '. The agreement records the exact terms version stored with this order item.</p>'+
+    '<p>Keep this agreement with the official purchase receipt. No ownership of the standalone beat is transferred unless a separate signed exclusive assignment says otherwise.</p></main></body></html>';
+}
+
 async function nextNumber(env, type, year) {
   const row = await env.DB.prepare(
     'INSERT INTO document_sequences(document_type,document_year,last_value) VALUES(?,?,1) ON CONFLICT(document_type,document_year) DO UPDATE SET last_value=document_sequences.last_value+1 RETURNING last_value'
@@ -428,82 +442,142 @@ async function nextNumber(env, type, year) {
   return number;
 }
 
-async function approveOrder(env, admin, id) {
-  const order = await env.DB.prepare('SELECT o.*,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=? LIMIT 1').bind(id).first();
-  if (!order || order.status !== 'pending_approval' || !order.proof_object_key) return errorJson('This order is not awaiting approval or has no completed payment proof.', 409);
-  const result = await env.DB.prepare(
+async function approveOrder(env,admin,id) {
+  const order=await env.DB.prepare('SELECT o.*,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=? LIMIT 1').bind(id).first();
+  if(!order||order.status!=='pending_approval'||order.workflow_status!=='ADMIN_REVIEW'||
+     order.payment_verification_status!=='VERIFIED'||!order.proof_object_key) {
+    return errorJson('This order must have a verified payment and completed proof before approval.',409);
+  }
+  const result=await env.DB.prepare(
     'SELECT id,beat_id,beat_title,license_code,license_name,unit_price_cents,terms_version,terms_snapshot,exclusive_rights FROM order_items WHERE order_id=? ORDER BY rowid'
   ).bind(id).all();
-  const items = result.results || [];
-  if (!items.length) return errorJson('This order has no items to approve.', 409);
+  const items=result.results||[];
+  if(!items.length)return errorJson('This order has no items to approve.',409);
 
-  const mediaByBeat = new Map();
-  for (const item of items) {
-    if (!mediaByBeat.has(item.beat_id)) {
-      const media = await env.DB.prepare('SELECT media_type,object_key FROM beat_media WHERE beat_id=?').bind(item.beat_id).all();
-      mediaByBeat.set(item.beat_id, new Map((media.results || []).map(entry => [entry.media_type, entry.object_key])));
+  const mediaByBeat=new Map();
+  for(const item of items){
+    if(!mediaByBeat.has(item.beat_id)){
+      const media=await env.DB.prepare('SELECT media_type,object_key FROM beat_media WHERE beat_id=?').bind(item.beat_id).all();
+      mediaByBeat.set(item.beat_id,new Map((media.results||[]).map(entry=>[entry.media_type,entry.object_key])));
     }
-    const media = mediaByBeat.get(item.beat_id);
-    if (!media.has('mp3')) return errorJson('Attach an MP3 master to ' + item.beat_title + ' before payment confirmation.', 409);
-    if (item.license_code === 'premium' && !media.has('wav')) return errorJson('Attach a WAV master to ' + item.beat_title + ' before confirming this Premium payment.', 409);
-    if (item.exclusive_rights) {
-      const beat = await env.DB.prepare('SELECT exclusive_sold FROM beats WHERE id=?').bind(item.beat_id).first();
-      if (!beat || beat.exclusive_sold) return errorJson('Exclusive rights for ' + item.beat_title + ' are no longer available.', 409);
+    const media=mediaByBeat.get(item.beat_id);
+    if(!media.has('mp3'))return errorJson('Attach an MP3 master to '+item.beat_title+' before confirming this order.',409);
+    if(item.license_code==='premium'&&!media.has('wav'))return errorJson('Attach a WAV master to '+item.beat_title+' before confirming this Premium payment.',409);
+    if(item.exclusive_rights){
+      const beat=await env.DB.prepare('SELECT exclusive_sold FROM beats WHERE id=?').bind(item.beat_id).first();
+      if(!beat||beat.exclusive_sold)return errorJson('Exclusive rights for '+item.beat_title+' are no longer available.',409);
     }
   }
 
-  const year = new Date().getUTCFullYear();
-  const receiptNumber = docCode('WMZ-RCP', year, await nextNumber(env, 'receipt', year));
-  const licenceNumber = docCode('WMZ-LIC', year, await nextNumber(env, 'licence', year));
-  const nonce = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const receipt = receiptHtml(order, items, receiptNumber);
-  const agreement = agreementHtml(order, items, licenceNumber);
-  const payload = JSON.stringify({
-    receipt_number: receiptNumber, order_code: order.order_code, buyer_name: order.buyer_name,
-    payment_method: order.payment_method, customer_reference: order.customer_reference,
-    total_cents: order.total_cents, items
+  const year=new Date().getUTCFullYear();
+  const receiptNumber=docCode('WMZ-RCP',year,await nextNumber(env,'receipt',year));
+  const licenceNumber=docCode('WMZ-LIC',year,await nextNumber(env,'licence',year));
+  const nonce=crypto.randomUUID();
+  const now=new Date().toISOString();
+  const receipt=receiptHtml(order,items,receiptNumber);
+  const agreement=agreementHtml(order,items,licenceNumber);
+  const receiptChecksum=await sha256Hex(receipt);
+  const payload=JSON.stringify({
+    receipt_number:receiptNumber,order_code:order.order_code,buyer_name:order.buyer_name,
+    payment_method:order.payment_method,customer_reference:order.customer_reference,
+    total_cents:order.total_cents,currency:order.currency||'USD',items
   });
-  const statements = [
+  const statements=[
     env.DB.prepare(
-      `UPDATE orders
-          SET status='approved',receipt_number=?,licence_number=?,approved_at=?,approved_by=?,approval_nonce=?
-        WHERE id=? AND status='pending_approval' AND proof_object_key IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1
-              FROM order_items oi
-              JOIN beats b ON b.id=oi.beat_id
-             WHERE oi.order_id=? AND oi.exclusive_rights=1 AND b.exclusive_sold=1
-          )`
-    ).bind(receiptNumber, licenceNumber, now, admin.id, nonce, id, id),
-    env.DB.prepare('INSERT INTO receipts(id,order_id,receipt_number,payload_json,html_document) SELECT ?,id,?,?,? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
-      .bind(crypto.randomUUID(), receiptNumber, payload, receipt, id, nonce),
-    env.DB.prepare('INSERT INTO license_agreements(id,order_id,order_item_id,licence_number,licence_name,terms_version,terms_snapshot,buyer_name,buyer_signature_name,signed_at,html_document) SELECT ?,o.id,NULL,?,\'Digital Beat Licence Agreement\',o.terms_version,o.terms_snapshot,o.buyer_name,o.buyer_signature_name,?,? FROM orders o WHERE o.id=? AND o.status=\'approved\' AND o.approval_nonce=?')
-      .bind(crypto.randomUUID(), licenceNumber, now, agreement, id, nonce),
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document) SELECT ?,user_id,id,\'receipt\',\'Official payment receipt\',\'Your payment has been approved. Your receipt is ready.\',? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
-      .bind(crypto.randomUUID(), receipt, id, nonce),
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document) SELECT ?,user_id,id,\'licence_agreement\',\'Signed beat licence agreement\',\'Your signed licence agreement is ready.\',? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
-      .bind(crypto.randomUUID(), agreement, id, nonce),
-    env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) SELECT ?,user_id,?,\'Your payment is approved. Receipt and licence documents are in your Account Inbox.\',\'/account#inbox\' FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
-      .bind(crypto.randomUUID(), 'Successfully purchased ' + items[0].beat_title, id, nonce),
-    env.DB.prepare('UPDATE beats SET exclusive_sold=1,updated_at=? WHERE id IN (SELECT beat_id FROM order_items WHERE order_id=? AND exclusive_rights=1) AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?)')
-      .bind(now, id, id, nonce),
-    env.DB.prepare('INSERT INTO order_item_media(order_item_id,media_type,object_key) SELECT oi.id,bm.media_type,bm.object_key FROM order_items oi JOIN beat_media bm ON bm.beat_id=oi.beat_id WHERE oi.order_id=? AND bm.media_type IN (\'mp3\',\'wav\',\'stems\') AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?)')
-      .bind(id, id, nonce),
-    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) SELECT ?,?,\'order.approved\',\'order\',id,? FROM orders WHERE id=? AND status=\'approved\' AND approval_nonce=?')
-      .bind(crypto.randomUUID(), admin.id, JSON.stringify({ receipt_number: receiptNumber, licence_number: licenceNumber }), id, nonce)
+      `UPDATE orders SET status='approved',workflow_status='APPROVED',payment_verification_status='VERIFIED',
+        document_status='ISSUED',receipt_number=?,licence_number=?,approved_at=?,approved_by=?,approval_nonce=?,updated_at=?
+       WHERE id=? AND status='pending_approval' AND workflow_status='ADMIN_REVIEW'
+         AND payment_verification_status='VERIFIED' AND proof_object_key IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM order_items oi JOIN beats b ON b.id=oi.beat_id
+           WHERE oi.order_id=? AND oi.exclusive_rights=1 AND b.exclusive_sold=1
+         )`
+    ).bind(receiptNumber,licenceNumber,now,admin.id,nonce,now,id,id),
+    env.DB.prepare(
+      `INSERT INTO receipts(id,order_id,receipt_number,payload_json,html_document)
+       SELECT ?,id,?,?,? FROM orders WHERE id=? AND status='approved' AND approval_nonce=?`
+    ).bind(crypto.randomUUID(),receiptNumber,payload,receipt,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO license_agreements(id,order_id,order_item_id,licence_number,licence_name,terms_version,terms_snapshot,
+        buyer_name,buyer_signature_name,signed_at,html_document)
+       SELECT ?,o.id,NULL,?,'Digital Beat Licence Agreement',o.terms_version,o.terms_snapshot,o.buyer_name,
+              o.buyer_signature_name,?,? FROM orders o WHERE o.id=? AND o.status='approved' AND o.approval_nonce=?`
+    ).bind(crypto.randomUUID(),licenceNumber,now,agreement,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO generated_receipts(
+        id,order_id,user_id,receipt_number,storage_provider,checksum_sha256,status,payload_json,issued_at
+       ) SELECT ?,id,user_id,?,'database_html',?,'issued',?,? FROM orders
+          WHERE id=? AND status='approved' AND approval_nonce=?`
+    ).bind(crypto.randomUUID(),receiptNumber,receiptChecksum,payload,now,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document)
+       SELECT ?,user_id,id,'receipt','Official payment receipt','Your payment has been verified and approved. Your receipt is ready.',?
+         FROM orders WHERE id=? AND status='approved' AND approval_nonce=?`
+    ).bind(crypto.randomUUID(),receipt,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body,html_document)
+       SELECT ?,user_id,id,'licence_agreement','Signed beat licence agreement','Your signed beat licence agreement is ready.',?
+         FROM orders WHERE id=? AND status='approved' AND approval_nonce=?`
+    ).bind(crypto.randomUUID(),agreement,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO notifications(id,user_id,title,body,target_path)
+       SELECT ?,user_id,?,'Your payment is verified and approved. Your receipt and licence agreements are ready in My Purchases.','/account#purchases'
+         FROM orders WHERE id=? AND status='approved' AND approval_nonce=?`
+    ).bind(crypto.randomUUID(),'Successfully purchased '+items[0].beat_title,id,nonce),
+    env.DB.prepare(
+      `UPDATE beats SET exclusive_sold=1,updated_at=?
+       WHERE id IN (SELECT beat_id FROM order_items WHERE order_id=? AND exclusive_rights=1)
+         AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status='approved' AND approval_nonce=?)`
+    ).bind(now,id,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO order_item_media(order_item_id,media_type,object_key)
+       SELECT oi.id,bm.media_type,bm.object_key FROM order_items oi JOIN beat_media bm ON bm.beat_id=oi.beat_id
+       WHERE oi.order_id=? AND bm.media_type IN ('mp3','wav','stems')
+         AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status='approved' AND approval_nonce=?)`
+    ).bind(id,id,nonce),
+    env.DB.prepare(
+      `INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json)
+       SELECT ?,?, 'order.approved','order',id,? FROM orders WHERE id=? AND status='approved' AND approval_nonce=?`
+    ).bind(crypto.randomUUID(),admin.id,JSON.stringify({receipt_number:receiptNumber,licence_number:licenceNumber,payment_verification_status:'VERIFIED'}),id,nonce)
   ];
-  const batch = await env.DB.batch(statements);
-  if (Number(batch[0]?.meta?.changes || 0) !== 1) return errorJson('This order was already processed by another administrator.', 409);
-  let emailSent = false;
-  try {
-    const mail = paymentApprovedEmail(env, { ...order, receipt_number: receiptNumber, licence_number: licenceNumber, first_beat_title: items[0].beat_title });
-    const delivery = await sendEmail(env, { to: order.email, ...mail });
-    emailSent = delivery.sent === true;
-  } catch (error) {
-    console.error('[WEMABEATZ] Approved order email could not be delivered:', { order_id: id, status: error?.status || 502 });
+  for(let index=0;index<items.length;index++){
+    const item=items[index];
+    const docNumber=licenceNumber+'-'+String(index+1).padStart(2,'0');
+    const html=agreementItemHtml(order,item,docNumber,now);
+    const checksum=await sha256Hex(html);
+    const snapshot={
+      order_code:order.order_code,beat_title:item.beat_title,licence_name:item.license_name,
+      terms_version:item.terms_version,terms_snapshot:item.terms_snapshot,
+      buyer_name:order.buyer_name,buyer_signature_name:order.buyer_signature_name,
+      amount_cents:item.unit_price_cents,currency:order.currency||'USD',html_document:html
+    };
+    statements.push(env.DB.prepare(
+      `INSERT INTO generated_licence_documents(
+        id,order_id,order_item_id,user_id,document_number,agreement_version,terms_snapshot,
+        storage_provider,checksum_sha256,status,payload_json,issued_at
+       )
+       SELECT ?,oi.order_id,oi.id,o.user_id,?,?,?,'database_html',?,'issued',?,?
+         FROM order_items oi JOIN orders o ON o.id=oi.order_id
+        WHERE oi.id=? AND o.status='approved' AND o.approval_nonce=?`
+    ).bind(crypto.randomUUID(),docNumber,item.terms_version,item.terms_snapshot,checksum,
+      JSON.stringify(snapshot),now,item.id,nonce));
+    statements.push(env.DB.prepare(
+      `INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json)
+       SELECT ?,?,'document.licence_issued','order',o.id,? FROM orders o
+        WHERE o.id=? AND o.status='approved' AND o.approval_nonce=?`
+    ).bind(crypto.randomUUID(),admin.id,JSON.stringify({order_item_id:item.id,document_number:docNumber,checksum}),id,nonce));
   }
-  return json({ success: true, status: 'approved', receipt_number: receiptNumber, licence_number: licenceNumber, email_sent: emailSent });
+  const batch=await env.DB.batch(statements);
+  if(Number(batch[0]?.meta?.changes||0)!==1)return errorJson('This order was already processed by another administrator.',409);
+  let emailSent=false;
+  try{
+    const mail=paymentApprovedEmail(env,{...order,receipt_number:receiptNumber,licence_number:licenceNumber,first_beat_title:items[0].beat_title});
+    const delivery=await sendEmail(env,{to:order.email,...mail});
+    emailSent=delivery.sent===true;
+  }catch(error){
+    console.error('[WEMABEATZ] Approved order email could not be delivered:',{order_id:id,status:error?.status||502});
+  }
+  return json({success:true,status:'APPROVED',workflow_status:'APPROVED',receipt_number:receiptNumber,licence_number:licenceNumber,email_sent:emailSent});
 }
 
 async function rejectOrder(request, env, admin, id) {
