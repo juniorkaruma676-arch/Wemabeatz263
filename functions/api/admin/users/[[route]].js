@@ -1,6 +1,6 @@
 import { json, errorJson, readJson } from '../../../_shared/http.js';
 import { passwordResetEmail, sendEmail } from '../../../lib/email.js';
-import { sha256Hex } from '../../../_shared/d1-auth.js';
+import { requireD1Admin, sha256Hex } from '../../../_shared/d1-auth.js';
 
 const ID_PATTERN = /^[0-9a-f-]{36}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -125,7 +125,7 @@ async function updateUser(request, env, admin, userId) {
     const requested = String(body.account_status);
     if (!['active','suspended'].includes(requested)) return errorJson('Account status must be active or suspended.', 400);
     if (userId === admin.id && requested === 'suspended') return errorJson('You cannot suspend your own active administrator session.', 409);
-    if (existing.role === 'super_admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can manage another super-administrator account.', 403);
+    if (existing.role === 'super_admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can manage another super-administrator account.', 403);\n    if (existing.role === 'admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can suspend or reactivate an administrator account.', 403);
     if (existing.role === 'super_admin' && requested === 'suspended') {
       const active = await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role='super_admin' AND account_status='active' AND is_suspended=0").first();
       if (Number(active?.count || 0) <= 1) return errorJson('The last active super administrator cannot be suspended.', 409);
@@ -220,7 +220,7 @@ async function sendPasswordReset(request, env, admin, userId) {
 export async function onRequest({ request, env }) {
   const path = new URL(request.url).pathname.replace(/\/+$/, '');
   try {
-    const admin = await (await import('../../../_shared/d1-auth.js')).requireD1Admin(request, env);
+    const admin = await requireD1Admin(request, env);
     if (request.method === 'GET' && path === '/api/admin/users') return await listUsers(request, env);
     const reset = path.match(/^\/api\/admin\/users\/([0-9a-f-]{36})\/password-reset$/i);
     if (reset && request.method === 'POST') return await sendPasswordReset(request, env, admin, reset[1]);
