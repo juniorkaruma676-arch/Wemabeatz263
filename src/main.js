@@ -2534,16 +2534,36 @@ async function reviewProfileChange(requestId, approve) {
 
 async function updateProfile(form) {
   if (!state.user) throw new Error('Sign in to update your profile.');
-  const country = String(new FormData(form).get('country') || '').trim();
+  const fd = new FormData(form);
+  const legalName = String(fd.get('full_name') || '').trim();
+  const displayName = String(fd.get('display_name') || '').trim() || legalName;
+  const phone = String(fd.get('phone') || '').trim();
+  const country = String(fd.get('country') || 'Zimbabwe').trim() || 'Zimbabwe';
+  const billing = {
+    billing_name: String(fd.get('billing_name') || '').trim(),
+    company: String(fd.get('company') || '').trim(),
+    address_line1: String(fd.get('address_line1') || '').trim(),
+    address_line2: String(fd.get('address_line2') || '').trim(),
+    city: String(fd.get('city') || '').trim(),
+    province: String(fd.get('province') || '').trim(),
+    postal_code: String(fd.get('postal_code') || '').trim(),
+    country,
+    tax_id: String(fd.get('tax_id') || '').trim()
+  };
+  if (legalName.length < 2 || legalName.length > 120) throw new Error('Full legal name must contain 2–120 characters.');
+  if (displayName.length < 2 || displayName.length > 100) throw new Error('Display name must contain 2–100 characters.');
+  if (phone && (phone.length < 7 || phone.length > 32)) throw new Error('Enter a valid phone number.');
   if (country.length > 80) throw new Error('Country must be 80 characters or fewer.');
   const result = await api('/api/auth/profile', {
     method: 'PUT',
-    body: JSON.stringify({ country })
+    body: JSON.stringify({ full_name: legalName, display_name: displayName, phone, country, billing })
   });
   state.profile = { ...(state.profile || {}), ...(result.user || {}), is_verified: Boolean(result.user?.email_verified) };
+  state.user = { ...state.user, full_name: result.user?.full_name || legalName, display_name: result.user?.display_name || displayName };
   const status = $('#profile-status');
-  if (status) status.textContent = 'Your country preference has been updated. Identity details remain locked.';
-  toast('Country preference saved.', 'success');
+  if (status) status.textContent = 'Profile and billing information saved.';
+  toast('Your profile has been updated.', 'success');
+  renderPage();
 }
 
 function flipBusinessCard() {
