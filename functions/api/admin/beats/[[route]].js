@@ -199,31 +199,81 @@ export async function onRequest({ request, env }) {
           featured,trending,JSON.stringify(overrides),now,beatId)
       ];
       const prices=Array.isArray(body.prices)?body.prices:[];
+      const offers=Array.isArray(body.offers)?body.offers:[];
+      const changes=[];
       for(const price of prices){
-        const licenseId=String(price.license_id||'');
-        const cents=Number(price.price_cents);
-        if(!idPattern.test(licenseId)||!Number.isSafeInteger(cents)||cents<0||cents>100000000)return errorJson('One of the submitted licence prices is invalid.',400);
-        const old=await env.DB.prepare('SELECT license_code,license_name,price_cents,terms_version,terms_text FROM beat_licenses WHERE id=? AND beat_id=? AND is_active=1 LIMIT 1').bind(licenseId,beatId).first();
-        if(!old)return errorJson('A selected active licence was not found for this beat.',409);
+        const offerId=String(price.license_id||price.offer_id||'');
+        if(!idPattern.test(offerId))return errorJson('One of the submitted licence offer IDs is invalid.',400);
+        const old=await env.DB.prepare(
+          'SELECT id,tier_code,name,price_cents,is_quote_only,terms_version,terms_text,formats_json,permissions_json,royalties_json,restrictions_json FROM beat_licence_offers WHERE id=? AND beat_id=? AND is_active=1 LIMIT 1'
+        ).bind(offerId,beatId).first();
+        if(!old)return errorJson('A selected active licence offer was not found for this beat.',409);
+        const quoteOnly=price.is_quote_only===undefined?Boolean(old.is_quote_only):price.is_quote_only===true;
+        const cents=quoteOnly?null:Number(price.price_cents);
+        if(!quoteOnly&&(!Number.isSafeInteger(cents)||cents<0||cents>100000000))return errorJson('Licence price is invalid.',400);
         const terms=price.terms_text===undefined?old.terms_text:safeText(price.terms_text,12000,'Licence terms',true);
         if(!terms||terms.length<20)return errorJson('Each active licence requires complete terms of at least 20 characters.',400);
-        const changed=Number(old.price_cents)!==cents||terms!==old.terms_text;
+        const name=price.name===undefined?old.name:safeText(price.name,80,'Licence name',true);
+        const formats=price.formats===undefined?JSON.parse(old.formats_json||'[]'):price.formats;
+        if(!Array.isArray(formats)||!formats.length||formats.some(x=>!['mp3','wav','stems','trackouts'].includes(x)))return errorJson('Licence delivery formats are invalid.',400);
+        const permissions=price.permissions===undefined?JSON.parse(old.permissions_json||'{}'):price.permissions;
+        const royalties=price.royalties===undefined?JSON.parse(old.royalties_json||'{}'):price.royalties;
+        const restrictions=price.restrictions===undefined?JSON.parse(old.restrictions_json||'{}'):price.restrictions;
+        const changed=Number(old.price_cents)!==Number(cents)||Boolean(old.is_quote_only)!==quoteOnly||
+          terms!==old.terms_text||name!==old.name||JSON.stringify(formats)!==old.formats_json||
+          JSON.stringify(permissions)!==old.permissions_json||JSON.stringify(royalties)!==old.royalties_json||
+          JSON.stringify(restrictions)!==old.restrictions_json;
         if(!changed)continue;
         const versionTag='admin-'+now.replace(/[^0-9]/g,'').slice(0,17);
-        const tier=old.license_code;
-        if(!['basic','premium','unlimited','exclusive','free_non_profit'].includes(tier))return errorJson('This licence tier cannot be versioned. Restore a supported licence code first.',409);
-        statements.push(env.DB.prepare('UPDATE beat_licenses SET price_cents=?,terms_text=?,terms_version=? WHERE id=? AND beat_id=? AND is_active=1')
-          .bind(cents,terms,versionTag,licenseId,beatId));
         statements.push(env.DB.prepare(
-          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
-        ).bind(crypto.randomUUID(),tier,beatId,licenseId,versionTag,
-          JSON.stringify({price_cents:cents,currency:'USD',licence_name:old.license_name,terms_text:terms}),now,admin.id));
+          `UPDATE beat_licence_offers SET name=?,price_cents=?,is_quote_only=?,terms_text=?,terms_version=?,
+             formats_json=?,permissions_json=?,royalties_json=?,restrictions_json=?,admin_overrides_json=?,
+             updated_at=? WHERE id=? AND beat_id=? AND is_active=1`
+        ).bind(name,cents,quoteOnly?1:0,terms,versionTag,JSON.stringify(formats),JSON.stringify(permissions),
+          JSON.stringify(royalties),JSON.stringify(restrictions),JSON.stringify({source:'admin',price:true,terms:true}),now,offerId,beatId));
+        const legacy=await env.DB.prepare('SELECT id FROM beat_licenses WHERE id=? AND beat_id=? AND is_active=1 LIMIT 1').bind(offerId,beatId).first();
+        if(legacy){
+          statements.push(env.DB.prepare('UPDATE beat_licenses SET license_name=?,price_cents=?,terms_version=?,terms_text=? WHERE id=? AND beat_id=? AND is_active=1')
+            .bind(name,quoteOnly?0:cents,versionTag,terms,offerId,beatId));
+        }
+        statements.push(env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,beat_licence_offer_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),old.tier_code,beatId,legacy?.id||null,offerId,versionTag,
+          JSON.stringify({name,price_cents:cents,currency:'USD',is_quote_only:quoteOnly,terms_text:terms,formats,permissions,royalties,restrictions}),now,admin.id));
+        changes.push({offer_id:offerId,tier_code:old.tier_code,version:versionTag});
+      }
+      for(const offer of offers){
+        const code=String(offer.tier_code||'');
+        if(!['basic','premium','unlimited','exclusive','free_non_profit'].includes(code))return errorJson('Licence tier code is unsupported.',400);
+        const name=safeText(offer.name||code.replaceAll('_',' '),80,'Licence name',true);
+        const quoteOnly=offer.is_quote_only===true||code==='exclusive';
+        const cents=quoteOnly?null:Number(offer.price_cents);
+        if(!quoteOnly&&(!Number.isSafeInteger(cents)||cents<0||cents>100000000))return errorJson('Licence price is invalid.',400);
+        const terms=safeText(offer.terms_text,12000,'Licence terms',true);
+        if(terms.length<20)return errorJson('Licence terms must contain at least 20 characters.',400);
+        const formats=Array.isArray(offer.formats)?offer.formats:['mp3'];
+        if(!formats.length||formats.some(x=>!['mp3','wav','stems','trackouts'].includes(x)))return errorJson('Licence delivery formats are invalid.',400);
+        const id=crypto.randomUUID();
+        const versionTag=String(offer.version_tag||'admin-'+now.replace(/[^0-9]/g,'').slice(0,17));
+        statements.push(env.DB.prepare(
+          `INSERT INTO beat_licence_offers(
+             id,beat_id,tier_code,name,price_cents,currency,is_quote_only,is_active,terms_version,terms_text,
+             formats_json,permissions_json,royalties_json,restrictions_json,admin_overrides_json,created_by,created_at,updated_at
+           ) VALUES(?,?,?,?,?,'USD',?,1,?,?,?,?,?,?,?,?,?,?)`
+        ).bind(id,beatId,code,name,cents,quoteOnly?1:0,versionTag,terms,JSON.stringify(formats),
+          JSON.stringify(offer.permissions||{}),JSON.stringify(offer.royalties||{}),JSON.stringify(offer.restrictions||{}),
+          JSON.stringify({source:'admin'}),admin.id,now,now));
+        statements.push(env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_licence_offer_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),code,beatId,id,versionTag,
+          JSON.stringify({name,price_cents:cents,currency:'USD',is_quote_only:quoteOnly,terms_text:terms,formats,permissions:offer.permissions||{},royalties:offer.royalties||{},restrictions:offer.restrictions||{}}),now,admin.id));
+        changes.push({offer_id:id,tier_code:code,version:versionTag});
       }
       const results=await env.DB.batch(statements);
       if(Number(results[0]?.meta?.changes||0)!==1)return errorJson('Beat could not be updated.',409);
       await env.DB.batch([
         env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
-          .bind(crypto.randomUUID(),admin.id,'beat.updated','beat',beatId,JSON.stringify({title,genre,bpm,musical_key:key,collaborator,tags:cleanTags,prices_changed:prices.length,is_featured:Boolean(featured),is_trending:Boolean(trending)})),
+          .bind(crypto.randomUUID(),admin.id,'beat.updated','beat',beatId,JSON.stringify({title,genre,bpm,musical_key:key,collaborator,tags:cleanTags,licence_versions:changes,is_featured:Boolean(featured),is_trending:Boolean(trending)})),
         env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
           .bind(crypto.randomUUID(),admin.id,'beat.updated','beat',beatId,JSON.stringify({title,genre,bpm,musical_key:key,collaborator,tags:cleanTags,prices_changed:prices.length,is_featured:Boolean(featured),is_trending:Boolean(trending)}))
       ]);
