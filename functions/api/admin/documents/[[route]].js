@@ -72,6 +72,88 @@ async function listDocuments(env) {
   },200,{'cache-control':'no-store'});
 }
 
+async function getDocument(env,type,documentId) {
+  if(type==='receipt') {
+    const row=await env.DB.prepare(
+      `SELECT r.id,r.order_id,r.receipt_number,r.payload_json,r.html_document,
+              o.order_code,o.status,o.workflow_status,o.payment_verification_status,o.total_cents,o.currency,
+              o.buyer_name,o.buyer_signature_name,o.payment_method,o.customer_reference,o.created_at,o.approved_at,
+              o.terms_accepted_at,u.email
+         FROM receipts r JOIN orders o ON o.id=r.order_id JOIN users u ON u.id=o.user_id
+        WHERE r.id=? LIMIT 1`
+    ).bind(documentId).first();
+    if(!row)return errorJson('Receipt not found.',404);
+    const items=await env.DB.prepare(
+      'SELECT beat_title AS title,license_name FROM order_items WHERE order_id=? ORDER BY rowid'
+    ).bind(row.order_id).all();
+    return json({
+      document_type:'receipt',document_id:row.id,receipt_number:row.receipt_number,
+      html_document:row.html_document,payload:JSON.parse(row.payload_json||'{}'),
+      order:{
+        order_code:row.order_code,status:row.status,workflow_status:row.workflow_status,
+        payment_verification_status:row.payment_verification_status,total_cents:row.total_cents,
+        currency:row.currency,buyer_name:row.buyer_name,buyer_signature_name:row.buyer_signature_name,
+        customer_name:row.buyer_name,payment_reference:row.customer_reference,payment_method:row.payment_method,
+        created_at:row.created_at,approved_at:row.approved_at,receipt_number:row.receipt_number,items:items.results||[]
+      }
+    },200,{'cache-control':'no-store'});
+  }
+  const generated=await env.DB.prepare(
+    `SELECT g.id,g.order_id,g.order_item_id,g.document_number,g.agreement_version,g.terms_snapshot,g.payload_json,
+            o.order_code,o.status,o.workflow_status,o.payment_verification_status,o.receipt_number,o.terms_accepted_at,
+            o.buyer_name,o.buyer_signature_name,o.created_at,o.approved_at,oi.beat_title,oi.license_name,
+            oi.unit_price_cents,u.email
+       FROM generated_licence_documents g
+       JOIN orders o ON o.id=g.order_id
+       JOIN order_items oi ON oi.id=g.order_item_id
+       JOIN users u ON u.id=g.user_id
+      WHERE g.id=? LIMIT 1`
+  ).bind(documentId).first();
+  if(generated){
+    const payload=JSON.parse(generated.payload_json||'{}');
+    return json({
+      document_type:'licence',document_id:generated.id,document_number:generated.document_number,
+      html_document:payload.html_document||null,payload,
+      order:{
+        order_code:generated.order_code,status:generated.status,workflow_status:generated.workflow_status,
+        payment_verification_status:generated.payment_verification_status,receipt_number:generated.receipt_number,
+        buyer_name:generated.buyer_name,buyer_signature_name:generated.buyer_signature_name,
+        terms_accepted_at:generated.terms_accepted_at,created_at:generated.created_at,approved_at:generated.approved_at
+      },
+      licence:{
+        beat_title:generated.beat_title,license_name:generated.license_name,terms_version:generated.agreement_version,
+        terms_snapshot:generated.terms_snapshot,buyer_name:generated.buyer_name,
+        buyer_signature_name:generated.buyer_signature_name,signed_at:generated.approved_at||generated.terms_accepted_at,
+        price_cents:generated.unit_price_cents
+      }
+    },200,{'cache-control':'no-store'});
+  }
+  const legacy=await env.DB.prepare(
+    `SELECT la.id,la.order_id,la.licence_number,la.licence_name,la.terms_version,la.terms_snapshot,
+            la.buyer_name,la.buyer_signature_name,la.signed_at,la.html_document,
+            o.order_code,o.status,o.workflow_status,o.payment_verification_status,o.receipt_number,
+            o.terms_accepted_at,o.total_cents,o.created_at,o.approved_at,u.email
+       FROM license_agreements la JOIN orders o ON o.id=la.order_id JOIN users u ON u.id=o.user_id
+      WHERE la.id=? LIMIT 1`
+  ).bind(documentId).first();
+  if(!legacy)return errorJson('Licence document not found.',404);
+  const item=legacy.order_item_id?await env.DB.prepare('SELECT beat_title,unit_price_cents FROM order_items WHERE id=?').bind(legacy.order_item_id).first():null;
+  return json({
+    document_type:'licence',document_id:legacy.id,document_number:legacy.licence_number,html_document:legacy.html_document,
+    order:{
+      order_code:legacy.order_code,status:legacy.status,workflow_status:legacy.workflow_status,
+      payment_verification_status:legacy.payment_verification_status,receipt_number:legacy.receipt_number,
+      buyer_name:legacy.buyer_name,buyer_signature_name:legacy.buyer_signature_name,
+      terms_accepted_at:legacy.terms_accepted_at,created_at:legacy.created_at,approved_at:legacy.approved_at
+    },
+    licence:{
+      beat_title:item?.beat_title||'Purchased WEMABEATZ production',license_name:legacy.licence_name,
+      terms_version:legacy.terms_version,terms_snapshot:legacy.terms_snapshot,buyer_name:legacy.buyer_name,
+      buyer_signature_name:legacy.buyer_signature_name,signed_at:legacy.signed_at,price_cents:item?.unit_price_cents||legacy.total_cents
+    }
+  },200,{'cache-control':'no-store'});
+}
+
 async function reissue(request, env, admin, type, documentId) {
   if (!ID_PATTERN.test(documentId)) return errorJson('Document identifier is invalid.', 400);
   const now = new Date().toISOString();
@@ -219,6 +301,8 @@ export async function onRequest({ request, env }) {
   try {
     const admin = await requireD1Admin(request, env);
     if (request.method === 'GET' && path === '/api/admin/documents') return await listDocuments(env);
+    const getMatch=path.match(/^\/api\/admin\/documents\/(receipt|licence)\/([0-9a-f-]{36})$/i);
+    if(request.method==='GET'&&getMatch)return await getDocument(env,getMatch[1].toLowerCase(),getMatch[2]);
     const match = path.match(/^\/api\/admin\/documents\/(receipt|licence)\/([0-9a-f-]{36})\/reissue$/i);
     if (request.method === 'POST' && match) return await reissue(request, env, admin, match[1].toLowerCase(), match[2]);
     return errorJson('Administrator document endpoint not found.', 404);
