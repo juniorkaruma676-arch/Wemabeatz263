@@ -3472,7 +3472,8 @@ document.addEventListener('click', async event => {
       if(!['favorites','liked'].includes(filter))throw new Error('That account catalogue view is unavailable.');
       state.listFilter=filter;
       state.route='/store';
-      window.location.assign('/store');
+      history.pushState({},'','/store');
+      renderPage();
     }
     else if(action==='admin-move-order-review') {
       await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/review',{method:'POST',body:JSON.stringify({})});
