@@ -1356,7 +1356,7 @@ function openAuth(tab = 'login', notice = '') {
     ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"><span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span></label><p class="field-error" data-auth-error="terms" hidden></p></div>'
     : '';
   const fullNameField = tab === 'signup'
-    ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name" aria-describedby="auth-full-name-error"><p class="field-error" id="auth-full-name-error" data-auth-error="full_name" hidden></p></div>'
+    ? '<div class="form-field full"><label for="auth-full-name">Full legal name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name" aria-describedby="auth-full-name-error"><p class="field-error" id="auth-full-name-error" data-auth-error="full_name" hidden></p></div><div class="form-field full"><label for="auth-display-name">Display name (optional)</label><input id="auth-display-name" name="display_name" maxlength="100" autocomplete="nickname" placeholder="Name shown on your WEMABEATZ account"></div>'
     : '';
   const passwordRules = tab === 'signup'
     ? '<div class="auth-password-rules" id="auth-password-rules" aria-live="polite"><span data-password-rule="length">10+ characters</span><span data-password-rule="lowercase">Lowercase letter</span><span data-password-rule="uppercase">Uppercase letter</span><span data-password-rule="number">Number</span></div>'
@@ -1441,7 +1441,9 @@ function wireAuthRealtimeValidation(form) {
     const password = String(form.querySelector('[name="password"]')?.value || '');
     const confirm = String(form.querySelector('[name="confirm_password"]')?.value || '');
     const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    if (fullName) setAuthFieldError(form, 'full_name', fullName.length < 2 || fullName.length > 120 ? 'Enter your full name (2–120 characters).' : '');
+    if (fullName) setAuthFieldError(form, 'full_name', fullName.length < 2 || fullName.length > 120 ? 'Enter your full legal name (2–120 characters).' : '');
+    const displayName = String(form.querySelector('[name="display_name"]')?.value || '').trim();
+    if (displayName) setAuthFieldError(form, 'display_name', displayName.length > 100 ? 'Display name must be 100 characters or fewer.' : '');
     if (email) setAuthFieldError(form, 'email', !emailValid || email.length > 200 ? 'Enter a valid email address.' : '');
     if (password) setAuthFieldError(form, 'password', authPasswordError(password));
     const requirements = authPasswordRequirements(password);
@@ -1471,6 +1473,7 @@ async function handleAuthSubmit(form) {
   const password = String(fd.get('password') || '');
   const isSignup = Boolean(form.querySelector('[name="confirm_password"]'));
   const fullName = String(fd.get('full_name') || '').trim();
+  const displayName = String(fd.get('display_name') || '').trim();
   const confirm = String(fd.get('confirm_password') || '');
   const terms = form.querySelector('[name="terms"]');
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -1507,6 +1510,7 @@ async function handleAuthSubmit(form) {
     const payload = isSignup
       ? {
           full_name: fullName,
+          display_name: String(fd.get('display_name') || '').trim() || fullName,
           email,
           password,
           country: String(fd.get('country') || 'Zimbabwe').trim() || 'Zimbabwe',
