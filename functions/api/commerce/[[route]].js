@@ -79,9 +79,10 @@ async function createOrder(request, env) {
     const row = await env.DB.prepare(
       `SELECT b.id AS beat_id,b.slug,b.catalogue_id,b.title,b.producer,b.featured_artist,b.genre,b.bpm,b.musical_key,
               b.tags_json,b.youtube_video_id,b.status,b.exclusive_sold,
-              l.id AS license_id,l.license_code,l.license_name,l.price_cents,l.terms_version,l.terms_text
-         FROM beats b JOIN beat_licenses l ON l.beat_id=b.id
-        WHERE b.id=? AND l.id=? AND b.status='published' AND l.is_active=1 LIMIT 1`
+              l.id AS license_id,l.tier_code AS license_code,l.name AS license_name,l.price_cents,l.terms_version,l.terms_text,
+              l.is_quote_only,l.formats_json,l.permissions_json,l.royalties_json,l.restrictions_json
+         FROM beats b JOIN beat_licence_offers l ON l.beat_id=b.id
+        WHERE b.id=? AND l.id=? AND b.status='published' AND l.is_active=1 AND l.is_quote_only=0 LIMIT 1`
     ).bind(beatId,licenceId).first();
     if (!row) return errorJson('A selected beat or licence is no longer available. Refresh the Store.',409);
     if (row.license_code==='exclusive' && row.exclusive_sold) return errorJson('Exclusive rights for '+row.title+' have already been sold.',409);
@@ -94,7 +95,11 @@ async function createOrder(request, env) {
     items.push({...row,price_cents:price,terms_text:String(row.terms_text),
       terms_version:String(row.terms_version||termsVersion),
       licence_version_id:version?.id||null,
-      licence_version_tag:version?.version_tag||String(row.terms_version||termsVersion)});
+      licence_version_tag:version?.version_tag||String(row.terms_version||termsVersion),
+      formats_json:row.formats_json||'["mp3"]',
+      permissions_json:row.permissions_json||'{}',
+      royalties_json:row.royalties_json||'{}',
+      restrictions_json:row.restrictions_json||'{}'});
     total+=price;
     if(!Number.isSafeInteger(total))return errorJson('The order total is outside the supported range.',400);
   }
@@ -119,7 +124,8 @@ async function createOrder(request, env) {
       bpm:item.bpm,musical_key:item.musical_key,genre:item.genre,tags_json:item.tags_json,
       youtube_video_id:item.youtube_video_id,licence_id:item.license_id,licence_code:item.license_code,
       licence_name:item.license_name,price_cents:item.price_cents,terms_version:item.terms_version,
-      licence_version_id:item.licence_version_id,licence_version_tag:item.licence_version_tag,terms_text:item.terms_text
+      licence_version_id:item.licence_version_id,licence_version_tag:item.licence_version_tag,terms_text:item.terms_text,
+      formats_json:item.formats_json,permissions_json:item.permissions_json,royalties_json:item.royalties_json,restrictions_json:item.restrictions_json
     }))
   });
   const statements=[
@@ -154,17 +160,19 @@ async function createOrder(request, env) {
     const licenceSnapshot=JSON.stringify({
       licence_id:item.license_id,tier:item.license_code,name:item.license_name,
       price_cents:item.price_cents,currency:'USD',version:item.terms_version,
-      version_id:item.licence_version_id,version_tag:item.licence_version_tag,terms_text:item.terms_text
+      version_id:item.licence_version_id,version_tag:item.licence_version_tag,terms_text:item.terms_text,
+      formats:JSON.parse(item.formats_json||'["mp3"]'),permissions:JSON.parse(item.permissions_json||'{}'),
+      royalties:JSON.parse(item.royalties_json||'{}'),restrictions:JSON.parse(item.restrictions_json||'{}')
     });
     statements.push(env.DB.prepare(
       `INSERT INTO order_items(
         id,order_id,beat_id,beat_slug,beat_title,license_id,license_code,license_name,
         unit_price_cents,terms_version,terms_snapshot,exclusive_rights,
-        beat_snapshot_json,licence_snapshot_json,customer_snapshot_json,currency
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'USD')`
+        beat_snapshot_json,licence_snapshot_json,customer_snapshot_json,currency,licence_offer_id
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'USD',?)`
     ).bind(crypto.randomUUID(),id,item.beat_id,item.slug,item.title,item.license_id,item.license_code,
       item.license_name,item.price_cents,item.terms_version,item.terms_text,item.license_code==='exclusive'?1:0,
-      beatSnapshot,licenceSnapshot,JSON.stringify(customerSnapshot)));
+      beatSnapshot,licenceSnapshot,JSON.stringify(customerSnapshot),item.license_id));
   }
   await env.DB.batch(statements);
   await auditD1(env,user.id,'order.created','order',id,{order_code:orderCode,total_cents:total,item_count:items.length,terms_version:TERMS_VERSION});
