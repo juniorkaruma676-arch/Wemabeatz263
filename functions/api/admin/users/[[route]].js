@@ -125,7 +125,8 @@ async function updateUser(request, env, admin, userId) {
     const requested = String(body.account_status);
     if (!['active','suspended'].includes(requested)) return errorJson('Account status must be active or suspended.', 400);
     if (userId === admin.id && requested === 'suspended') return errorJson('You cannot suspend your own active administrator session.', 409);
-    if (existing.role === 'super_admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can manage another super-administrator account.', 403);\n    if (existing.role === 'admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can suspend or reactivate an administrator account.', 403);
+    if (existing.role === 'super_admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can manage another super-administrator account.', 403);
+    if (existing.role === 'admin' && admin.role !== 'super_admin') return errorJson('Only a super administrator can suspend or reactivate an administrator account.', 403);
     if (existing.role === 'super_admin' && requested === 'suspended') {
       const active = await env.DB.prepare("SELECT COUNT(*) AS count FROM users WHERE role='super_admin' AND account_status='active' AND is_suspended=0").first();
       if (Number(active?.count || 0) <= 1) return errorJson('The last active super administrator cannot be suspended.', 409);
