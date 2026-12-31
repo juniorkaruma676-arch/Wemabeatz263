@@ -341,30 +341,43 @@ async function signPaymentProof(request, env, user) {
   return json({ signed_url: url, expires_in: PRIVATE_TTL });
 }
 
-async function signDownload(request, env, user) {
-  const body = await readJson(request, 5000);
-  const orderItemId = String(body.order_item_id || '');
-  const mediaType = String(body.media_type || 'mp3');
-  if (!orderItemId || !['mp3', 'wav', 'stems'].includes(mediaType)) return errorJson('Choose a valid purchased file.', 400);
-  const row = await env.DB.prepare(
-    `SELECT oi.id AS order_item_id, oi.order_id, o.user_id, o.status, om.object_key
+async function signDownload(request,env,user) {
+  const body=await readJson(request,5000);
+  const orderItemId=String(body.order_item_id||'');
+  const mediaType=String(body.media_type||'mp3');
+  if(!orderItemId||!['mp3','wav','stems'].includes(mediaType))return errorJson('Choose a valid purchased file.',400);
+  const row=await env.DB.prepare(
+    `SELECT oi.id AS order_item_id,oi.order_id,o.user_id,o.status,o.workflow_status,o.payment_verification_status,
+            o.approved_at,om.object_key
        FROM order_items oi
-       JOIN orders o ON o.id = oi.order_id
-       JOIN order_item_media om ON om.order_item_id = oi.id AND om.media_type = ?
-      WHERE oi.id = ? LIMIT 1`
-  ).bind(mediaType, orderItemId).first();
-  if (!row || row.status !== 'approved' || (row.user_id !== user.id && !isAdmin(user))) {
-    return errorJson('This download is not available for your account.', 403);
-  }
-  if (!env.MEDIA_BUCKET) return diagnostic(user);
+       JOIN orders o ON o.id=oi.order_id
+       JOIN order_item_media om ON om.order_item_id=oi.id AND om.media_type=?
+      WHERE oi.id=? LIMIT 1`
+  ).bind(mediaType,orderItemId).first();
+  const permitted=Boolean(row&&row.status==='approved'&&
+    row.payment_verification_status==='VERIFIED'&&
+    ['APPROVED','COMPLETED'].includes(row.workflow_status)&&
+    (row.user_id===user.id||isAdmin(user)));
+  if(!permitted)return errorJson('This download is not available for your account.',403);
+  if(!env.MEDIA_BUCKET)return diagnostic(user);
   let url;
-  try {
-    url = await presignedUrl(env, 'GET', row.object_key, {}, PRIVATE_TTL);
-  } catch (error) {
-    if (error.code === 'R2_SIGNING_NOT_CONFIGURED') return signingDiagnostic(user);
+  try{
+    url=await presignedUrl(env,'GET',row.object_key,{},PRIVATE_TTL);
+  }catch(error){
+    if(error.code==='R2_SIGNING_NOT_CONFIGURED')return signingDiagnostic(user);
     throw error;
   }
-  return json({ signed_url: url, expires_in: PRIVATE_TTL });
+  const now=new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO download_authorisations(
+       id,user_id,order_id,order_item_id,media_format,object_key,authorised_at,expires_at,download_count,last_download_at,metadata_json
+     ) VALUES(?,?,?,?,?,?,?, ?,1,?,?)`
+  ).bind(
+    crypto.randomUUID(),row.user_id,row.order_id,row.order_item_id,mediaType,row.object_key,
+    now,new Date(Date.now()+PRIVATE_TTL*1000).toISOString(),now,
+    JSON.stringify({expires_in_seconds:PRIVATE_TTL,issued_to_admin:row.user_id!==user.id})
+  ).run();
+  return json({signed_url:url,expires_in:PRIVATE_TTL,download_authorised:true});
 }
 
 async function publicMedia(request, env) {

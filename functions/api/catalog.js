@@ -111,6 +111,40 @@ export async function onRequestGet({ env }) {
       sbRest(env, 'license_templates?is_active=eq.true&select=code,name,description,terms,price_cents,version,is_exclusive,is_active&order=price_cents.asc.nullslast', {}, env.SUPABASE_ANON_KEY)
     ]);
 
+    // The legacy Supabase relations still provide the public beat/YouTube catalogue.
+    // Current per-beat commercial offers and terms are authoritative in D1.
+    let offersByBeat = new Map();
+    if (env.DB) {
+      const offerResult = await env.DB.prepare(
+        `SELECT id,beat_id,tier_code,name,price_cents,currency,is_quote_only,is_active,
+                terms_version,terms_text,formats_json,permissions_json,royalties_json,
+                restrictions_json
+           FROM beat_licence_offers
+          WHERE is_active=1
+          ORDER BY tier_code`
+      ).all();
+      offersByBeat = new Map();
+      for (const offer of offerResult.results || []) {
+        if (!offersByBeat.has(offer.beat_id)) offersByBeat.set(offer.beat_id, []);
+        offersByBeat.get(offer.beat_id).push({
+          id: offer.id,
+          code: offer.tier_code,
+          name: offer.name,
+          description: offer.is_quote_only ? 'Quote required' : (offer.tier_code + ' licence'),
+          terms: offer.terms_text,
+          terms_version: offer.terms_version,
+          price_cents: offer.price_cents,
+          currency: offer.currency || 'USD',
+          is_quote_only: Boolean(offer.is_quote_only),
+          is_active: Boolean(offer.is_active),
+          formats: JSON.parse(offer.formats_json || '[]'),
+          permissions: JSON.parse(offer.permissions_json || '{}'),
+          royalties: JSON.parse(offer.royalties_json || '{}'),
+          restrictions: JSON.parse(offer.restrictions_json || '{}')
+        });
+      }
+    }
+
     const saleabilityRows = await sbRest(
       env,
       'rpc/get_public_beat_saleability',
@@ -149,21 +183,36 @@ export async function onRequestGet({ env }) {
       ...feedVideos.filter(video => !knownVideoIds.has(video.video_id) && visibleVideoIds.has(video.video_id))
     ].sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
 
-    const normalized = (beats || []).map((beat) => ({
-      ...beat,
-      licenses: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).map((x) => ({
-        id: x.id,
-        code: x.license_code,
-        name: x.license_templates.name,
-        description: x.license_templates.description,
-        terms: x.license_templates.terms,
-        price_cents: x.price_cents,
-        terms_version: x.license_templates.version
-      })),
-      min_price_cents: (beat.beat_licenses || []).filter((x) => x.is_active && x.license_templates?.is_active).reduce((min,x) => min == null ? x.price_cents : Math.min(min,x.price_cents), null),
-      purchasable_basic: saleabilityById.get(beat.id)?.purchasable_basic === true,
-      purchasable_premium: saleabilityById.get(beat.id)?.purchasable_premium === true
-    }));
+    const normalized = (beats || []).map((beat) => {
+      const legacyOffers = (beat.beat_licenses || [])
+        .filter((x) => x.is_active && x.license_templates?.is_active)
+        .map((x) => ({
+          id: x.id,
+          code: x.license_code,
+          name: x.license_templates.name,
+          description: x.license_templates.description,
+          terms: x.license_templates.terms,
+          price_cents: x.price_cents,
+          terms_version: x.license_templates.version,
+          currency: 'USD',
+          is_quote_only: x.license_code === 'exclusive',
+          is_active: Boolean(x.is_active),
+          formats: x.license_code === 'basic' ? ['mp3'] : ['mp3','wav'],
+          permissions: {},
+          royalties: {},
+          restrictions: {}
+        }));
+      const licenses = offersByBeat.has(beat.id) ? offersByBeat.get(beat.id) : legacyOffers;
+      const purchasablePrices = licenses.filter(offer => offer.is_active && !offer.is_quote_only && Number.isInteger(Number(offer.price_cents)));
+      return {
+        ...beat,
+        licenses,
+        min_price_cents: purchasablePrices.reduce((min,offer) => min == null ? offer.price_cents : Math.min(min,offer.price_cents), null),
+        purchasable_basic: saleabilityById.get(beat.id)?.purchasable_basic === true,
+        purchasable_premium: saleabilityById.get(beat.id)?.purchasable_premium === true,
+        available_licence_tiers: licenses.map(offer => offer.code)
+      };
+    });
     return json({ status: 'ready', beats: normalized, license_templates: licenseTemplates || [], youtube, generated_at: new Date().toISOString() }, 200, {
       'cache-control': 'public, max-age=30, s-maxage=60, stale-while-revalidate=300'
     });

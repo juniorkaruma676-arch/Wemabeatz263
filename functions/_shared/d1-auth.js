@@ -32,19 +32,22 @@ export async function getD1User(request, env) {
   if (!token || token.length > 256) return null;
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.email, u.full_name, u.role, u.member_code, u.email_verified,
+    `SELECT u.id, u.email, u.full_name, u.display_name, u.role, u.member_code, u.email_verified,
             u.country, u.phone, u.username, u.avatar_url, u.artist_name, u.is_suspended,
-            u.must_reset_password
+            u.account_status, u.last_login_at, u.must_reset_password,
+            cp.billing_json
        FROM sessions s JOIN users u ON u.id = s.user_id
+       LEFT JOIN customer_profiles cp ON cp.user_id = u.id
       WHERE s.token_hash = ? AND s.expires_at > ? LIMIT 1`
   ).bind(hash, Math.floor(Date.now() / 1000)).first();
-  if (!row || row.is_suspended) return null;
+  if (!row || row.is_suspended || row.account_status === 'suspended') return null;
   await env.DB.prepare('UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?')
     .bind(new Date().toISOString(), hash).run();
   return {
     id: row.id,
     email: row.email,
     full_name: row.full_name,
+    display_name: row.display_name || row.full_name,
     role: row.role,
     member_code: row.member_code,
     email_verified: Boolean(row.email_verified),
@@ -53,6 +56,9 @@ export async function getD1User(request, env) {
     username: row.username,
     avatar_url: row.avatar_url,
     artist_name: row.artist_name,
+    billing: row.billing_json ? JSON.parse(row.billing_json) : {},
+    last_login_at: row.last_login_at || null,
+    account_status: row.account_status || 'active',
     must_reset_password: Boolean(row.must_reset_password),
     is_suspended: false
   };
@@ -87,9 +93,17 @@ export async function createD1Session(userId, env, request) {
 
 export async function auditD1(env, actorUserId, action, entity, entityId, details = {}) {
   if (!env.DB) return;
+  const detailsJson = JSON.stringify(details);
   await env.DB.prepare(
     'INSERT INTO audit_logs(id, actor_user_id, action, entity, entity_id, details_json) VALUES (?, ?, ?, ?, ?, ?)'
-  ).bind(crypto.randomUUID(), actorUserId || null, action, entity, entityId || null, JSON.stringify(details)).run();
+  ).bind(crypto.randomUUID(), actorUserId || null, action, entity, entityId || null, detailsJson).run();
+  if (actorUserId) {
+    await env.DB.prepare(
+      `INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json)
+       SELECT ?, ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND role IN ('admin','super_admin'))`
+    ).bind(crypto.randomUUID(), actorUserId, action, entity, entityId || null, detailsJson, actorUserId).run();
+  }
 }
 
 export function d1Error(error, fallback = 'The request could not be completed.') {

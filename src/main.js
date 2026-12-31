@@ -795,37 +795,54 @@ function businessCardMarkup() {
 
 function accountPage() {
   if (!state.user) {
-    return pageHeading('Customer account', 'Your WEMABEATZ account.', 'Sign in or create an account to access your purchases, licences, order tickets and downloads.')
-      + '<section class="section"><div class="container form-card" style="max-width:560px"><h2>Welcome to the family.</h2><p class="muted">Your account keeps your purchase history, ticket references and agreements together.</p><button class="btn btn-primary btn-block" data-action="auth">Sign in / Create account</button></div></section>';
+    return pageHeading('Customer account', 'Your WEMABEATZ account.', 'Sign in or create an account to access purchases, licences and downloads.')
+      + '<section class="section"><div class="container form-card" style="max-width:560px"><h2>Welcome to the family.</h2><p class="muted">Your account keeps your purchases, licence agreements and receipts together.</p><button class="btn btn-primary btn-block" data-action="auth">Sign in / Create account</button></div></section>';
   }
-  const fullName = state.profile?.full_name || state.user.user_metadata?.full_name || '';
-  const memberCode = state.profile?.member_code || ('WBZ-' + String(state.user.id).replaceAll('-', '').slice(0,10).toUpperCase());
-  const greeting = 'Welcome, ' + esc(fullName || state.user.email?.split('@')[0] || 'Artist') + '.';
-  const status = state.profile?.is_verified ? 'Verified' : 'Email verification required';
-  return pageHeading('Customer dashboard', greeting, 'Your WEMABEATZ purchases, licences, downloads and verified account details.')
+  const profile = state.profile || {};
+  const fullName = profile.full_name || state.user.full_name || '';
+  const displayName = profile.display_name || fullName;
+  const memberCode = profile.member_code || ('WBZ-' + String(state.user.id).replaceAll('-', '').slice(0,10).toUpperCase());
+  const greeting = 'Welcome, ' + esc(displayName || state.user.email?.split('@')[0] || 'Artist') + '.';
+  const verified = Boolean(profile.email_verified ?? state.user.email_verified);
+  const status = verified ? 'Verified' : 'Email verification required';
+  const billing = profile.billing || {};
+  return pageHeading('Customer dashboard', greeting, 'Manage your profile and view your verified purchases, licences and downloads.')
     + '<section class="section"><div class="container">'
-    + '<div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Tickets issued</span></div><div class="kpi"><strong>' + status + '</strong><span>Account status</span></div></div>'
+    + '<div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Receipts issued</span></div><div class="kpi"><strong>' + status + '</strong><span>Account status</span></div></div>'
     + businessCardMarkup()
     + '<div class="content-grid account-main-grid" style="margin-top:24px;align-items:start">'
-    + '<div class="panel account-profile-panel" style="padding:22px"><span class="eyebrow">My identity</span><h3>Verified &amp; locked details</h3><p class="small muted">Your registered identity details are protected by the WEMABEATZ database. Only a reviewed administrator request can update them.</p>'
-    + '<div class="identity-locked-list">'
-    + '<div class="identity-locked-field"><span>Full name</span><strong>' + esc(fullName || 'Not supplied') + '</strong><span class="lock-note">' + icon('shield',13) + ' Verified &amp; locked</span></div>'
-    + '<div class="identity-locked-field"><span>Email address</span><strong>' + esc(state.profile?.email || state.user.email || '') + '</strong><span class="lock-note">' + icon('shield',13) + ' Authentication identity · locked</span></div>'
-    + '<div class="identity-locked-field"><span>Phone number</span><strong>' + esc(state.profile?.phone || 'Not supplied') + '</strong><span class="lock-note">' + icon('shield',13) + ' Admin authorization required</span></div>'
-    + '<div class="identity-locked-field"><span>Username / artist name</span><strong>' + esc(state.profile?.username || state.profile?.artist_name || 'Not set') + '</strong><span class="lock-note">' + icon('shield',13) + ' Admin authorization required</span></div>'
-    + '<div class="identity-locked-field"><span>Member ID</span><strong>' + esc(memberCode) + '</strong><span class="lock-note">' + icon('shield',13) + ' Permanent</span></div></div>'
-    + '<form id="profile-form" class="form-grid account-preferences"><div class="form-field full"><label for="profile-country">Country / region</label><input id="profile-country" name="country" maxlength="80" value="' + esc(state.profile?.country || '') + '"></div><div class="form-field full"><button class="btn btn-ghost" type="submit">Save country preference</button><p class="form-help" id="profile-status">Your name, email and phone cannot be edited in this form.</p></div></form>'
+    + '<div class="panel account-profile-panel" style="padding:22px"><span class="eyebrow">My account</span><h3>Personal &amp; billing details</h3><p class="small muted">These details prefill checkout. Your email address is your sign-in identity and cannot be changed here.</p>'
+    + '<form id="profile-form" class="form-grid account-preferences" novalidate>'
+    + '<div class="form-field full"><label for="profile-legal-name">Full legal name</label><input id="profile-legal-name" name="full_name" value="' + esc(fullName) + '" required minlength="2" maxlength="120" autocomplete="name"></div>'
+    + '<div class="form-field full"><label for="profile-display-name">Display name</label><input id="profile-display-name" name="display_name" value="' + esc(displayName) + '" maxlength="100" autocomplete="nickname"><p class="small muted">Shown on your WEMABEATZ account. It can differ from your legal name.</p></div>'
+    + '<div class="form-field full"><label>Email address</label><input value="' + esc(profile.email || state.user.email || '') + '" readonly aria-readonly="true"><p class="small muted">Sign-in email · ' + (verified ? 'verified' : 'not verified') + '</p></div>'
+    + '<div class="form-field"><label for="profile-phone">Phone</label><input id="profile-phone" name="phone" type="tel" value="' + esc(profile.phone || '') + '" maxlength="32" autocomplete="tel"></div>'
+    + '<div class="form-field"><label for="profile-country">Country</label><input id="profile-country" name="country" maxlength="80" value="' + esc(profile.country || 'Zimbabwe') + '" autocomplete="country-name"></div>'
+    + '<div class="form-field full"><label for="profile-billing-name">Billing name</label><input id="profile-billing-name" name="billing_name" maxlength="120" value="' + esc(billing.billing_name || '') + '" autocomplete="billing name"></div>'
+    + '<div class="form-field full"><label for="profile-company">Company (optional)</label><input id="profile-company" name="company" maxlength="120" value="' + esc(billing.company || '') + '" autocomplete="organization"></div>'
+    + '<div class="form-field full"><label for="profile-address1">Billing address</label><input id="profile-address1" name="address_line1" maxlength="180" value="' + esc(billing.address_line1 || '') + '" autocomplete="address-line1"></div>'
+    + '<div class="form-field full"><label for="profile-address2">Address line 2</label><input id="profile-address2" name="address_line2" maxlength="180" value="' + esc(billing.address_line2 || '') + '" autocomplete="address-line2"></div>'
+    + '<div class="form-field"><label for="profile-city">City / town</label><input id="profile-city" name="city" maxlength="120" value="' + esc(billing.city || '') + '" autocomplete="address-level2"></div>'
+    + '<div class="form-field"><label for="profile-province">Province</label><input id="profile-province" name="province" maxlength="120" value="' + esc(billing.province || '') + '" autocomplete="address-level1"></div>'
+    + '<div class="form-field"><label for="profile-postal">Postal code</label><input id="profile-postal" name="postal_code" maxlength="120" value="' + esc(billing.postal_code || '') + '" autocomplete="postal-code"></div>'
+    + '<div class="form-field"><label for="profile-tax">Tax ID (optional)</label><input id="profile-tax" name="tax_id" maxlength="80" value="' + esc(billing.tax_id || '') + '"></div>'
+    + '<div class="form-field full"><button class="btn btn-primary" type="submit">Save profile &amp; billing details</button><p class="form-help" id="profile-status" role="status" aria-live="polite">Your billing details are used only where checkout requires them.</p></div></form>'
+    + '<div class="small muted">Member ID: <strong>' + esc(memberCode) + '</strong></div>'
     + (state.isAdmin ? '<div class="hero-ctas"><a class="btn btn-admin-studio" href="/admin" data-link>Open Admin Studio</a></div>' : '')
-    + '<div class="hero-ctas account-identity-actions"><button class="btn btn-primary" data-action="request-profile-change">Request detail change</button><button class="btn btn-ghost" data-action="password-reset">Reset password</button><button class="btn btn-ghost" data-action="logout">Sign out</button></div></div>'
-    + '<div class="panel" style="padding:22px"><span class="eyebrow">Purchase history</span><h3>My orders &amp; licences</h3><div id="account-orders" class="small muted">Loading verified orders…</div></div>'
+    + '<div class="hero-ctas account-identity-actions"><button class="btn btn-ghost" data-action="password-reset">Reset password</button><button class="btn btn-ghost" data-action="logout">Sign out</button></div></div>'
+    + '<div class="panel" style="padding:22px"><span class="eyebrow">Your activity</span><h3>My favourites &amp; liked beats</h3><div class="hero-ctas"><button class="btn btn-ghost" data-action="account-store-filter" data-filter="favorites">My favourites ('+state.favourites.size+')</button><button class="btn btn-ghost" data-action="account-store-filter" data-filter="liked">Liked ('+state.likes.size+')</button></div><h3 style="margin-top:20px">Account Inbox &amp; Notifications</h3><div id="account-inbox" class="small muted">Loading messages…</div></div>' 
+    + '<div class="panel" style="padding:22px"><span class="eyebrow">Purchase history</span><h3>MY PURCHASES</h3><p class="small muted">Receipts, agreements and beat downloads appear only after payment has been verified and the order approved.</p><div id="account-orders" class="small muted">Loading purchases…</div></div>'
     + '</div></div></section>';
 }
+
 function adminPage() {
-  if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.') }<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
-  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.') }<section class="section"><div class="container notice">Administrator roles are controlled by Cloudflare D1 on the server. Never grant administrator access through browser storage.</div></section>`;
-  const tabs = [['overview','Overview'],['beats','Beats'],['youtube','YouTube imports'],['orders','Orders'],['identity','Identity requests'],['collabs','Enquiries'],['licenses','Licences'],['settings','Settings']];
-  return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage releases, imported videos, beat inventory, pricing, licences and orders.')}
-    <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label])=>`<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
+  if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.')}<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
+  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.')}<section class="section"><div class="container notice">Administrator roles are controlled by Cloudflare D1 on the server.</div></section>`;
+  const tabs = [['overview','Overview','/admin'],['users','Users','/admin/users'],['beats','Beats','/admin/beats'],['youtube','YouTube imports','/admin?tab=youtube'],['orders','Orders & approvals','/admin/orders'],['documents','Documents','/admin/documents'],['identity','Identity requests','/admin?tab=identity'],['collabs','Enquiries','/admin?tab=collabs'],['licenses','Licences','/admin?tab=licenses'],['settings','Settings','/admin?tab=settings']];
+  return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage users, beats, licence pricing, order verification and issued documents.')}
+    <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label,href])=>id==='youtube'||id==='identity'||id==='collabs'||id==='licenses'||id==='settings'
+      ? `<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`
+      : `<a class="admin-nav-link ${state.adminTab===id?'active':''}" href="${href}" data-link>${label}</a>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
 }
 
 function formatUploadSize(bytes) {
@@ -930,10 +947,19 @@ async function cancelAdminUpload(){
   toast('Upload cancelled. Selected files were kept in the form.','info',6000);
 }
 function adminPanel() {
+  if (state.adminTab === 'users') return `<div class="panel" style="padding:22px"><span class="eyebrow">Account administration</span><h2>Users</h2>
+    <form id="admin-users-search" class="form-grid">
+      <div class="form-field full"><label for="admin-user-query">Search name, email, phone or member code</label><input id="admin-user-query" name="q" maxlength="120" placeholder="Search users"></div>
+      <div class="form-field"><label for="admin-user-role-filter">Role</label><select id="admin-user-role-filter" name="role"><option value="">All roles</option><option value="user">User</option><option value="admin">Admin</option><option value="super_admin">Super admin</option></select></div>
+      <div class="form-field"><label for="admin-user-status-filter">Status</label><select id="admin-user-status-filter" name="status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option></select></div>
+      <div class="form-field full"><button type="submit" class="btn btn-primary">Search users</button></div>
+    </form>
+    <div id="admin-users-table" class="muted small">Loading registered users…</div></div>`;
+  if (state.adminTab === 'documents') return `<div class="panel" style="padding:22px"><span class="eyebrow">Issued records</span><h2>Documents</h2><p class="small muted">View receipts, licence agreements, accepted versions, signature records and document reissues. Reissues are appended as new immutable records; originals are never overwritten.</p><div id="admin-documents" class="muted small">Loading document records…</div></div>`;
   if (state.adminTab === 'overview') return `<div class="admin-kpis"><div class="kpi"><strong>${state.catalog.beats.length}</strong><span>Published/manual beats</span></div><div class="kpi"><strong>${state.catalog.youtube.length}</strong><span>YouTube imports</span></div><div class="kpi"><strong>Administrator</strong><span>Access status</span></div></div><div class="panel" style="padding:22px;margin-top:18px"><h3>Quick actions</h3><div class="hero-ctas"><button class="btn btn-primary" data-action="admin-tab" data-tab="beats">Upload a beat</button><button class="btn btn-ghost" data-action="sync-youtube">Sync YouTube now</button><button class="btn btn-ghost" data-action="admin-tab" data-tab="orders">Review orders</button></div><p class="small muted">YouTube imports can display as previews automatically. A video must be linked to a saleable beat and supplied with licensed master files before the buy option is enabled.</p></div>`;
   if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div>${adminFileField('cover','Cover artwork *','image/*,.jpg,.jpeg,.png,.webp',true,'JPEG, PNG or WebP · max 8 MiB')}${adminFileField('preview','Audio preview *','audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg',true,'MP3, WAV, FLAC, M4A, AAC or OGG · max 35 MiB')}${adminFileField('master_mp3','Master MP3 (required for sale) *','audio/mpeg,.mp3',true,'Private saleable master · max 100 MiB')}${adminFileField('master_wav','Master WAV (optional · enables Premium licence)','audio/wav,audio/x-wav,.wav',false,'Private WAV master · max 100 MiB')}${adminFileField('stems','Trackout stems ZIP (optional · Premium only)','.zip,.rar,.7z,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed,application/x-7z-compressed',false,'Private trackout archive · max 100 MiB · requires a Premium WAV master')}<div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">Selected files remain attached to this form. Files larger than 6 MiB use resumable TUS transfers with automatic retries. WAV enables Premium, and stems are delivered only with Premium.</p><div id="admin-upload-progress" class="admin-upload-progress" hidden><progress id="admin-upload-progress-bar" max="100" value="0"></progress><p id="admin-upload-progress-label" aria-live="polite"></p><button type="button" class="btn btn-sm btn-ghost" data-action="cancel-admin-upload" hidden>Cancel upload</button></div></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
   if (state.adminTab === 'youtube') return youtubeAdminPanel();
-  if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
+  if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders &amp; approval queue</h2><form id="admin-orders-search" class="form-grid"><div class="form-field full"><label for="admin-orders-query">Search order, receipt, customer or beat</label><input id="admin-orders-query" name="q" maxlength="120" placeholder="Order number, receipt number, email or beat"></div><div class="form-field full"><button class="btn btn-primary" type="submit">Search orders</button></div></form><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
   if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
   if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
@@ -1020,6 +1046,13 @@ function renderPage() {
   preparePageRender();
   let path = state.route;
   if (path === '/lifestyle-mjk-ft-wema') { path = '/beat/lifestyle-mjk-ft-wema'; state.route = path; history.replaceState({}, '', path); }
+  const adminRoutes = {
+    '/admin':'overview',
+    '/admin/users':'users',
+    '/admin/beats':'beats',
+    '/admin/orders':'orders',
+    '/admin/documents':'documents'
+  };
   let content;
   if (path === '/' || path === '') content = homePage();
   else if (path === '/discover') content = discoverPage();
@@ -1036,9 +1069,14 @@ function renderPage() {
   else if (path === '/reset-password') content = passwordResetPage();
   else if (path === '/payment-return') content = paymentReturnPage();
   else if (path === '/auth/callback') content = authCallbackPage();
-  else if (path === '/admin') content = adminPage();
+  else if (path === '/admin' || adminRoutes[path]) {
+    if (adminRoutes[path]) state.adminTab = adminRoutes[path];
+    const urlTab = new URLSearchParams(location.search).get('tab');
+    if (urlTab && ['youtube','identity','collabs','licenses','settings'].includes(urlTab)) state.adminTab = urlTab;
+    content = adminPage();
+  }
   else if (path.startsWith('/beat/')) content = beatPage(path.split('/')[2]);
-  else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
+  else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.')}<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
   shell(content);
   if (path === '/collab') {
     const form = $('#collab-form');
@@ -1048,7 +1086,7 @@ function renderPage() {
   document.querySelector('meta[name="description"]')?.setAttribute('content', path.startsWith('/beat/') ? 'Listen to and license an original WEMABEATZ production.' : 'Original Traphall, Trap and Dancehall production from Prod. WemaBeatz, Mhangura, Zimbabwe.');
   if (path === '/account' || path === '/tickets') loadAccountData();
   if (path === '/payment-return') refreshPaymentReturn();
-  if (path === '/admin' && state.isAdmin) loadAdminTab();
+  if (path.startsWith('/admin') && state.isAdmin) loadAdminTab();
 }
 
 function observeReveals() {
@@ -1328,7 +1366,7 @@ function openAuth(tab = 'login', notice = '') {
     ? '<div class="form-field full"><label class="checkbox-row auth-terms-consent"><input id="auth-terms" name="terms" type="checkbox" required aria-required="true"><span>I agree to the <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">WEMABEATZ Terms &amp; Conditions</a> and <a class="auth-terms-link" href="/terms#privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span></label><p class="field-error" data-auth-error="terms" hidden></p></div>'
     : '';
   const fullNameField = tab === 'signup'
-    ? '<div class="form-field full"><label for="auth-full-name">Full name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name" aria-describedby="auth-full-name-error"><p class="field-error" id="auth-full-name-error" data-auth-error="full_name" hidden></p></div>'
+    ? '<div class="form-field full"><label for="auth-full-name">Full legal name</label><input id="auth-full-name" name="full_name" required minlength="2" maxlength="120" autocomplete="name" aria-describedby="auth-full-name-error"><p class="field-error" id="auth-full-name-error" data-auth-error="full_name" hidden></p></div><div class="form-field full"><label for="auth-display-name">Display name (optional)</label><input id="auth-display-name" name="display_name" maxlength="100" autocomplete="nickname" placeholder="Name shown on your WEMABEATZ account"></div>'
     : '';
   const passwordRules = tab === 'signup'
     ? '<div class="auth-password-rules" id="auth-password-rules" aria-live="polite"><span data-password-rule="length">10+ characters</span><span data-password-rule="lowercase">Lowercase letter</span><span data-password-rule="uppercase">Uppercase letter</span><span data-password-rule="number">Number</span></div>'
@@ -1413,7 +1451,9 @@ function wireAuthRealtimeValidation(form) {
     const password = String(form.querySelector('[name="password"]')?.value || '');
     const confirm = String(form.querySelector('[name="confirm_password"]')?.value || '');
     const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-    if (fullName) setAuthFieldError(form, 'full_name', fullName.length < 2 || fullName.length > 120 ? 'Enter your full name (2–120 characters).' : '');
+    if (fullName) setAuthFieldError(form, 'full_name', fullName.length < 2 || fullName.length > 120 ? 'Enter your full legal name (2–120 characters).' : '');
+    const displayName = String(form.querySelector('[name="display_name"]')?.value || '').trim();
+    if (displayName) setAuthFieldError(form, 'display_name', displayName.length > 100 ? 'Display name must be 100 characters or fewer.' : '');
     if (email) setAuthFieldError(form, 'email', !emailValid || email.length > 200 ? 'Enter a valid email address.' : '');
     if (password) setAuthFieldError(form, 'password', authPasswordError(password));
     const requirements = authPasswordRequirements(password);
@@ -1443,6 +1483,7 @@ async function handleAuthSubmit(form) {
   const password = String(fd.get('password') || '');
   const isSignup = Boolean(form.querySelector('[name="confirm_password"]'));
   const fullName = String(fd.get('full_name') || '').trim();
+  const displayName = String(fd.get('display_name') || '').trim();
   const confirm = String(fd.get('confirm_password') || '');
   const terms = form.querySelector('[name="terms"]');
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -1479,6 +1520,7 @@ async function handleAuthSubmit(form) {
     const payload = isSignup
       ? {
           full_name: fullName,
+          display_name: String(fd.get('display_name') || '').trim() || fullName,
           email,
           password,
           country: String(fd.get('country') || 'Zimbabwe').trim() || 'Zimbabwe',
@@ -1657,32 +1699,95 @@ async function loadEngagement() {
 
 async function loadAccountData() {
   if (!state.user) return;
-  const host = $('#account-orders');
+  const host=$('#account-orders');
   try {
-    const data = await api('/api/commerce/orders');
-    const orders = (data.orders || []).map(order => ({
-      ...order,
-      ticket_code: null,
-      order_items: (data.order_items || []).filter(item => item.order_id === order.id).map(item => ({
-        id: item.id,
-        beat_id: item.beat_id,
-        title: item.beat_title,
-        license_name: item.license_name,
-        beats: { title: item.beat_title, slug: item.beat_slug, master_mp3_path: null, master_wav_path: null, stems_path: null }
-      })),
-      license_documents: []
-    }));
-    const licensed = orders.filter(order => order.status === 'approved').reduce((sum, order) => sum + order.order_items.length, 0);
-    const kpis = $('#account-kpis');
-    if (kpis) kpis.innerHTML = '<div class="kpi"><strong>' + licensed + '</strong><span>Licensed beats</span></div><div class="kpi"><strong>' + orders.length + '</strong><span>Orders</span></div><div class="kpi"><strong>' + orders.filter(order => order.receipt_number).length + '</strong><span>Receipts issued</span></div><div class="kpi"><strong>' + (state.profile?.country ? esc(state.profile.country) : 'Active') + '</strong><span>Account status</span></div>';
-    if (host) host.innerHTML = orders.length ? orders.map(order =>
-      '<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>' + esc(order.order_code) + '</strong><span class="status-pill">' + esc(order.status) + '</span></div><p class="small muted">' + date(order.created_at) + ' · ' + money(order.total_cents) + '</p>' +
-      (order.receipt_number ? '<p class="small gold">Receipt ' + esc(order.receipt_number) + '</p>' : '') +
-      '<div class="small muted" style="margin-top:12px">' + order.order_items.map(item => '<div class="purchased-item"><strong>' + esc(item.title) + ' · ' + esc(item.license_name) + '</strong></div>').join('') + '</div></div>'
-    ).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
-  } catch (error) {
-    if (host) host.textContent = error.message || 'Purchase history is temporarily unavailable.';
+    const data=await api('/api/commerce/orders');
+    const orders=data.orders||[];
+    const items=data.order_items||[];
+    const inboxHost=$('#account-inbox');
+    const inbox=[...(data.inbox||[]).map(item=>({...item,source:'inbox'})),...(data.notifications||[]).map(item=>({...item,source:'notification'}))]
+      .sort((left,right)=>new Date(right.created_at||0)-new Date(left.created_at||0));
+    state.notifications=data.notifications||[];
+    if(inboxHost)inboxHost.innerHTML=inbox.length?inbox.slice(0,20).map(item=>
+      '<article class="order-card"><strong>'+esc(item.title||'WEMABEATZ update')+'</strong><p class="small muted">'+esc(item.body||'')+'</p><p class="small muted">'+date(item.created_at)+(item.read_at?' · Read':' · Unread')+'</p></article>'
+    ).join(''):'<p class="muted">Your WEMABEATZ messages and notifications will appear here.</p>';
+    const licensed=orders.filter(order=>order.paid_and_approved).reduce((sum,order)=>sum+items.filter(item=>item.order_id===order.id).length,0);
+    const kpis=$('#account-kpis');
+    if(kpis)kpis.innerHTML=
+      '<div class="kpi"><strong>'+licensed+'</strong><span>Licensed beats</span></div>'+
+      '<div class="kpi"><strong>'+orders.length+'</strong><span>Orders</span></div>'+
+      '<div class="kpi"><strong>'+orders.filter(order=>order.paid_and_approved&&order.receipt_number).length+'</strong><span>Receipts issued</span></div>'+
+      '<div class="kpi"><strong>'+(state.profile?.email_verified?'Verified':'Unverified')+'</strong><span>Account status</span></div>';
+    if(host)host.innerHTML=orders.length?orders.map(order=>{
+      const orderItems=items.filter(item=>item.order_id===order.id);
+      const approved=order.paid_and_approved===true;
+      const paymentStatus=order.payment_verification_status||'NOT_SUBMITTED';
+      const workflow=order.workflow_status||'PENDING';
+      const paidLabel=approved?'Verified · '+money(order.total_cents):'Not confirmed';
+      const itemMarkup=orderItems.map(item=>{
+        const terms=approved?'<details class="purchase-terms"><summary>View saved licence terms</summary><p class="small">'+esc(item.terms_snapshot||'Terms snapshot unavailable.')+'</p></details>':'';
+        const licenceDownload=approved
+          ? '<button class="btn btn-sm btn-ghost" data-action="account-download-license" data-order="'+esc(order.id)+'" data-item="'+esc(item.id)+'">Download licence PDF</button>'
+          : '';
+        const files=approved
+          ? (item.has_mp3?'<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="'+esc(item.id)+'" data-type="mp3">Download MP3</button>':'')+
+            (item.has_wav?'<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="'+esc(item.id)+'" data-type="wav">Download WAV</button>':'')+
+            (item.has_stems?'<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="'+esc(item.id)+'" data-type="stems">Download stems</button>':'')
+          : '';
+        return '<div class="purchased-item"><strong>'+esc(item.beat_title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+money(item.unit_price_cents)+' · '+(approved?'Licence active':'Access pending payment approval')+'</p>'+terms+'<div class="hero-ctas">'+licenceDownload+files+'</div></div>';
+      }).join('');
+      const receipt=approved&&order.receipt_number
+        ? '<button class="btn btn-sm btn-primary" data-action="account-download-receipt" data-order="'+esc(order.id)+'">Download receipt PDF</button>'
+        : '';
+      const rejection=order.rejection_reason?'<p class="small error-text">Review note: '+esc(order.rejection_reason)+'</p>':'';
+      return '<article class="order-card" id="purchase-'+esc(order.id)+'"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(order.order_code)+'</strong><span class="status-pill">'+esc(workflow)+'</span></div>'+
+        '<p class="small muted">'+date(order.created_at)+' · '+(approved?money(order.total_cents)+' paid':'Order total '+money(order.total_cents))+' · Payment: '+esc(paymentStatus)+'</p>'+
+        '<p class="small muted">Payment method: '+esc(order.payment_method||'Not submitted')+' · Approval: '+esc(workflow)+' · Documents: '+esc(order.document_status||'NOT_ISSUED')+'</p>'+
+        (order.receipt_number&&approved?'<p class="small gold">Receipt '+esc(order.receipt_number)+'</p>':'')+rejection+
+        '<div class="small muted" style="margin-top:12px">'+itemMarkup+'</div>'+
+        (approved?'<div class="hero-ctas">'+receipt+'</div>':'<p class="notice small">Your purchase is pending verification and approval. Receipts, signed agreements and download links remain locked until WEMABEATZ confirms the payment.</p>')+
+        '</article>';
+    }).join(''):'<p class="muted">You have no purchases yet. Orders will appear here once created.</p>';
+  } catch(error) {
+    if(host)host.textContent=error.message||'Purchase history is temporarily unavailable.';
   }
+}
+
+async function loadAccountOrderForDocuments(orderId) {
+  const data=await api('/api/commerce/orders');
+  const order=(data.orders||[]).find(item=>item.id===orderId);
+  if(!order||order.paid_and_approved!==true||!order.receipt_number)throw new Error('This order has not been verified and approved. Documents remain locked.');
+  const items=(data.order_items||[]).filter(item=>item.order_id===order.id);
+  return {order,items};
+}
+
+async function downloadAccountReceipt(orderId) {
+  const {order,items}=await loadAccountOrderForDocuments(orderId);
+  await downloadPurchaseTicket({
+    ...order,
+    status:'approved',
+    customer_name:order.customer_snapshot?.legal_name||order.customer_snapshot?.full_name||state.profile?.full_name||'Verified customer',
+    payment_reference:order.customer_reference||'Recorded in account',
+    items:items.map(item=>({title:item.beat_title,license_name:item.license_name}))
+  });
+}
+
+async function downloadAccountLicence(orderId,itemId) {
+  const {order,items}=await loadAccountOrderForDocuments(orderId);
+  const item=items.find(entry=>entry.id===itemId);
+  if(!item)throw new Error('The purchased licence item was not found.');
+  await downloadLicenceAgreement({
+    order:{...order,status:'approved',ticket_code:order.receipt_number},
+    ticketCode:order.receipt_number,
+    beat_title:item.beat_title,
+    license_name:item.license_name,
+    terms_version:item.terms_version,
+    terms_snapshot:item.terms_snapshot,
+    buyer_name:order.customer_snapshot?.legal_name||state.profile?.full_name||'Verified customer',
+    buyer_signature_name:order.buyer_signature_name||order.customer_snapshot?.legal_name||'',
+    signed_at:order.terms_accepted_at||order.created_at,
+    price_cents:item.unit_price_cents
+  });
 }
 
 async function uploadOrderDeliveryFile(file, purpose, beatId, mediaType) {
@@ -1737,8 +1842,199 @@ async function saveOrderDeliveryMedia(form) {
   }
 }
 
+async function loadAdminUsers(search='') {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const params=new URLSearchParams();
+  if(search)params.set('q',search);
+  const role=$('#admin-user-role-filter')?.value||'';
+  const status=$('#admin-user-status-filter')?.value||'';
+  if(role)params.set('role',role);
+  if(status)params.set('status',status);
+  const data=await api('/api/admin/users'+(params.size?'?'+params.toString():''));
+  const host=$('#admin-users-table');
+  if(!host)return;
+  host.innerHTML=(data.users||[]).length?(data.users||[]).map(user=>{
+    const statusLabel=user.account_status|| (user.is_suspended?'suspended':'active');
+    return '<article class="order-card admin-user-row"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><strong>'+esc(user.legal_name||user.full_name)+'</strong><p class="small muted">'+esc(user.display_name||user.full_name)+' · '+esc(user.member_code||'')+'</p></div><span class="status-pill">'+esc(user.role)+' · '+esc(statusLabel)+'</span></div>'+
+      '<p class="small muted">'+esc(user.email)+' · '+esc(user.phone||'No phone')+' · '+esc(user.country||'Zimbabwe')+'</p>'+
+      '<p class="small muted">'+(user.email_verified?'Email verified':'Email not verified')+' · '+Number(user.total_orders||0)+' orders · Joined '+date(user.created_at)+' · Last active '+date(user.last_active_at||user.last_login_at)+'</p>'+
+      '<div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="admin-edit-user" data-user="'+esc(user.id)+'">Edit profile &amp; role</button>'+
+      '<button class="btn btn-sm btn-ghost" data-action="admin-toggle-user-status" data-user="'+esc(user.id)+'" data-status="'+(statusLabel==='suspended'?'active':'suspended')+'">'+(statusLabel==='suspended'?'Reactivate':'Suspend')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" data-action="admin-user-password-reset" data-user="'+esc(user.id)+'">Send password reset</button></div></article>';
+  }).join(''):'<p class="muted">No users match the selected filters.</p>';
+  host.dataset.count=String(data.count||0);
+}
+
+async function openAdminUserEditor(userId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const data=await api('/api/admin/users');
+  const user=(data.users||[]).find(item=>item.id===userId);
+  if(!user)throw new Error('User record not found.');
+  const billing=user.billing||{};
+  const roleOptions=['user','admin'].map(role=>'<option value="'+role+'" '+(user.role===role?'selected':'')+'>'+role+'</option>').join('');
+  const html='<form id="admin-user-form" class="form-grid"><input type="hidden" name="user_id" value="'+esc(user.id)+'">'+
+    '<div class="form-field full"><label>Full legal name</label><input name="full_name" required minlength="2" maxlength="120" value="'+esc(user.legal_name||user.full_name)+'"></div>'+
+    '<div class="form-field full"><label>Display name</label><input name="display_name" maxlength="100" value="'+esc(user.display_name||'')+'"></div>'+
+    '<div class="form-field full"><label>Email (sign-in identity)</label><input value="'+esc(user.email)+'" readonly></div>'+
+    '<div class="form-field"><label>Phone</label><input name="phone" maxlength="32" value="'+esc(user.phone||'')+'"></div>'+
+    '<div class="form-field"><label>Country</label><input name="country" maxlength="80" value="'+esc(user.country||'Zimbabwe')+'"></div>'+
+    '<div class="form-field"><label>Role</label><select name="role" '+(user.role==='super_admin'?'disabled':'')+'>'+roleOptions+'</select></div>'+
+    '<div class="form-field"><label>Account status</label><select name="account_status"><option value="active" '+(user.account_status!=='suspended'?'selected':'')+'>Active</option><option value="suspended" '+(user.account_status==='suspended'?'selected':'')+'>Suspended</option></select></div>'+
+    '<div class="form-field full"><label>Billing name</label><input name="billing_name" maxlength="120" value="'+esc(billing.billing_name||'')+'"></div>'+
+    '<div class="form-field full"><label>Company</label><input name="company" maxlength="120" value="'+esc(billing.company||'')+'"></div>'+
+    '<div class="form-field full"><label>Address line 1</label><input name="address_line1" maxlength="180" value="'+esc(billing.address_line1||'')+'"></div>'+
+    '<div class="form-field full"><label>Address line 2</label><input name="address_line2" maxlength="180" value="'+esc(billing.address_line2||'')+'"></div>'+
+    '<div class="form-field"><label>City</label><input name="city" maxlength="120" value="'+esc(billing.city||'')+'"></div>'+
+    '<div class="form-field"><label>Province</label><input name="province" maxlength="120" value="'+esc(billing.province||'')+'"></div>'+
+    '<div class="form-field"><label>Postal code</label><input name="postal_code" maxlength="120" value="'+esc(billing.postal_code||'')+'"></div>'+
+    '<div class="form-field"><label>Tax ID</label><input name="tax_id" maxlength="80" value="'+esc(billing.tax_id||'')+'"></div>'+
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save user changes</button><p class="form-help" id="admin-user-save-status" aria-live="polite"></p></div></form>';
+  showModal('Edit user · '+user.email,html);
+}
+
+async function saveAdminUser(form) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const fd=new FormData(form);
+  const userId=String(fd.get('user_id')||'');
+  const billing={
+    billing_name:String(fd.get('billing_name')||'').trim(),company:String(fd.get('company')||'').trim(),
+    address_line1:String(fd.get('address_line1')||'').trim(),address_line2:String(fd.get('address_line2')||'').trim(),
+    city:String(fd.get('city')||'').trim(),province:String(fd.get('province')||'').trim(),
+    postal_code:String(fd.get('postal_code')||'').trim(),country:String(fd.get('country')||'Zimbabwe').trim()||'Zimbabwe',
+    tax_id:String(fd.get('tax_id')||'').trim()
+  };
+  const result=await api('/api/admin/users/'+encodeURIComponent(userId),{
+    method:'PUT',
+    body:JSON.stringify({
+      full_name:String(fd.get('full_name')||'').trim(),display_name:String(fd.get('display_name')||'').trim(),
+      phone:String(fd.get('phone')||'').trim(),country:billing.country,billing,
+      role:String(fd.get('role')||'user'),account_status:String(fd.get('account_status')||'active')
+    })
+  });
+  closeModal();
+  await loadAdminTab();
+  toast('User record updated and audit logged.','success');
+  return result;
+}
+
+async function toggleAdminUserStatus(userId,status) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const list=await api('/api/admin/users');
+  const user=(list.users||[]).find(row=>row.id===userId);
+  if(!user)throw new Error('User record not found.');
+  if(!window.confirm((status==='suspended'?'Suspend':'Reactivate')+' '+user.email+'?'))return;
+  await api('/api/admin/users/'+encodeURIComponent(userId),{
+    method:'PUT',
+    body:JSON.stringify({
+      full_name:user.legal_name||user.full_name,
+      display_name:user.display_name||user.full_name,
+      phone:user.phone||'',
+      country:user.country||'Zimbabwe',
+      billing:user.billing||{},
+      account_status:status
+    })
+  });
+  await loadAdminTab();
+  toast(status==='suspended'?'User suspended and active sessions revoked.':'User reactivated.','success');
+}
+
+async function sendAdminPasswordReset(userId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  if(!window.confirm('Send a secure password-reset email to this user?'))return;
+  await api('/api/admin/users/'+encodeURIComponent(userId)+'/password-reset',{method:'POST',body:JSON.stringify({})});
+  toast('Password reset email sent.','success');
+}
+
+async function loadAdminDocuments() {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const data=await api('/api/admin/documents');
+  const host=$('#admin-documents');
+  if(!host)return;
+  const receipts=(data.receipts||[]).map(doc=>
+    '<article class="order-card"><strong>Receipt '+esc(doc.receipt_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+' · '+esc(doc.status)+'</p><p class="small muted">Registry: '+esc(doc.registry_status||'legacy')+' · Issued '+date(doc.issued_at||doc.created_at)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-download-document" data-type="receipt" data-document="'+esc(doc.id)+'">Download receipt PDF</button><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="receipt" data-document="'+esc(doc.id)+'">Reissue receipt</button></article>'
+  ).join('');
+  const licences=(data.licences||[]).map(doc=>
+    '<article class="order-card"><strong>Licence '+esc(doc.document_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.beat_title||doc.licence_name||'Beat licence')+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+'</p><p class="small muted">'+esc(doc.agreement_version||doc.terms_version||'legacy')+' · '+esc(doc.status)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-download-document" data-type="licence" data-document="'+esc(doc.id)+'">Download licence PDF</button><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="licence" data-document="'+esc(doc.id)+'">Reissue licence</button></article>'
+  ).join('');
+  const acceptances=(data.acceptances||[]).map(item=>
+    '<div class="order-card"><strong>'+esc(item.agreement_id)+' · '+esc(item.agreement_version)+'</strong><p class="small muted">'+esc(item.email)+' · '+esc(item.acceptance_type)+' · '+date(item.accepted_at)+'</p></div>'
+  ).join('');
+  const signatures=(data.signatures||[]).map(item=>
+    '<div class="order-card"><strong>'+esc(item.signer_legal_name)+'</strong><p class="small muted">'+esc(item.email)+' · '+esc(item.signature_type)+' · '+esc(item.agreement_version)+' · '+date(item.signed_at)+'</p></div>'
+  ).join('');
+  const reissues=(data.reissues||[]).map(item=>
+    '<div class="order-card"><strong>'+esc(item.reissue_number)+'</strong><p class="small muted">'+esc(item.document_type)+' · '+esc(item.status)+' · '+date(item.created_at)+'</p><p class="small muted">'+esc(item.error_log||'Append-only reissue record.')+'</p></div>'
+  ).join('');
+  host.innerHTML='<h3>Receipts</h3>'+(receipts||'<p class="muted">No receipts have been issued.</p>')+
+    '<h3 style="margin-top:24px">Licence agreements</h3>'+(licences||'<p class="muted">No licence agreements have been issued.</p>')+
+    '<h3 style="margin-top:24px">Agreement acceptances</h3>'+(acceptances||'<p class="muted">No acceptance records found.</p>')+
+    '<h3 style="margin-top:24px">Electronic signatures</h3>'+(signatures||'<p class="muted">No signature records found.</p>')+
+    '<h3 style="margin-top:24px">Document reissue history</h3>'+(reissues||'<p class="muted">No document reissues recorded.</p>');
+}
+
+async function downloadAdminDocument(type,documentId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const doc=await api('/api/admin/documents/'+encodeURIComponent(type)+'/'+encodeURIComponent(documentId));
+  if(type==='receipt'){
+    await downloadPurchaseTicket({
+      ...doc.order,
+      receipt_number:doc.receipt_number,
+      customer_name:doc.order.customer_name||doc.order.buyer_name,
+      payment_reference:doc.order.payment_reference,
+      status:doc.order.status,
+      workflow_status:doc.order.workflow_status,
+      payment_verification_status:doc.order.payment_verification_status,
+      items:doc.order.items||[]
+    });
+    return;
+  }
+  await downloadLicenceAgreement({
+    order:{...doc.order,status:doc.order.status,workflow_status:doc.order.workflow_status,
+      payment_verification_status:doc.order.payment_verification_status},
+    ticketCode:doc.order.receipt_number,
+    ...doc.licence
+  });
+}
+
+async function reissueAdminDocument(type,documentId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const note=String(window.prompt('Why is this original document being reissued?','Customer requested another copy.')||'').trim();
+  if(note.length<5)throw new Error('Enter a reason of at least 5 characters.');
+  await api('/api/admin/documents/'+encodeURIComponent(type)+'/'+encodeURIComponent(documentId)+'/reissue',{
+    method:'POST',body:JSON.stringify({reason:note})
+  });
+  await loadAdminDocuments();
+  toast('A new document reissue record has been created. The original document was not changed.','success');
+}
+
 async function loadAdminTab() {
   if (!state.isAdmin) return;
+  if (state.adminTab === 'users') {
+    const host=$('#admin-users-table');
+    if(host)host.textContent='Loading registered users…';
+    try {
+      await loadAdminUsers('');
+      const form=$('#admin-users-search');
+      if(form&&!form.dataset.wired){
+        form.dataset.wired='true';
+        form.addEventListener('submit',event=>{
+          event.preventDefault();
+          const query=String(new FormData(form).get('q')||'').trim();
+          loadAdminUsers(query).catch(error=>{const target=$('#admin-users-table');if(target)target.textContent=error.message||'User list unavailable.';});
+        });
+      }
+    } catch(error) {
+      if(host)host.textContent=error.message||'User records could not be loaded.';
+    }
+    return;
+  }
+  if (state.adminTab === 'documents') {
+    const host=$('#admin-documents');
+    if(host)host.textContent='Loading document records…';
+    try { await loadAdminDocuments(); }
+    catch(error) { if(host)host.textContent=error.message||'Document registry could not be loaded.'; }
+    return;
+  }
   if (state.adminTab === 'youtube') {
     let drafts = [];
     let loadError = null;
@@ -1769,34 +2065,59 @@ async function loadAdminTab() {
       '</p><p class="small muted">Media: ' + (beat.has_mp3 ? 'MP3 ready' : 'MP3 missing') + ' · ' + (beat.has_wav ? 'WAV ready' : 'WAV missing') + ' · ' + (beat.has_stems ? 'Stems ready' : 'No stems') + '</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="' + esc(beat.id) + '">Edit details</button><button class="btn btn-sm btn-ghost" data-action="attach-beat-media" data-beat="' + esc(beat.id) + '" data-title="' + esc(beat.title) + '" data-has-mp3="' + String(Boolean(beat.has_mp3)) + '" data-has-wav="' + String(Boolean(beat.has_wav)) + '" data-premium="' + String((beat.beat_licenses || []).some(license => license.is_active && license.license_code === 'premium')) + '">Attach / replace media</button>' +
       (beat.status === 'published' ? '<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="' + esc(beat.id) + '" data-featured="' + String(Boolean(beat.is_featured)) + '">' + (beat.is_featured ? 'Remove feature' : 'Feature') + '</button><button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="false">Unpublish</button>' :
       '<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="true">Publish</button>') +
+      '<button class="btn btn-sm btn-ghost" data-action="beat-exclusive" data-beat="' + esc(beat.id) + '" data-sold="' + String(Boolean(beat.exclusive_sold)) + '">' + (beat.exclusive_sold ? 'Exclusive sold · locked' : 'Mark exclusive sold') + '</button>' +
+      '<button class="btn btn-sm btn-ghost" data-action="beat-archive" data-beat="' + esc(beat.id) + '">Archive</button>' +
       '</div></div></article>'
     ).join('') || '<p class="muted">No beats are currently recorded in D1.</p>';
   }
   if (state.adminTab === 'orders') {
-    let orders = [];
-    let loadError = null;
+    let orders=[];
+    let loadError=null;
     try {
-      const result = await api('/api/commerce/admin/orders');
-      orders = result.orders || [];
-    } catch (error) { loadError = error; }
-    const host = $('#admin-orders');
-    if (host) host.innerHTML = loadError
-      ? 'Unable to load D1 orders: ' + esc(loadError.message)
-      : orders.map(order => {
-          const itemMarkup = (order.items || []).map(item =>
-            '<div class="purchased-item"><strong>' + esc(item.beat_title) + ' · ' + esc(item.license_name) + '</strong></div>'
-          ).join('');
-          const proof = order.proof_object_key
-            ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="' + esc(order.id) + '">View payment proof</button>'
+      const query=String($('#admin-orders-query')?.value||'').trim();
+      const result=await api('/api/commerce/admin/orders'+(query?'?q='+encodeURIComponent(query):''));
+      orders=result.orders||[];
+    } catch(error) { loadError=error; }
+    const host=$('#admin-orders');
+    if(host){
+      host.innerHTML=loadError?'Unable to load D1 orders: '+esc(loadError.message):
+        orders.map(order=>{
+          const items=(order.items||[]).map(item=>'<div class="purchased-item"><strong>'+esc(item.beat_title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+money(item.unit_price_cents)+' · '+esc(item.license_code||'')+' · '+esc(item.terms_version||'')+'</p></div>').join('');
+          const pending=order.workflow_status==='PAYMENT_SUBMITTED'&&order.payment_verification_status==='PENDING';
+          const verified=order.payment_verification_status==='VERIFIED'&&order.workflow_status==='ADMIN_REVIEW';
+          const awaitingReview=order.workflow_status==='PAYMENT_VERIFIED'&&order.payment_verification_status==='VERIFIED';
+          const proof=order.proof_object_key
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="'+esc(order.id)+'">View payment proof</button>'
             : '<span class="small muted">Payment proof not uploaded</span>';
-          const review = order.status === 'pending_approval'
-            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="' + esc(order.id) + '" data-approve="true">Confirm Payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="' + esc(order.id) + '" data-approve="false">Reject proof</button></div>'
+          const review=pending
+            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-verify-payment" data-order="'+esc(order.id)+'">Verify payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject submission</button></div>'
+            : awaitingReview
+              ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-move-order-review" data-order="'+esc(order.id)+'">Move to admin review</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject verified payment</button></div>'
+              : verified
+                ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="true">Approve order &amp; issue documents</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject order</button></div>'
+                : '';
+          const investigation=order.workflow_status!=='REFUNDED'&&order.workflow_status!=='CANCELLED'
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-investigate-order" data-order="'+esc(order.id)+'">Flag / investigate</button>'
             : '';
-          return '<article class="order-card"><strong>' + esc(order.order_code) + '</strong><p class="small muted">' +
-            date(order.created_at) + ' · ' + money(order.total_cents) + ' · ' + esc(order.status) + ' · ' + esc(order.buyer_email || 'Customer') +
-            '</p><p class="small">Method: ' + esc(order.payment_method || 'Not submitted') + ' · Reference: ' + esc(order.customer_reference || 'Not supplied') + '</p>' +
-            proof + '<div class="small muted" style="margin-top:12px">' + itemMarkup + '</div>' + review + '</article>';
-        }).join('') || '<p class="muted">No D1 orders have been placed.</p>';
+          const refund=['APPROVED','COMPLETED'].includes(order.workflow_status)
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-refund-order" data-order="'+esc(order.id)+'">Mark refunded</button>'
+            : '';
+          return '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>'+esc(order.order_code)+'</strong><span class="status-pill">'+esc(order.workflow_status||order.status)+'</span></div>'+
+            '<p class="small muted">'+date(order.created_at)+' · '+money(order.total_cents)+' '+esc(order.currency||'USD')+' · '+esc(order.buyer_email||'Customer')+'</p>'+
+            '<p class="small">Payment method: '+esc(order.payment_method||'Not submitted')+' · Reference: '+esc(order.customer_reference||'Not supplied')+' · Payment verification: '+esc(order.payment_verification_status||'NOT_SUBMITTED')+'</p>'+
+            '<p class="small muted">Approval: '+esc(order.workflow_status||order.status)+' · Documents: '+esc(order.document_status||'NOT_ISSUED')+
+            (order.receipt_number?' · Receipt '+esc(order.receipt_number):'')+(order.investigation_flag?' · FLAGGED: '+esc(order.investigation_note||'Review required'):'')+'</p>'+
+            proof+'<div class="small muted" style="margin-top:12px">'+items+'</div><div class="hero-ctas">'+review+investigation+refund+'</div></article>';
+        }).join('')||'<p class="muted">No D1 orders match the search.</p>';
+      const searchForm=$('#admin-orders-search');
+      if(searchForm&&!searchForm.dataset.wired){
+        searchForm.dataset.wired='true';
+        searchForm.addEventListener('submit',event=>{
+          event.preventDefault();
+          loadAdminTab().catch(error=>toast(error.message||'Order search failed.','error'));
+        });
+      }
+    }
   }
   if (state.adminTab === 'identity') {
     let data = [];
@@ -2301,57 +2622,118 @@ async function submitCollab(form) {
 
 
 function editBeat(beatId) {
-  const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
-  if(!beat) return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
-  const licenses=beat.licenses || (beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>({id:l.id,code:l.license_code,price_cents:l.price_cents,name:l.license_code}));
-  const basic=licenses.find(l=>l.code==='basic');
-  const premium=licenses.find(l=>l.code==='premium');
-  showModal(`Edit ${esc(beat.title)}`, `<form id="edit-beat-form"><input type="hidden" name="id" value="${esc(beat.id)}"><div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required maxlength="120" value="${esc(beat.title)}"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="${esc(beat.featured_artist||'')}"></div><div class="form-field"><label for="edit-beat-genre">Beat genre (select or type a new one)</label><input id="edit-beat-genre" name="genre" list="edit-beat-genre-options" maxlength="40" required value="${esc(beat.genre||'Traphall')}"><datalist id="edit-beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="${esc(beat.bpm??'')}"></div><div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="${esc(beat.musical_key||'')}"></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500">${esc(beat.description||'')}</textarea></div><div class="form-field"><label>Basic price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="${basic?(basic.price_cents/100).toFixed(2):'29.99'}" ${basic?'':'disabled'}></div><div class="form-field"><label>Premium price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="${premium?(premium.price_cents/100).toFixed(2):'49.99'}" ${premium?'':'disabled'}></div><div class="form-field full"><label class="checkbox-row"><input name="featured" type="checkbox" ${beat.is_featured?'checked':''}> Feature this beat on the homepage</label><p class="small muted">This edit keeps its existing URL and original uploaded files. Use a new upload to replace the cover/audio masters.</p></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat changes</button></div></div></form>`);
+  const beat=state.adminBeats.find(item=>item.id===beatId)||state.catalog.beats.find(item=>item.id===beatId);
+  if(!beat)return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
+  const offers=(beat.beat_licenses||[]).filter(item=>item.is_active);
+  const offerMarkup=offers.map(offer=>{
+    const quote=Boolean(offer.is_quote_only);
+    const formats=offer.formats||[];
+    return '<section class="panel licence-offer-editor" data-licence-offer="'+esc(offer.id)+'" style="padding:14px;margin:10px 0">'+
+      '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(offer.name||offer.license_name)+'</strong><span class="status-pill">'+esc(offer.license_code)+'</span></div>'+
+      '<div class="form-grid"><div class="form-field"><label>Licence name</label><input name="offer_name_'+esc(offer.id)+'" maxlength="80" value="'+esc(offer.name||offer.license_name)+'"></div>'+
+      '<div class="form-field"><label>Price (USD)</label><input name="offer_price_'+esc(offer.id)+'" type="number" min="0" step="0.01" value="'+(quote?'':((Number(offer.price_cents||0)/100).toFixed(2)))+'" '+(quote?'disabled':'')+'></div>'+
+      '<div class="form-field full"><label class="checkbox-row"><input name="offer_quote_'+esc(offer.id)+'" type="checkbox" '+(quote?'checked':'')+'> Quote required / not directly purchasable</label></div>'+
+      '<div class="form-field full"><label>Licence terms</label><textarea name="offer_terms_'+esc(offer.id)+'" minlength="20" maxlength="12000" rows="5" required>'+esc(offer.terms_text||'')+'</textarea></div>'+
+      '<div class="form-field full"><span class="small muted">Delivered formats</span><div class="hero-ctas">'+['mp3','wav','stems','trackouts'].map(format=>'<label class="checkbox-row"><input type="checkbox" name="offer_format_'+esc(offer.id)+'" value="'+format+'" '+(formats.includes(format)?'checked':'')+'> '+format.toUpperCase()+'</label>').join('')+'</div></div></div></section>';
+  }).join('');
+  const existingTags=Array.isArray(beat.tags)?beat.tags:JSON.parse(beat.tags_json||'[]');
+  showModal('Edit '+esc(beat.title),
+    '<form id="edit-beat-form"><input type="hidden" name="id" value="'+esc(beat.id)+'">'+
+    '<div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required minlength="2" maxlength="120" value="'+esc(beat.title)+'"></div>'+
+    '<div class="form-field"><label>Producer</label><input value="'+esc(beat.producer||'Prod.Wemabeatz')+'" readonly></div>'+
+    '<div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="'+esc(beat.featured_artist||'')+'"></div>'+
+    '<div class="form-field"><label>Collaborator</label><input name="collaborator" maxlength="160" value="'+esc(beat.collaborator||'')+'"></div>'+
+    '<div class="form-field"><label>Genre</label><input name="genre" list="edit-beat-genre-options" maxlength="40" required value="'+esc(beat.genre||'Traphall')+'"><datalist id="edit-beat-genre-options">'+availableGenres().map(genre=>'<option value="'+esc(genre)+'"></option>').join('')+'</datalist></div>'+
+    '<div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="'+esc(beat.bpm??'')+'"></div>'+
+    '<div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="'+esc(beat.musical_key||'')+'"></div>'+
+    '<div class="form-field full"><label>YouTube video ID</label><input name="youtube_video_id" minlength="11" maxlength="11" pattern="[A-Za-z0-9_-]{11}" value="'+esc(beat.youtube_video_id||'')+'"></div>'+
+    '<div class="form-field full"><label>Tags (comma-separated)</label><input name="tags" maxlength="500" value="'+esc(existingTags.join(', '))+'"></div>'+
+    '<div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500" rows="3">'+esc(beat.description||'')+'</textarea></div>'+
+    '<div class="form-field"><label class="checkbox-row"><input name="is_featured" type="checkbox" '+(beat.is_featured?'checked':'')+'> Feature on homepage</label></div>'+
+    '<div class="form-field"><label class="checkbox-row"><input name="is_trending" type="checkbox" '+(beat.is_trending?'checked':'')+'> Mark trending</label></div></div>'+
+    '<h3 style="margin-top:22px">Per-beat licences &amp; terms</h3><p class="small muted">Each change creates an immutable version. Exclusive rights remain quote-only. Existing order snapshots are not edited.</p>'+
+    (offerMarkup||'<p class="muted">No active licence offers exist for this beat.</p>')+
+    '<h4>Add another licence offer</h4><div class="form-grid"><div class="form-field"><label>Tier</label><select name="new_offer_tier"><option value="">Do not add</option><option value="unlimited">Unlimited</option><option value="exclusive">Exclusive (quote only)</option><option value="free_non_profit">Free Non-Profit</option></select></div>'+
+    '<div class="form-field"><label>Name</label><input name="new_offer_name" maxlength="80"></div>'+
+    '<div class="form-field"><label>Price (USD; blank for quote)</label><input name="new_offer_price" type="number" min="0" step="0.01"></div>'+
+    '<div class="form-field"><label class="checkbox-row"><input name="new_offer_quote" type="checkbox"> Quote required</label></div>'+
+    '<div class="form-field full"><label>Terms for the new tier</label><textarea name="new_offer_terms" minlength="20" maxlength="12000" rows="4"></textarea></div>'+
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat &amp; licence versions</button></div></div></form>');
 }
 
 async function saveBeatEdits(form) {
-  if (!state.isAdmin) throw new Error('Administrator access is required.');
-  const fd = new FormData(form);
-  const beatId = String(fd.get('id') || '');
-  const title = String(fd.get('title') || '').trim();
-  const bpmRaw = String(fd.get('bpm') || '').trim();
-  const bpm = bpmRaw ? Number(bpmRaw) : null;
-  if (title.length < 2) throw new Error('Beat title must contain at least two characters.');
-  if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) throw new Error('BPM must be a whole number between 40 and 240.');
-  const beat = state.adminBeats.find(item => item.id === beatId) || state.catalog.beats.find(item => item.id === beatId);
-  if (!beat) throw new Error('Beat not found in the administrator inventory. Refresh and try again.');
-  const licences = beat.beat_licenses || [];
-  const prices = [];
-  for (const licence of licences) {
-    if (!licence.is_active) continue;
-    const field = licence.license_code === 'basic' ? 'basic_price' : licence.license_code === 'premium' ? 'premium_price' : null;
-    if (!field) continue;
-    const value = Number(fd.get(field));
-    if (!Number.isFinite(value) || value < 0.99 || Math.round(value * 100) % 100 !== 99) {
-      throw new Error(licence.license_name + ' price must be positive and end in .99.');
-    }
-    prices.push({ license_id: licence.id, price_cents: Math.round(value * 100) });
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const fd=new FormData(form);
+  const beatId=String(fd.get('id')||'');
+  const title=String(fd.get('title')||'').trim();
+  const genre=String(fd.get('genre')||'').trim();
+  const bpmRaw=String(fd.get('bpm')||'').trim();
+  const bpm=bpmRaw?Number(bpmRaw):null;
+  if(title.length<2||title.length>120)throw new Error('Beat title must contain 2–120 characters.');
+  if(genre.length<2||genre.length>40)throw new Error('Genre must contain 2–40 characters.');
+  if(bpm!==null&&(!Number.isInteger(bpm)||bpm<40||bpm>240))throw new Error('BPM must be a whole number between 40 and 240.');
+  const prices=[];
+  for(const card of qsa('[data-licence-offer]',form)){
+    const id=card.dataset.licenceOffer;
+    const quote=card.querySelector('[name="offer_quote_'+CSS.escape(id)+'"]')?.checked===true;
+    const raw=String(card.querySelector('[name="offer_price_'+CSS.escape(id)+'"]')?.value||'').trim();
+    const price=quote?null:Math.round(Number(raw)*100);
+    if(!quote&&(!Number.isSafeInteger(price)||price<0))throw new Error('Enter a valid price or mark this tier as quote-only.');
+    const terms=String(card.querySelector('[name="offer_terms_'+CSS.escape(id)+'"]')?.value||'').trim();
+    if(terms.length<20)throw new Error('Every active licence needs at least 20 characters of terms.');
+    const formats=qsa('[name="offer_format_'+CSS.escape(id)+'"]:checked',card).map(input=>input.value);
+    if(!formats.length)throw new Error('Select at least one delivery format for every active licence.');
+    prices.push({license_id:id,price_cents:price,is_quote_only:quote,name:String(card.querySelector('[name="offer_name_'+CSS.escape(id)+'"]')?.value||'').trim(),terms_text:terms,formats});
   }
-  const genre = String(fd.get('genre') || '').trim();
-  if (genre.length < 2 || genre.length > 40) throw new Error('Genre must contain between 2 and 40 characters.');
-  await api('/api/admin/beats/' + encodeURIComponent(beatId), {
-    method: 'PUT',
-    body: JSON.stringify({
-      title,
-      featured_artist: String(fd.get('featured_artist') || '').trim(),
-      genre,
-      bpm,
-      musical_key: String(fd.get('musical_key') || '').trim(),
-      description: String(fd.get('description') || '').trim(),
-      is_featured: fd.has('featured'),
-      prices
-    })
-  });
+  const newTier=String(fd.get('new_offer_tier')||'');
+  const offers=[];
+  if(newTier){
+    const terms=String(fd.get('new_offer_terms')||'').trim();
+    if(terms.length<20)throw new Error('Provide full terms of at least 20 characters for the new licence tier.');
+    const quote=fd.get('new_offer_quote')==='on'||newTier==='exclusive';
+    const raw=String(fd.get('new_offer_price')||'').trim();
+    const price=quote?null:Math.round(Number(raw)*100);
+    if(!quote&&(!Number.isSafeInteger(price)||price<0))throw new Error('Enter a valid price or mark the new tier as quote-only.');
+    offers.push({tier_code:newTier,name:String(fd.get('new_offer_name')||newTier.replaceAll('_',' ')).trim(),price_cents:price,is_quote_only:quote,terms_text:terms,formats:['mp3',...(newTier==='unlimited'?['wav']:[])]});
+  }
+  const body={
+    title,genre,bpm,
+    featured_artist:String(fd.get('featured_artist')||'').trim(),
+    collaborator:String(fd.get('collaborator')||'').trim(),
+    musical_key:String(fd.get('musical_key')||'').trim(),
+    description:String(fd.get('description')||'').trim(),
+    youtube_video_id:String(fd.get('youtube_video_id')||'').trim(),
+    tags:String(fd.get('tags')||'').split(',').map(item=>item.trim()).filter(Boolean),
+    is_featured:fd.get('is_featured')==='on',
+    is_trending:fd.get('is_trending')==='on',
+    prices,offers
+  };
+  await api('/api/admin/beats/'+encodeURIComponent(beatId),{method:'PUT',body:JSON.stringify(body)});
   closeModal();
   await refreshCatalog();
   await loadAdminTab();
   renderPage();
-  toast('Beat details and prices updated in D1.', 'success');
+  toast('Beat metadata and versioned licence offers saved.','success');
+}
+
+async function setBeatExclusive(beatId,sold) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const reason=String(window.prompt(sold?'Reason for marking exclusive rights sold:':'Reason for changing the exclusive sold state:')||'').trim();
+  if(sold&&reason.length<5)throw new Error('Enter a reason of at least 5 characters.');
+  await api('/api/admin/beats/'+encodeURIComponent(beatId)+'/exclusive',{method:'POST',body:JSON.stringify({sold,reason})});
+  await loadAdminTab();
+  toast(sold?'Exclusive rights locked as sold.':'Exclusive sold lock cleared.','success');
+}
+
+async function archiveBeat(beatId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const reason=String(window.prompt('Reason for archiving this beat (minimum 5 characters):')||'').trim();
+  if(reason.length<5)throw new Error('Enter an archive reason of at least 5 characters.');
+  await api('/api/admin/beats/'+encodeURIComponent(beatId)+'/archive',{method:'POST',body:JSON.stringify({reason})});
+  await refreshCatalog();
+  await loadAdminTab();
+  renderPage();
+  toast('Beat archived. Historical orders and licence records were preserved.','success');
 }
 
 async function setBeatVisibility(beatId, published) {
@@ -2502,16 +2884,36 @@ async function reviewProfileChange(requestId, approve) {
 
 async function updateProfile(form) {
   if (!state.user) throw new Error('Sign in to update your profile.');
-  const country = String(new FormData(form).get('country') || '').trim();
+  const fd = new FormData(form);
+  const legalName = String(fd.get('full_name') || '').trim();
+  const displayName = String(fd.get('display_name') || '').trim() || legalName;
+  const phone = String(fd.get('phone') || '').trim();
+  const country = String(fd.get('country') || 'Zimbabwe').trim() || 'Zimbabwe';
+  const billing = {
+    billing_name: String(fd.get('billing_name') || '').trim(),
+    company: String(fd.get('company') || '').trim(),
+    address_line1: String(fd.get('address_line1') || '').trim(),
+    address_line2: String(fd.get('address_line2') || '').trim(),
+    city: String(fd.get('city') || '').trim(),
+    province: String(fd.get('province') || '').trim(),
+    postal_code: String(fd.get('postal_code') || '').trim(),
+    country,
+    tax_id: String(fd.get('tax_id') || '').trim()
+  };
+  if (legalName.length < 2 || legalName.length > 120) throw new Error('Full legal name must contain 2–120 characters.');
+  if (displayName.length < 2 || displayName.length > 100) throw new Error('Display name must contain 2–100 characters.');
+  if (phone && (phone.length < 7 || phone.length > 32)) throw new Error('Enter a valid phone number.');
   if (country.length > 80) throw new Error('Country must be 80 characters or fewer.');
   const result = await api('/api/auth/profile', {
     method: 'PUT',
-    body: JSON.stringify({ country })
+    body: JSON.stringify({ full_name: legalName, display_name: displayName, phone, country, billing })
   });
   state.profile = { ...(state.profile || {}), ...(result.user || {}), is_verified: Boolean(result.user?.email_verified) };
+  state.user = { ...state.user, full_name: result.user?.full_name || legalName, display_name: result.user?.display_name || displayName };
   const status = $('#profile-status');
-  if (status) status.textContent = 'Your country preference has been updated. Identity details remain locked.';
-  toast('Country preference saved.', 'success');
+  if (status) status.textContent = 'Profile and billing information saved.';
+  toast('Your profile has been updated.', 'success');
+  renderPage();
 }
 
 function flipBusinessCard() {
@@ -3058,6 +3460,47 @@ document.addEventListener('click', async event => {
     else if(action==='select-bulk') chooseBulk(button.dataset.pack);
     else if(action==='confirm-bulk') await handleBulkConfirm();
     else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
+    else if(action==='admin-edit-user') await openAdminUserEditor(button.dataset.user);
+    else if(action==='admin-toggle-user-status') await toggleAdminUserStatus(button.dataset.user,button.dataset.status);
+    else if(action==='admin-user-password-reset') await sendAdminPasswordReset(button.dataset.user);
+    else if(action==='admin-download-document') await downloadAdminDocument(button.dataset.type,button.dataset.document);
+    else if(action==='admin-reissue-document') await reissueAdminDocument(button.dataset.type,button.dataset.document);
+    else if(action==='account-download-receipt') await downloadAccountReceipt(button.dataset.order);
+    else if(action==='account-download-license') await downloadAccountLicence(button.dataset.order,button.dataset.item);
+    else if(action==='account-store-filter') {
+      const filter=button.dataset.filter;
+      if(!['favorites','liked'].includes(filter))throw new Error('That account catalogue view is unavailable.');
+      state.listFilter=filter;
+      state.route='/store';
+      history.pushState({},'','/store');
+      renderPage();
+    }
+    else if(action==='admin-move-order-review') {
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/review',{method:'POST',body:JSON.stringify({})});
+      await loadAdminTab();
+      toast('Order moved to administrator approval review.','success');
+    }
+    else if(action==='admin-verify-payment') {
+      const note=String(window.prompt('Verification audit note: identify the EcoCash/PayPal/Western Union source you checked and the matching amount/reference.')||'').trim();
+      if(note.length<5)throw new Error('Enter a verification note of at least 5 characters.');
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/verify-payment',{method:'POST',body:JSON.stringify({note})});
+      await loadAdminTab();
+      toast('Payment verification recorded. The order is ready for approval review.','success');
+    }
+    else if(action==='admin-investigate-order') {
+      const note=String(window.prompt('Investigation reason (minimum 5 characters):')||'').trim();
+      if(note.length<5)throw new Error('Enter an investigation reason of at least 5 characters.');
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/investigate',{method:'POST',body:JSON.stringify({note})});
+      await loadAdminTab();
+      toast('Order flagged and audit logged.','success');
+    }
+    else if(action==='admin-refund-order') {
+      const note=String(window.prompt('Enter the external refund reference or refund reason. Only use this after the funds have actually been returned:')||'').trim();
+      if(note.length<5)throw new Error('Enter a refund reference or reason of at least 5 characters.');
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/refund',{method:'POST',body:JSON.stringify({reason:note})});
+      await loadAdminTab();
+      toast('Refund status recorded. This action does not send funds to the customer.','success',6500);
+    }
     else if(action==='request-profile-change') openProfileChangeRequest();
     else if(action==='admin-review-profile-change') await reviewProfileChange(button.dataset.request,button.dataset.approve==='true');
     else if(action==='remove-admin-file') removeAdminFile(button.dataset.file);
@@ -3071,6 +3514,8 @@ document.addEventListener('click', async event => {
     }
     else if(action==='feature-beat') { if(!state.isAdmin) throw new Error('Administrator access is required.'); await api('/api/admin/beats/' + encodeURIComponent(button.dataset.beat) + '/feature',{method:'POST',body:JSON.stringify({featured:button.dataset.featured!=='true'})}); await refreshCatalog(); await loadAdminTab(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
+    else if(action==='beat-exclusive') await setBeatExclusive(button.dataset.beat,button.dataset.sold!=='true');
+    else if(action==='beat-archive') await archiveBeat(button.dataset.beat);
     else if(action==='sync-youtube') await syncYoutube();
     else if(action==='clear-youtube-draft') {state.youtubeDraft=null;state.youtubeDraftError=null;renderPage();}
     else if(action==='download-ticket') await downloadTicket(button.dataset.order);
@@ -3143,6 +3588,15 @@ document.addEventListener('submit', async event=>{
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
     if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
     if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
+    if(form.id==='admin-user-form') {
+      event.preventDefault();
+      if(form.dataset.submitting==='true')return;
+      form.dataset.submitting='true';
+      const btn=form.querySelector('[type=submit]');
+      if(btn){btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving…';}
+      try{await saveAdminUser(form);}
+      finally{form.dataset.submitting='false';if(btn?.isConnected){btn.disabled=false;btn.classList.remove('is-loading');btn.removeAttribute('aria-busy');btn.textContent='Save user changes';}}
+    }
     if(form.id==='profile-change-request-form') {event.preventDefault();if(!form.reportValidity())return;const btn=form.querySelector('[type=submit]');try{await submitProfileChangeRequest(form);}finally{if(btn?.isConnected)btn.disabled=false;}}
     if(form.id==='youtube-lookup-form') {event.preventDefault();if(!form.reportValidity())return;await lookupYoutubeVideo(form);}
     if(form.id==='youtube-save-draft-form') {event.preventDefault();if(!form.reportValidity())return;await saveYoutubeDraft(form);}

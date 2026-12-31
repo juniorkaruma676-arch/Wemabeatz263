@@ -65,6 +65,23 @@ function randomHex(bytes = 2) {
   return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), value => value.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
+function normalizeBillingAddress(value, country) {
+  if (value == null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    throw Object.assign(new Error('Billing information must be a valid object.'), { status: 400 });
+  }
+  const fields = ['billing_name','company','address_line1','address_line2','city','province','postal_code','country','tax_id'];
+  const output = {};
+  for (const field of fields) {
+    const text = String(value[field] ?? '').trim();
+    const max = field.startsWith('address_') ? 180 : field === 'tax_id' ? 80 : 120;
+    if (text.length > max) throw Object.assign(new Error('Billing ' + field.replaceAll('_',' ') + ' is too long.'), { status: 400 });
+    if (text) output[field] = text;
+  }
+  if (!output.country) output.country = country || 'Zimbabwe';
+  return output;
+}
+
 function passwordPolicyError(value) {
   const password = String(value || '');
   if (password.length < 10 || password.length > 256) return 'Use a password with at least 10 characters (maximum 256).';
@@ -167,11 +184,13 @@ function sanitizedUser(user) {
     id: user.id,
     email: user.email,
     full_name: user.full_name,
+    display_name: user.display_name || user.full_name,
     role: user.role,
     member_code: user.member_code,
     email_verified: Boolean(user.email_verified),
     country: user.country || 'Zimbabwe',
     phone: user.phone || null,
+    billing: user.billing || {},
     username: user.username || null,
     avatar_url: user.avatar_url || null,
     artist_name: user.artist_name || null
@@ -206,18 +225,27 @@ function clearOauthCookie() {
 
 async function onRegister(request, env) {
   assertSameOrigin(request, env);
-  const body = await readJson(request, 16000);
-  const fullName = String(body.full_name || body.name || '').trim();
+  const body = await readJson(request, 20000);
+  const fullName = String(body.full_name || body.legal_name || body.name || '').trim();
+  const displayName = String(body.display_name || '').trim() || fullName;
   const email = String(body.email || '').trim().toLowerCase();
   const password = String(body.password || '');
   const termsAccepted = body.terms_accepted === true || body.accepted_terms === true || body.terms === true;
   const termsVersion = String(body.terms_version || '').trim();
-  if (fullName.length < 2 || fullName.length > 120) return errorJson('Enter your full name (2–120 characters).', 400);
+  if (fullName.length < 2 || fullName.length > 120) return errorJson('Enter your full legal name (2–120 characters).', 400);
+  if (displayName.length < 2 || displayName.length > 100) return errorJson('Display name must contain 2–100 characters.', 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return errorJson('Enter a valid email address.', 400);
   const passwordError = passwordPolicyError(password);
   if (passwordError) return errorJson(passwordError, 400);
   if (!termsAccepted) return errorJson('Accept the WEMABEATZ Terms and Privacy information to create an account.', 400);
   if (termsVersion !== TERMS_VERSION) return errorJson('The Terms and Privacy version has changed. Refresh the page and review the latest policy before creating your account.', 409);
+  if (!emailServiceConfigured(env)) {
+    return errorJson('Email verification is not configured. WEMABEATZ cannot create an email/password account until a verified EMAIL_FROM sender is configured. Google sign-up remains available.', 503);
+  }
+  const country = String(body.country || 'Zimbabwe').trim().slice(0, 80) || 'Zimbabwe';
+  const phone = String(body.phone || '').trim().slice(0, 32) || null;
+  const billing = normalizeBillingAddress(body.billing, country);
+  const billingJson = JSON.stringify(billing);
   await limited(request, env, 'register', email, 5, 3600);
   const existing = await env.DB.prepare('SELECT id FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
   if (existing) return errorJson('An account already exists for this email. Sign in or use Forgot password?', 409);
@@ -226,34 +254,46 @@ async function onRegister(request, env) {
   const userId = randomId();
   const memberCode = await uniqueMemberCode(env);
   const role = 'user';
-  const country = String(body.country || 'Zimbabwe').trim().slice(0, 80) || 'Zimbabwe';
-  const phone = String(body.phone || '').trim().slice(0, 32) || null;
   const now = new Date().toISOString();
   const verificationToken = randomToken(32);
   const verificationHash = await sha256Hex(verificationToken);
   const verificationExpiry = Math.floor(Date.now() / 1000) + TOKEN_LIFETIME;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO users(id, member_code, full_name, email, password_hash, password_salt, role,
-        email_verified, country, phone, must_reset_password, terms_version, terms_accepted_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, ?, ?, ?, ?)`
-    ).bind(userId, memberCode, fullName, email, passwordData.password_hash, passwordData.password_salt, role, country, phone, TERMS_VERSION, now, now, now),
+      `INSERT INTO users(id,member_code,full_name,display_name,email,password_hash,password_salt,role,
+        email_verified,country,phone,billing_json,must_reset_password,terms_version,terms_accepted_at,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?,0,?,?,?,0,?,?,?,?)`
+    ).bind(userId,memberCode,fullName,displayName,email,passwordData.password_hash,passwordData.password_salt,role,
+      country,phone,billingJson,TERMS_VERSION,now,now,now),
     env.DB.prepare(
-      'INSERT INTO auth_tokens(token_hash, user_id, purpose, expires_at) VALUES (?, ?, ?, ?)'
-    ).bind(verificationHash, userId, 'verify_email', verificationExpiry)
+      `INSERT INTO customer_profiles(user_id,legal_name,display_name,phone,country,billing_json,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?)`
+    ).bind(userId,fullName,displayName,phone,country,billingJson,now,now),
+    env.DB.prepare(
+      'INSERT INTO auth_tokens(token_hash,user_id,purpose,expires_at) VALUES(?,?,?,?)'
+    ).bind(verificationHash,userId,'verify_email',verificationExpiry),
+    env.DB.prepare(
+      `INSERT INTO agreement_acceptances(id,user_id,agreement_id,agreement_version,accepted_at,acceptance_type,metadata_json)
+       VALUES(?,?,?,?,?,'terms_privacy',?)`
+    ).bind(randomId(),userId,'terms-and-privacy',TERMS_VERSION,now,JSON.stringify({ source:'email_signup', user_agent:(request.headers.get('user-agent')||'').slice(0,300) }))
   ]);
-  const delivery = await deliverTokenEmail(env, { id: userId, full_name: fullName, email }, 'verify_email', verificationToken);
-  await auditD1(env, userId, 'auth.register', 'user', userId, { role, terms_accepted: true, terms_version: TERMS_VERSION, email_delivery_sent: delivery.sent === true });
+  const delivery = await deliverTokenEmail(env, { id:userId, full_name:fullName, email }, 'verify_email', verificationToken);
+  if (!delivery.sent) {
+    await env.DB.prepare('UPDATE auth_tokens SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL').bind(new Date().toISOString(),verificationHash).run();
+    return errorJson('The verification email could not be delivered. The verification token has been invalidated; retry after email service is restored.', 502);
+  }
+  await auditD1(env,userId,'auth.register','user',userId,{role,terms_accepted:true,terms_version:TERMS_VERSION,email_delivery_sent:true});
   return json({
-    ok: true,
-    user: sanitizedUser({ id: userId, email, full_name: fullName, role, member_code: memberCode, email_verified: false, country, phone }),
-    redirect: '/account',
-    verification_email_sent: delivery.sent === true,
-    verification_email_error: delivery.sent === true ? null : delivery.reason || 'provider_error',
-    verification_required: true,
-    terms_version: TERMS_VERSION
-  }, 201);
+    ok:true,
+    user:sanitizedUser({id:userId,email,full_name:fullName,display_name:displayName,role,member_code:memberCode,email_verified:false,country,phone}),
+    redirect:'/account',
+    verification_email_sent:true,
+    verification_email_error:null,
+    verification_required:true,
+    terms_version:TERMS_VERSION
+  },201);
 }
+
 async function onLogin(request, env) {
   assertSameOrigin(request, env);
   const body = await readJson(request, 12000);
@@ -262,23 +302,27 @@ async function onLogin(request, env) {
   if (!email || !password || email.length > 200 || password.length > 256) return errorJson('Enter your email address and password.', 400);
   await limited(request, env, 'login', email, 10, 900);
   const user = await env.DB.prepare(
-    `SELECT id, email, full_name, role, member_code, email_verified, country, phone, username,
-            avatar_url, artist_name, is_suspended, must_reset_password, password_hash, password_salt
-       FROM users WHERE email = ? COLLATE NOCASE LIMIT 1`
+    `SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,
+            avatar_url,artist_name,is_suspended,account_status,must_reset_password,password_hash,password_salt
+       FROM users WHERE email=? COLLATE NOCASE LIMIT 1`
   ).bind(email).first();
-  const valid = await verifyPassword(password, user?.password_hash, user?.password_salt);
-  if (!user) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.', 401);
-  if (user.is_suspended) return errorJson('This account is currently restricted. Contact WEMABEATZ support.', 403);
-  if (user.must_reset_password) return json({ error: 'Set a new password for your migrated account before signing in. Use Forgot password? to receive a secure reset link.', code: 'PASSWORD_RESET_REQUIRED', redirect: '/account' }, 403);
-  if (!user.password_hash || !valid) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.', 401);
-  if (!user.email_verified) return json({ error: 'Confirm your email address before signing in. Use Resend verification to receive a new link.', code: 'EMAIL_NOT_VERIFIED' }, 403);
-  const session = await createD1Session(user.id, env, request);
-  await auditD1(env, user.id, 'auth.login', 'user', user.id);
+  const valid = await verifyPassword(password,user?.password_hash,user?.password_salt);
+  if (!user) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.',401);
+  if (user.is_suspended || user.account_status === 'suspended') return errorJson('This account is currently restricted. Contact WEMABEATZ support.',403);
+  if (user.must_reset_password) return json({error:'Set a new password for your migrated account before signing in. Use Forgot password? to receive a secure reset link.',code:'PASSWORD_RESET_REQUIRED',redirect:'/account'},403);
+  if (!user.password_hash || !valid) return errorJson('Email or password was not accepted. Use Forgot password? if you need to set a new password.',401);
+  if (!user.email_verified) return json({error:'Confirm your email address before signing in. Use Resend verification to receive a new link.',code:'EMAIL_NOT_VERIFIED'},403);
+  const now = new Date().toISOString();
+  await env.DB.prepare('UPDATE users SET last_login_at=?,updated_at=? WHERE id=? AND account_status=\'active\' AND is_suspended=0')
+    .bind(now,now,user.id).run();
+  const session = await createD1Session(user.id,env,request);
+  await auditD1(env,user.id,'auth.login','user',user.id);
+  user.last_login_at = now;
   return json({
-    ok: true,
-    user: sanitizedUser(user),
-    redirect: ['admin', 'super_admin'].includes(user.role) ? '/admin' : '/account'
-  }, 200, { 'set-cookie': sessionCookie(session.token) });
+    ok:true,
+    user:sanitizedUser(user),
+    redirect:['admin','super_admin'].includes(user.role)?'/admin':'/account'
+  },200,{'set-cookie':sessionCookie(session.token)});
 }
 
 async function onLogout(request, env) {
@@ -319,22 +363,44 @@ async function onMe(request, env) {
 }
 
 async function onProfileUpdate(request, env) {
-  assertSameOrigin(request, env);
-  const current = await getD1User(request, env);
-  if (!current) return errorJson('Sign in to update your account preferences.', 401);
+  assertSameOrigin(request,env);
+  const current = await getD1User(request,env);
+  if (!current) return errorJson('Sign in to update your account profile.',401);
   if (!current.email_verified || current.must_reset_password) {
-    return errorJson('Verify your email and complete any required password reset before changing account settings.', 403);
+    return errorJson('Verify your email and complete any required password reset before changing account settings.',403);
   }
-  const body = await readJson(request, 8000);
-  const country = String(body.country || '').trim();
-  if (country.length > 80) return errorJson('Country must be 80 characters or fewer.', 400);
-  await env.DB.prepare('UPDATE users SET country = ?, updated_at = ? WHERE id = ?')
-    .bind(country || 'Zimbabwe', new Date().toISOString(), current.id).run();
+  const body = await readJson(request,12000);
+  const fullName = body.full_name === undefined && body.legal_name === undefined
+    ? current.full_name : String(body.legal_name ?? body.full_name).trim();
+  const displayName = body.display_name === undefined
+    ? (current.display_name || current.full_name) : String(body.display_name).trim();
+  const phone = body.phone === undefined ? (current.phone || null) : (String(body.phone).trim().slice(0,32) || null);
+  const country = body.country === undefined ? (current.country || 'Zimbabwe') : (String(body.country).trim().slice(0,80) || 'Zimbabwe');
+  if (fullName.length < 2 || fullName.length > 120) return errorJson('Full legal name must contain 2–120 characters.',400);
+  if (displayName.length < 2 || displayName.length > 100) return errorJson('Display name must contain 2–100 characters.',400);
+  if (phone && phone.length < 7) return errorJson('Enter a valid phone number.',400);
+  const billing = normalizeBillingAddress(body.billing === undefined ? current.billing : body.billing,country);
+  const billingJson = JSON.stringify(billing);
+  const now = new Date().toISOString();
+  const changes = { full_name:fullName, display_name:displayName, phone, country, billing };
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET full_name=?,display_name=?,phone=?,country=?,billing_json=?,updated_at=? WHERE id=?')
+      .bind(fullName,displayName,phone,country,billingJson,now,current.id),
+    env.DB.prepare(
+      `INSERT INTO customer_profiles(user_id,legal_name,display_name,phone,country,billing_json,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,?,?)
+       ON CONFLICT(user_id) DO UPDATE SET legal_name=excluded.legal_name,display_name=excluded.display_name,
+         phone=excluded.phone,country=excluded.country,billing_json=excluded.billing_json,updated_at=excluded.updated_at`
+    ).bind(current.id,fullName,displayName,phone,country,billingJson,now,now),
+    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+      .bind(randomId(),current.id,'profile.updated','user',current.id,JSON.stringify(changes))
+  ]);
   const user = await env.DB.prepare(
-    'SELECT id,email,full_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,must_reset_password FROM users WHERE id = ?'
+    `SELECT u.id,u.email,u.full_name,u.display_name,u.role,u.member_code,u.email_verified,u.country,u.phone,
+            u.username,u.avatar_url,u.artist_name,u.must_reset_password,cp.billing_json
+       FROM users u LEFT JOIN customer_profiles cp ON cp.user_id=u.id WHERE u.id=?`
   ).bind(current.id).first();
-  await auditD1(env, current.id, 'profile.country_updated', 'user', current.id);
-  return json({ ok: true, user: sanitizedUser(user) });
+  return json({ok:true,user:sanitizedUser({...user,billing:user.billing_json?JSON.parse(user.billing_json):billing})});
 }
 
 async function onVerify(request, env) {
@@ -669,8 +735,8 @@ async function onGoogleCallback(request, env) {
     'SELECT user_id FROM oauth_accounts WHERE provider = ? AND provider_user_id = ? LIMIT 1'
   ).bind('google', providerId).first();
   let user = linked
-    ? await env.DB.prepare('SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?').bind(linked.user_id).first()
-    : await env.DB.prepare('SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
+    ? await env.DB.prepare('SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,is_suspended,account_status,must_reset_password FROM users WHERE id = ?').bind(linked.user_id).first()
+    : await env.DB.prepare('SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,is_suspended,account_status,must_reset_password FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
 
   if (user && user.email.toLowerCase() !== email) {
     return redirectResponse(siteOrigin(env) + '/account?oauth=account_mismatch', [clearOauthCookie()]);
@@ -684,11 +750,11 @@ async function onGoogleCallback(request, env) {
     const memberCode = await uniqueMemberCode(env);
     const fullName = String(profile.name || email.split('@')[0]).trim().slice(0, 120);
     await env.DB.prepare(
-      `INSERT INTO users(id, member_code, full_name, email, role, email_verified, avatar_url, country, must_reset_password, terms_version, terms_accepted_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, 'Zimbabwe', 0, ?, ?)`
-    ).bind(id, memberCode, fullName, email, email === adminEmail ? 'super_admin' : 'user', profile.picture || null, TERMS_VERSION, saved.terms_accepted_at).run();
+      `INSERT INTO users(id,member_code,full_name,display_name,email,role,email_verified,avatar_url,country,must_reset_password,terms_version,terms_accepted_at,last_login_at)
+       VALUES(?,?,?,?,?,?,1,?,'Zimbabwe',0,?,?,?)`
+    ).bind(id,memberCode,fullName,fullName,email,email === adminEmail ? 'super_admin' : 'user',profile.picture || null,TERMS_VERSION,saved.terms_accepted_at,new Date().toISOString()).run();
     user = await env.DB.prepare(
-      'SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?'
+      'SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,is_suspended,account_status,must_reset_password FROM users WHERE id = ?'
     ).bind(id).first();
   } else {
     const nextRole = user.email.toLowerCase() === adminEmail ? 'super_admin' : user.role;
@@ -703,7 +769,30 @@ async function onGoogleCallback(request, env) {
     user.role = nextRole;
     user.email_verified = 1;
   }
-  if (user.is_suspended) return redirectResponse(siteOrigin(env) + '/account?oauth=suspended', [clearOauthCookie()]);
+  if (user.is_suspended || user.account_status === 'suspended') return redirectResponse(siteOrigin(env) + '/account?oauth=suspended', [clearOauthCookie()]);
+  const loginAt = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET last_login_at=?,updated_at=? WHERE id=?').bind(loginAt,loginAt,user.id),
+    env.DB.prepare(
+      `INSERT INTO customer_profiles(user_id,legal_name,display_name,phone,country,billing_json,created_at,updated_at)
+       SELECT id,full_name,COALESCE(NULLIF(trim(display_name),''),full_name),phone,country,billing_json,?,?
+         FROM users WHERE id=?
+       ON CONFLICT(user_id) DO UPDATE SET
+         legal_name=excluded.legal_name,
+         display_name=COALESCE(NULLIF(customer_profiles.display_name,''),excluded.display_name),
+         phone=COALESCE(customer_profiles.phone,excluded.phone),
+         country=COALESCE(NULLIF(customer_profiles.country,''),excluded.country),
+         updated_at=excluded.updated_at`
+    ).bind(loginAt,loginAt,user.id)
+  ]);
+  if (saved.terms_version === TERMS_VERSION && saved.terms_accepted_at) {
+    await env.DB.prepare(
+      `INSERT INTO agreement_acceptances(id,user_id,agreement_id,agreement_version,accepted_at,acceptance_type,metadata_json)
+       VALUES(?,?, 'terms-and-privacy', ?, ?, 'terms_privacy', ?)`
+    ).bind(randomId(),user.id,TERMS_VERSION,saved.terms_accepted_at,JSON.stringify({source:'google_oauth',provider:'google'})).run();
+    await env.DB.prepare('UPDATE users SET terms_version=?,terms_accepted_at=? WHERE id=?')
+      .bind(TERMS_VERSION,saved.terms_accepted_at,user.id).run();
+  }
   await env.DB.prepare(
     'INSERT OR IGNORE INTO oauth_accounts(id, user_id, provider, provider_user_id, provider_email) VALUES (?, ?, ?, ?, ?)'
   ).bind(randomId(), user.id, 'google', providerId, email).run();
