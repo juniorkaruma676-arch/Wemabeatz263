@@ -580,30 +580,44 @@ async function approveOrder(env,admin,id) {
   return json({success:true,status:'APPROVED',workflow_status:'APPROVED',receipt_number:receiptNumber,licence_number:licenceNumber,email_sent:emailSent});
 }
 
-async function rejectOrder(request, env, admin, id) {
-  const body = await readJson(request, 10000);
-  const reason = String(body.reason || body.rejection_reason || '').trim();
-  if (reason.length < 5 || reason.length > 1200) return errorJson('Enter a rejection reason between 5 and 1,200 characters.', 400);
-  const nonce = crypto.randomUUID();
-  const now = new Date().toISOString();
-  const updated = await env.DB.prepare('UPDATE orders SET status=\'rejected\',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=? WHERE id=? AND status=\'pending_approval\'')
-    .bind(reason, now, admin.id, nonce, id).run();
-  if (Number(updated.meta?.changes || 0) !== 1) return errorJson('This order is not awaiting payment review.', 409);
-  const order = await env.DB.prepare('SELECT o.id,o.order_code,o.user_id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(id).first();
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_rejected\',?,?)').bind(crypto.randomUUID(), order.user_id, id, 'Payment submission rejected', reason),
-    env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)').bind(crypto.randomUUID(), order.user_id, 'Payment needs attention', reason, '/account#inbox'),
-    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,\'order.rejected\',\'order\',?,?)').bind(crypto.randomUUID(), admin.id, id, JSON.stringify({ reason }))
-  ]);
-  let emailSent = false;
-  try {
-    const mail = orderRejectedEmail(env, { ...order, rejection_reason: reason });
-    const delivery = await sendEmail(env, { to: order.email, ...mail });
-    emailSent = delivery.sent === true;
-  } catch (error) {
-    console.error('[WEMABEATZ] Rejected order email could not be delivered:', { order_id: id, status: error?.status || 502 });
+async function rejectOrder(request,env,admin,id) {
+  const body=await readJson(request,10000);
+  const reason=String(body.reason||body.rejection_reason||'').trim();
+  if(reason.length<5||reason.length>1200)return errorJson('Enter a rejection reason between 5 and 1,200 characters.',400);
+  const payment=await env.DB.prepare('SELECT id FROM payment_transactions WHERE order_id=? ORDER BY submitted_at DESC LIMIT 1').bind(id).first();
+  const now=new Date().toISOString();
+  const updated=await env.DB.prepare(
+    "UPDATE orders SET status='rejected',workflow_status='REJECTED',payment_verification_status='REJECTED',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=?,updated_at=? WHERE id=? AND status='pending_approval' AND workflow_status='ADMIN_REVIEW' AND payment_verification_status='VERIFIED'"
+  ).bind(reason,now,admin.id,crypto.randomUUID(),now,id).run();
+  if(Number(updated.meta?.changes||0)!==1)return errorJson('This order is not awaiting verified payment review.',409);
+  const order=await env.DB.prepare('SELECT o.id,o.order_code,o.user_id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(id).first();
+  const statements=[
+    env.DB.prepare("UPDATE payment_transactions SET status='rejected' WHERE order_id=? AND status='verified'").bind(id),
+    env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_rejected\',?,?)')
+      .bind(crypto.randomUUID(),order.user_id,id,'Payment submission rejected',reason),
+    env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)')
+      .bind(crypto.randomUUID(),order.user_id,'Payment needs attention',reason,'/account#inbox'),
+    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,\'order.rejected\',\'order\',?,?)')
+      .bind(crypto.randomUUID(),admin.id,id,JSON.stringify({reason})),
+    env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),admin.id,'order.rejected','order',id,JSON.stringify({reason}))
+  ];
+  if(payment){
+    statements.push(env.DB.prepare(
+      `INSERT INTO payment_verification_records(id,payment_transaction_id,order_id,admin_id,outcome,method,audit_note,evidence_json)
+       VALUES(?,?,?,?,'rejected','manual_admin',?, '{}')`
+    ).bind(crypto.randomUUID(),payment.id,id,admin.id,reason));
   }
-  return json({ success: true, status: 'rejected', email_sent: emailSent });
+  await env.DB.batch(statements);
+  let emailSent=false;
+  try{
+    const mail=orderRejectedEmail(env,{...order,rejection_reason:reason});
+    const delivery=await sendEmail(env,{to:order.email,...mail});
+    emailSent=delivery.sent===true;
+  }catch(error){
+    console.error('[WEMABEATZ] Rejected order email could not be delivered:',{order_id:id,status:error?.status||502});
+  }
+  return json({success:true,status:'REJECTED',workflow_status:'REJECTED',email_sent:emailSent});
 }
 
 export async function onRequest({ request, env }) {
