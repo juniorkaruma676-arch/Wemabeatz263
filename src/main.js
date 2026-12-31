@@ -3342,6 +3342,33 @@ document.addEventListener('click', async event => {
     else if(action==='select-bulk') chooseBulk(button.dataset.pack);
     else if(action==='confirm-bulk') await handleBulkConfirm();
     else if(action==='admin-tab') {state.adminTab=button.dataset.tab;renderPage();}
+    else if(action==='admin-edit-user') await openAdminUserEditor(button.dataset.user);
+    else if(action==='admin-toggle-user-status') await toggleAdminUserStatus(button.dataset.user,button.dataset.status);
+    else if(action==='admin-user-password-reset') await sendAdminPasswordReset(button.dataset.user);
+    else if(action==='admin-reissue-document') await reissueAdminDocument(button.dataset.type,button.dataset.document);
+    else if(action==='account-download-receipt') await downloadAccountReceipt(button.dataset.order);
+    else if(action==='account-download-license') await downloadAccountLicence(button.dataset.order,button.dataset.item);
+    else if(action==='admin-verify-payment') {
+      const note=String(window.prompt('Verification audit note: identify the EcoCash/PayPal/Western Union source you checked and the matching amount/reference.')||'').trim();
+      if(note.length<5)throw new Error('Enter a verification note of at least 5 characters.');
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/verify-payment',{method:'POST',body:JSON.stringify({note})});
+      await loadAdminTab();
+      toast('Payment verification recorded. The order is ready for approval review.','success');
+    }
+    else if(action==='admin-investigate-order') {
+      const note=String(window.prompt('Investigation reason (minimum 5 characters):')||'').trim();
+      if(note.length<5)throw new Error('Enter an investigation reason of at least 5 characters.');
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/investigate',{method:'POST',body:JSON.stringify({note})});
+      await loadAdminTab();
+      toast('Order flagged and audit logged.','success');
+    }
+    else if(action==='admin-refund-order') {
+      const note=String(window.prompt('Enter the external refund reference or refund reason. Only use this after the funds have actually been returned:')||'').trim();
+      if(note.length<5)throw new Error('Enter a refund reference or reason of at least 5 characters.');
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/refund',{method:'POST',body:JSON.stringify({reason:note})});
+      await loadAdminTab();
+      toast('Refund status recorded. This action does not send funds to the customer.','success',6500);
+    }
     else if(action==='request-profile-change') openProfileChangeRequest();
     else if(action==='admin-review-profile-change') await reviewProfileChange(button.dataset.request,button.dataset.approve==='true');
     else if(action==='remove-admin-file') removeAdminFile(button.dataset.file);
@@ -3427,6 +3454,15 @@ document.addEventListener('submit', async event=>{
     if(form.id==='edit-beat-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Saving…';try{await saveBeatEdits(form);}finally{btn.disabled=false;btn.textContent='Save beat changes';}}
     if(form.id==='manual-proof-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Submitting proof…';try{await submitManualProof(form);}finally{btn.disabled=false;btn.textContent='Submit proof for review';}}
     if(form.id==='profile-form') {event.preventDefault();const btn=form.querySelector('[type=submit]');btn.disabled=true;try{await updateProfile(form);}finally{btn.disabled=false;}}
+    if(form.id==='admin-user-form') {
+      event.preventDefault();
+      if(form.dataset.submitting==='true')return;
+      form.dataset.submitting='true';
+      const btn=form.querySelector('[type=submit]');
+      if(btn){btn.disabled=true;btn.classList.add('is-loading');btn.setAttribute('aria-busy','true');btn.textContent='Saving…';}
+      try{await saveAdminUser(form);}
+      finally{form.dataset.submitting='false';if(btn?.isConnected){btn.disabled=false;btn.classList.remove('is-loading');btn.removeAttribute('aria-busy');btn.textContent='Save user changes';}}
+    }
     if(form.id==='profile-change-request-form') {event.preventDefault();if(!form.reportValidity())return;const btn=form.querySelector('[type=submit]');try{await submitProfileChangeRequest(form);}finally{if(btn?.isConnected)btn.disabled=false;}}
     if(form.id==='youtube-lookup-form') {event.preventDefault();if(!form.reportValidity())return;await lookupYoutubeVideo(form);}
     if(form.id==='youtube-save-draft-form') {event.preventDefault();if(!form.reportValidity())return;await saveYoutubeDraft(form);}
