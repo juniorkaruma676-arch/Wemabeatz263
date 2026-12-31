@@ -19,22 +19,38 @@ async function sha256(value) {
 }
 
 async function listDocuments(env) {
-  const [receipts, licences, acceptances, signatures, reissues] = await Promise.all([
+  const [receipts,licences,legacyLicences,acceptances,signatures,reissues]=await Promise.all([
     env.DB.prepare(
       `SELECT r.id,r.order_id,o.order_code,o.status,o.workflow_status,r.receipt_number,r.created_at AS issued_at,
               u.full_name AS buyer_name,u.email AS buyer_email,gr.status AS registry_status,
-              gr.checksum_sha256,gr.error_log
+              gr.checksum_sha256,gr.error_log,gr.payload_json,r.html_document
          FROM receipts r JOIN orders o ON o.id=r.order_id JOIN users u ON u.id=o.user_id
          LEFT JOIN generated_receipts gr ON gr.order_id=r.order_id
         ORDER BY r.created_at DESC LIMIT 300`
     ).all(),
     env.DB.prepare(
+      `SELECT g.id,g.order_id,g.order_item_id,o.order_code,o.status,o.workflow_status,
+              g.document_number,oi.beat_title,oi.license_name AS licence_name,g.agreement_version,
+              g.terms_snapshot,o.buyer_name,u.email AS buyer_email,g.status AS registry_status,
+              g.checksum_sha256,g.error_log,g.payload_json,g.issued_at
+         FROM generated_licence_documents g
+         JOIN orders o ON o.id=g.order_id
+         JOIN order_items oi ON oi.id=g.order_item_id
+         JOIN users u ON u.id=g.user_id
+        ORDER BY g.issued_at DESC LIMIT 500`
+    ).all(),
+    env.DB.prepare(
       `SELECT la.id,la.order_id,la.order_item_id,o.order_code,o.status,o.workflow_status,
-              la.licence_number AS document_number,la.licence_name,la.terms_version,la.signed_at AS issued_at,
-              la.buyer_name,u.email AS buyer_email,g.status AS registry_status,
-              g.checksum_sha256,g.error_log
-         FROM license_agreements la JOIN orders o ON o.id=la.order_id JOIN users u ON u.id=o.user_id
-         LEFT JOIN generated_licence_documents g ON g.order_id=la.order_id
+              la.licence_number AS document_number,la.licence_name,la.terms_version,
+              la.signed_at AS issued_at,la.buyer_name,u.email AS buyer_email,
+              'legacy' AS registry_status,la.html_document
+         FROM license_agreements la
+         JOIN orders o ON o.id=la.order_id
+         JOIN users u ON u.id=o.user_id
+        WHERE NOT EXISTS(
+          SELECT 1 FROM generated_licence_documents g
+           WHERE g.order_id=la.order_id AND g.order_item_id=la.order_item_id
+        )
         ORDER BY la.created_at DESC LIMIT 500`
     ).all(),
     env.DB.prepare(
@@ -48,12 +64,12 @@ async function listDocuments(env) {
     ).all()
   ]);
   return json({
-    receipts: receipts.results || [],
-    licences: licences.results || [],
-    acceptances: acceptances.results || [],
-    signatures: signatures.results || [],
-    reissues: reissues.results || []
-  }, 200, { 'cache-control': 'no-store' });
+    receipts:receipts.results||[],
+    licences:[...(licences.results||[]),...(legacyLicences.results||[])],
+    acceptances:acceptances.results||[],
+    signatures:signatures.results||[],
+    reissues:reissues.results||[]
+  },200,{'cache-control':'no-store'});
 }
 
 async function reissue(request, env, admin, type, documentId) {
