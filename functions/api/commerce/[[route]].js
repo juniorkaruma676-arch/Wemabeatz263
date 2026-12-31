@@ -328,7 +328,7 @@ async function verifyPayment(request,env,admin,id) {
   const now=new Date().toISOString();
   const batch=await env.DB.batch([
     env.DB.prepare("UPDATE payment_transactions SET status='verified',verified_at=? WHERE id=? AND status='submitted'").bind(now,payment.id),
-    env.DB.prepare("UPDATE orders SET payment_verification_status='VERIFIED',workflow_status='ADMIN_REVIEW',updated_at=? WHERE id=? AND workflow_status='PAYMENT_SUBMITTED' AND payment_verification_status='PENDING'").bind(now,id),
+    env.DB.prepare("UPDATE orders SET payment_verification_status='VERIFIED',workflow_status='PAYMENT_VERIFIED',updated_at=? WHERE id=? AND workflow_status='PAYMENT_SUBMITTED' AND payment_verification_status='PENDING'").bind(now,id),
     env.DB.prepare(
       `INSERT INTO payment_verification_records(id,payment_transaction_id,order_id,admin_id,outcome,method,audit_note,evidence_json)
        VALUES(?,?,?,?,'verified','manual_admin',?,?)`
@@ -341,6 +341,21 @@ async function verifyPayment(request,env,admin,id) {
       .bind(crypto.randomUUID(),admin.id,'payment.verified','order',id,JSON.stringify({payment_verification_status:'VERIFIED',note,reference:payment.reference}))
   ]);
   if(Number(batch[0]?.meta?.changes||0)!==1||Number(batch[1]?.meta?.changes||0)!==1)return errorJson('The payment verification transition was already handled by another administrator.',409);
+  return json({ok:true,workflow_status:'PAYMENT_VERIFIED',payment_verification_status:'VERIFIED'});
+}
+
+async function movePaymentToAdminReview(env,admin,id) {
+  const now=new Date().toISOString();
+  const result=await env.DB.prepare(
+    "UPDATE orders SET workflow_status='ADMIN_REVIEW',updated_at=? WHERE id=? AND workflow_status='PAYMENT_VERIFIED' AND payment_verification_status='VERIFIED' AND status='pending_approval'"
+  ).bind(now,id).run();
+  if(Number(result.meta?.changes||0)!==1)return errorJson('Only a verified payment can move into administrator approval review.',409);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),admin.id,'payment.moved_to_admin_review','order',id,'{}'),
+    env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),admin.id,'payment.moved_to_admin_review','order',id,JSON.stringify({workflow_status:'ADMIN_REVIEW'}))
+  ]);
   return json({ok:true,workflow_status:'ADMIN_REVIEW',payment_verification_status:'VERIFIED'});
 }
 
@@ -596,7 +611,7 @@ async function rejectOrder(request,env,admin,id) {
   const nonce=crypto.randomUUID();
   const now=new Date().toISOString();
   const updated=await env.DB.prepare(
-    "UPDATE orders SET status='rejected',workflow_status='REJECTED',payment_verification_status='REJECTED',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=?,updated_at=? WHERE id=? AND status='pending_approval' AND workflow_status IN ('PAYMENT_SUBMITTED','ADMIN_REVIEW') AND payment_verification_status IN ('PENDING','VERIFIED')"
+    "UPDATE orders SET status='rejected',workflow_status='REJECTED',payment_verification_status='REJECTED',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=?,updated_at=? WHERE id=? AND status='pending_approval' AND workflow_status IN ('PAYMENT_SUBMITTED','PAYMENT_VERIFIED','ADMIN_REVIEW') AND payment_verification_status IN ('PENDING','VERIFIED')"
   ).bind(reason,now,admin.id,nonce,now,id).run();
   if(Number(updated.meta?.changes||0)!==1)return errorJson('This order is not awaiting payment review.',409);
   const order=await env.DB.prepare('SELECT o.id,o.order_code,o.user_id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(id).first();
@@ -648,6 +663,8 @@ export async function onRequest({ request, env }) {
     }
     const verify = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/verify-payment$/i);
     if (verify && method === 'POST') return await verifyPayment(request,env,await requireD1Admin(request,env),verify[1]);
+    const review = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/review$/i);
+    if (review && method === 'POST') return await movePaymentToAdminReview(env,await requireD1Admin(request,env),review[1]);
     const investigate = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/investigate$/i);
     if (investigate && method === 'POST') return await updateOrderInvestigation(request,env,await requireD1Admin(request,env),investigate[1]);
     const refund = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/refund$/i);
