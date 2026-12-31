@@ -90,8 +90,8 @@ async function createOrder(request, env) {
     if (!Number.isSafeInteger(price)||price<0) return errorJson('The selected licence has an invalid price.',409);
     if (!String(row.terms_text||'').trim()) return errorJson('The selected licence terms are not configured.',503);
     const version=await env.DB.prepare(
-      'SELECT id,version_tag FROM licence_versions WHERE beat_license_id=? ORDER BY effective_from DESC LIMIT 1'
-    ).bind(row.license_id).first();
+      'SELECT id,version_tag FROM licence_versions WHERE beat_licence_offer_id=? OR beat_license_id=? ORDER BY effective_from DESC LIMIT 1'
+    ).bind(row.license_id,row.license_id).first();
     items.push({...row,price_cents:price,terms_text:String(row.terms_text),
       terms_version:String(row.terms_version||termsVersion),
       licence_version_id:version?.id||null,
