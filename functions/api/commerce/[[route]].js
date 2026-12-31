@@ -584,15 +584,16 @@ async function rejectOrder(request,env,admin,id) {
   const body=await readJson(request,10000);
   const reason=String(body.reason||body.rejection_reason||'').trim();
   if(reason.length<5||reason.length>1200)return errorJson('Enter a rejection reason between 5 and 1,200 characters.',400);
-  const payment=await env.DB.prepare('SELECT id FROM payment_transactions WHERE order_id=? ORDER BY submitted_at DESC LIMIT 1').bind(id).first();
+  const payment=await env.DB.prepare('SELECT id,status FROM payment_transactions WHERE order_id=? ORDER BY submitted_at DESC LIMIT 1').bind(id).first();
+  const nonce=crypto.randomUUID();
   const now=new Date().toISOString();
   const updated=await env.DB.prepare(
-    "UPDATE orders SET status='rejected',workflow_status='REJECTED',payment_verification_status='REJECTED',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=?,updated_at=? WHERE id=? AND status='pending_approval' AND workflow_status='ADMIN_REVIEW' AND payment_verification_status='VERIFIED'"
-  ).bind(reason,now,admin.id,crypto.randomUUID(),now,id).run();
-  if(Number(updated.meta?.changes||0)!==1)return errorJson('This order is not awaiting verified payment review.',409);
+    "UPDATE orders SET status='rejected',workflow_status='REJECTED',payment_verification_status='REJECTED',rejection_reason=?,rejected_at=?,approved_by=?,approval_nonce=?,updated_at=? WHERE id=? AND status='pending_approval' AND workflow_status IN ('PAYMENT_SUBMITTED','ADMIN_REVIEW') AND payment_verification_status IN ('PENDING','VERIFIED')"
+  ).bind(reason,now,admin.id,nonce,now,id).run();
+  if(Number(updated.meta?.changes||0)!==1)return errorJson('This order is not awaiting payment review.',409);
   const order=await env.DB.prepare('SELECT o.id,o.order_code,o.user_id,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(id).first();
   const statements=[
-    env.DB.prepare("UPDATE payment_transactions SET status='rejected' WHERE order_id=? AND status='verified'").bind(id),
+    env.DB.prepare("UPDATE payment_transactions SET status='rejected' WHERE order_id=? AND status IN ('submitted','verified')").bind(id),
     env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_rejected\',?,?)')
       .bind(crypto.randomUUID(),order.user_id,id,'Payment submission rejected',reason),
     env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)')
