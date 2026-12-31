@@ -2033,6 +2033,8 @@ async function loadAdminTab() {
       '</p><p class="small muted">Media: ' + (beat.has_mp3 ? 'MP3 ready' : 'MP3 missing') + ' · ' + (beat.has_wav ? 'WAV ready' : 'WAV missing') + ' · ' + (beat.has_stems ? 'Stems ready' : 'No stems') + '</p></div><div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="edit-beat" data-beat="' + esc(beat.id) + '">Edit details</button><button class="btn btn-sm btn-ghost" data-action="attach-beat-media" data-beat="' + esc(beat.id) + '" data-title="' + esc(beat.title) + '" data-has-mp3="' + String(Boolean(beat.has_mp3)) + '" data-has-wav="' + String(Boolean(beat.has_wav)) + '" data-premium="' + String((beat.beat_licenses || []).some(license => license.is_active && license.license_code === 'premium')) + '">Attach / replace media</button>' +
       (beat.status === 'published' ? '<button class="btn btn-sm btn-ghost" data-action="feature-beat" data-beat="' + esc(beat.id) + '" data-featured="' + String(Boolean(beat.is_featured)) + '">' + (beat.is_featured ? 'Remove feature' : 'Feature') + '</button><button class="btn btn-sm btn-ghost" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="false">Unpublish</button>' :
       '<button class="btn btn-sm btn-primary" data-action="beat-visibility" data-beat="' + esc(beat.id) + '" data-published="true">Publish</button>') +
+      '<button class="btn btn-sm btn-ghost" data-action="beat-exclusive" data-beat="' + esc(beat.id) + '" data-sold="' + String(Boolean(beat.exclusive_sold)) + '">' + (beat.exclusive_sold ? 'Exclusive sold · locked' : 'Mark exclusive sold') + '</button>' +
+      '<button class="btn btn-sm btn-ghost" data-action="beat-archive" data-beat="' + esc(beat.id) + '">Archive</button>' +
       '</div></div></article>'
     ).join('') || '<p class="muted">No beats are currently recorded in D1.</p>';
   }
@@ -2677,6 +2679,26 @@ async function saveBeatEdits(form) {
   await loadAdminTab();
   renderPage();
   toast('Beat metadata and versioned licence offers saved.','success');
+}
+
+async function setBeatExclusive(beatId,sold) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const reason=String(window.prompt(sold?'Reason for marking exclusive rights sold:':'Reason for changing the exclusive sold state:')||'').trim();
+  if(sold&&reason.length<5)throw new Error('Enter a reason of at least 5 characters.');
+  await api('/api/admin/beats/'+encodeURIComponent(beatId)+'/exclusive',{method:'POST',body:JSON.stringify({sold,reason})});
+  await loadAdminTab();
+  toast(sold?'Exclusive rights locked as sold.':'Exclusive sold lock cleared.','success');
+}
+
+async function archiveBeat(beatId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const reason=String(window.prompt('Reason for archiving this beat (minimum 5 characters):')||'').trim();
+  if(reason.length<5)throw new Error('Enter an archive reason of at least 5 characters.');
+  await api('/api/admin/beats/'+encodeURIComponent(beatId)+'/archive',{method:'POST',body:JSON.stringify({reason})});
+  await refreshCatalog();
+  await loadAdminTab();
+  renderPage();
+  toast('Beat archived. Historical orders and licence records were preserved.','success');
 }
 
 async function setBeatVisibility(beatId, published) {
@@ -3443,6 +3465,8 @@ document.addEventListener('click', async event => {
     }
     else if(action==='feature-beat') { if(!state.isAdmin) throw new Error('Administrator access is required.'); await api('/api/admin/beats/' + encodeURIComponent(button.dataset.beat) + '/feature',{method:'POST',body:JSON.stringify({featured:button.dataset.featured!=='true'})}); await refreshCatalog(); await loadAdminTab(); renderPage(); toast('Homepage feature setting updated.','success'); }
     else if(action==='beat-visibility') await setBeatVisibility(button.dataset.beat,button.dataset.published==='true');
+    else if(action==='beat-exclusive') await setBeatExclusive(button.dataset.beat,button.dataset.sold!=='true');
+    else if(action==='beat-archive') await archiveBeat(button.dataset.beat);
     else if(action==='sync-youtube') await syncYoutube();
     else if(action==='clear-youtube-draft') {state.youtubeDraft=null;state.youtubeDraftError=null;renderPage();}
     else if(action==='download-ticket') await downloadTicket(button.dataset.order);
