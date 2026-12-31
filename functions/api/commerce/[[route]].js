@@ -634,16 +634,15 @@ export async function onRequest({ request, env }) {
     const payment = path.match(/^\/api\/commerce\/orders\/([0-9a-f-]{36})\/payment$/i);
     if (payment && method === 'POST') return await submitPayment(request, env, payment[1]);
     if (path === '/api/commerce/admin/orders' && method === 'GET') {
-      await requireD1Admin(request, env);
-      const orders = await env.DB.prepare('SELECT o.id,o.order_code,o.status,o.payment_method,o.customer_reference,o.total_cents,o.buyer_name,o.buyer_signature_name,o.created_at,o.submitted_at,o.rejection_reason,u.email AS buyer_email,u.full_name AS account_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY CASE o.status WHEN \'pending_approval\' THEN 0 ELSE 1 END,o.created_at DESC LIMIT 200').all();
-      const items = await env.DB.prepare('SELECT order_id,beat_title,license_name,unit_price_cents FROM order_items ORDER BY rowid').all();
-      const grouped = new Map();
-      for (const item of items.results || []) {
-        if (!grouped.has(item.order_id)) grouped.set(item.order_id, []);
-        grouped.get(item.order_id).push(item);
-      }
-      return json({ orders: (orders.results || []).map(order => ({ ...order, items: grouped.get(order.id) || [] })) });
+      await requireD1Admin(request,env);
+      return await adminOrders(env,new URL(request.url).searchParams.get('q')||'');
     }
+    const verify = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/verify-payment$/i);
+    if (verify && method === 'POST') return await verifyPayment(request,env,await requireD1Admin(request,env),verify[1]);
+    const investigate = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/investigate$/i);
+    if (investigate && method === 'POST') return await updateOrderInvestigation(request,env,await requireD1Admin(request,env),investigate[1]);
+    const refund = path.match(/^\/api\/commerce\/admin\/orders\/([0-9a-f-]{36})\/refund$/i);
+    if (refund && method === 'POST') return await refundOrder(request,env,await requireD1Admin(request,env),refund[1]);
     if (path === '/api/commerce/admin/payment-instructions' && method === 'PUT') {
       const admin = await requireD1Admin(request, env);
       const body = await readJson(request, 12000);
