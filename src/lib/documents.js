@@ -97,7 +97,8 @@ export async function downloadPurchaseTicket(order) {
 
 export async function downloadLicenceAgreement(licence) {
   const approved = licence?.order?.status === 'approved' || ['APPROVED','COMPLETED'].includes(licence?.order?.workflow_status);
-  if (!approved || licence?.order?.payment_verification_status !== 'VERIFIED' || !licence?.order?.ticket_code || !licence?.terms_snapshot) {
+  const ticketCode = licence?.order?.receipt_number || licence?.order?.ticket_code;
+  if (!approved || licence?.order?.payment_verification_status !== 'VERIFIED' || !ticketCode || !licence?.terms_snapshot) {
     throw new Error('A licence agreement is available only after server-side payment verification and order approval.');
   }
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
@@ -110,7 +111,7 @@ export async function downloadLicenceAgreement(licence) {
   doc.setFont('times', 'bold'); doc.setFontSize(12); doc.text('PURCHASE AND LICENCE RECORD', 16, y); y += 9;
   doc.setFont('times', 'normal'); doc.setFontSize(10);
   const summary = [
-    `Ticket: ${licence.ticketCode}`,
+    `Receipt: ${ticketCode}`,
     `Order: ${licence.order.order_code}`,
     `Beat: ${licence.beat_title}`,
     `Licence: ${licence.license_name} (version ${licence.terms_version})`,
@@ -136,5 +137,5 @@ export async function downloadLicenceAgreement(licence) {
   doc.setFont('times', 'normal'); doc.setFontSize(8); doc.text('Producer electronic signatory', 112, y + 8);
   if (y > 266) { doc.addPage(); y = 22; }
   doc.setFontSize(8); doc.setTextColor(110, 105, 98); doc.text('This document records the specific licence version accepted for the paid order above. It does not alter rights that are not expressly granted in the licence terms.', 16, Math.max(y + 18, 278), { maxWidth: 178 });
-  doc.save(`${licence.ticketCode}-WEMABEATZ-licence.pdf`);
+  doc.save(`${ticketCode}-WEMABEATZ-licence.pdf`);
 }
