@@ -218,12 +218,55 @@ export async function onRequest({ request, env }) {
         const premium = await env.DB.prepare("SELECT COUNT(*) AS count FROM beat_licenses WHERE beat_id=? AND is_active=1 AND license_code='premium'").bind(beatId).first();
         if (Number(premium?.count || 0) && !types.has('wav')) return errorJson('Attach the Premium WAV master before publishing this beat.', 409);
       }
-      await env.DB.prepare('UPDATE beats SET status=?,updated_at=? WHERE id=?')
-        .bind(publish ? 'published' : 'draft', new Date().toISOString(), beatId).run();
-      await env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
-        .bind(crypto.randomUUID(), admin.id, publish ? 'beat.published' : 'beat.unpublished', 'beat', beatId, '{}').run();
+      const now=new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare('UPDATE beats SET status=?,workflow_status=?,updated_at=? WHERE id=?')
+          .bind(publish?'published':'draft',publish?'published':'draft',now,beatId),
+        env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,publish?'beat.published':'beat.unpublished','beat',beatId,'{}'),
+        env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,publish?'beat.published':'beat.unpublished','beat',beatId,JSON.stringify({status:publish?'published':'draft'}))
+      ]);
       return json({ ok: true, status: publish ? 'published' : 'draft' });
     }
+    if (request.method === 'POST' && action === 'exclusive') {
+      const body=await readJson(request,6000);
+      const sold=body.sold===true;
+      const reason=safeText(body.reason,500,'Exclusive sale reason');
+      if(sold&&!reason)return errorJson('Add an audit reason for marking exclusive rights sold.',400);
+      if(!sold){
+        const history=await env.DB.prepare(
+          `SELECT COUNT(*) AS count FROM order_items oi JOIN orders o ON o.id=oi.order_id
+           WHERE oi.beat_id=? AND oi.exclusive_rights=1 AND o.status='approved'`
+        ).bind(beatId).first();
+        if(Number(history?.count||0)>0)return errorJson('This beat has a historical approved exclusive order. Its sold lock cannot be removed.',409);
+      }
+      const now=new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare('UPDATE beats SET exclusive_sold=?,updated_at=? WHERE id=?').bind(sold?1:0,now,beatId),
+        env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,'beat.exclusive_sold_changed','beat',beatId,JSON.stringify({exclusive_sold:sold,reason})),
+        env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,'beat.exclusive_sold_changed','beat',beatId,JSON.stringify({exclusive_sold:sold,reason}))
+      ]);
+      return json({ok:true,exclusive_sold:sold});
+    }
+
+    if (request.method === 'POST' && action === 'archive') {
+      const body=await readJson(request,6000);
+      const reason=safeText(body.reason||'Archived by administrator',500,'Archive reason',true);
+      const linked=await env.DB.prepare('SELECT COUNT(*) AS count FROM order_items WHERE beat_id=?').bind(beatId).first();
+      const now=new Date().toISOString();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE beats SET status='archived',workflow_status='archived',updated_at=? WHERE id=?").bind(now,beatId),
+        env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,'beat.archived','beat',beatId,JSON.stringify({reason,historical_order_items:Number(linked?.count||0)})),
+        env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,'beat.archived','beat',beatId,JSON.stringify({reason,historical_order_items:Number(linked?.count||0)}))
+      ]);
+      return json({ok:true,status:'archived',historical_order_items:Number(linked?.count||0)});
+    }
+
     return errorJson('Administrator beat action not found.', 404);
   } catch (error) {
     const status = Number(error?.status) || 500;
