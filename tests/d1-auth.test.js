@@ -78,10 +78,12 @@ test('D1 auth health endpoint exposes only secret-presence booleans and probes D
     assert.ok(source.includes(key), 'Missing safe health flag: ' + key);
   }
   assert.match(source, /let d1 = false/);
-  assert.match(source, /site_url: siteUrl === 'https:\/\/wemabeatz263\.pages\.dev'/);
+  assert.match(source, /site_url: validSiteUrl/);
+  assert.match(source, /google_client_id: googleClientId \|\| null/);
+  assert.match(source, /google_redirect_uri: validSiteUrl \? siteUrl \+ '\/api\/auth\/callback' : null/);
   assert.doesNotMatch(source, /d1:\s*'ok'/);
   assert.doesNotMatch(source, /google_client_secret:\s*env\.GOOGLE_CLIENT_SECRET/);
-  assert.doesNotMatch(source, /google_client_id:\s*env\.GOOGLE_CLIENT_ID/);
+  assert.doesNotMatch(source, /google_client_secret:\s*env\.GOOGLE_CLIENT_SECRET/);
 });
 
 test('D1 auth contract marks successful register/login and reports explicit authentication state', async () => {
