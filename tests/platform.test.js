@@ -207,8 +207,10 @@ test('legacy download route is retired and the D1 R2 storage route checks approv
   const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
   assert.match(legacy, /, 410/);
   assert.match(legacy, /POST \/api\/storage\/sign-download/);
-  assert.match(storage, /async function signDownload\(request, env, user\)/);
-  assert.match(storage, /row\.status !== 'approved'/);
+  assert.match(storage, /async function signDownload\(request,\s*env,\s*user\)/);
+  assert.match(storage, /row\.status==='approved'/);
+  assert.match(storage, /row\.payment_verification_status==='VERIFIED'/);
+  assert.match(storage, /\['APPROVED','COMPLETED'\]\.includes\(row\.workflow_status\)/);
   assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
   assert.match(storage, /presignedUrl\(env, 'GET', row\.object_key/);
 });
@@ -249,7 +251,7 @@ test('D1 admin inventory editing supports drafts, publish prerequisites and feat
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
   const endpoint = await readFile(join(root, 'functions/api/admin/beats/[[route]].js'), 'utf8');
   const migration = await readFile(join(root, 'migrations/0006_d1_admin_inventory_collaboration.sql'), 'utf8');
-  assert.match(main, /state\.adminBeats\.find\(item=>item\.id===beatId\) \|\| state\.catalog\.beats\.find/);
+  assert.match(main, /state\.adminBeats\.find\(item=>item\.id===beatId\)\s*\|\|\s*state\.catalog\.beats\.find/);
   assert.match(main, /state\.adminTab === 'beats'/);
   assert.match(main, /data-action="feature-beat"/);
   assert.match(main, /api\('\/api\/admin\/beats\//);
@@ -1092,7 +1094,7 @@ test('Admin file selection survives SPA form redraws and cleans up preview URLs'
 test('Premium stems downloads use the private R2 route and D1 buyer authorization', async () => {
   const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
   const main = await readFile(join(root, 'src/main.js'), 'utf8');
-  assert.match(storage, /\['mp3', 'wav', 'stems'\]/);
+  assert.match(storage, /!\['mp3','wav','stems'\]\.includes\(mediaType\)/);
   assert.match(storage, /requireD1User\(request, env\)/);
   assert.match(storage, /order_item_media/);
   assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
