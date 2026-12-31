@@ -958,7 +958,7 @@ function adminPanel() {
   if (state.adminTab === 'overview') return `<div class="admin-kpis"><div class="kpi"><strong>${state.catalog.beats.length}</strong><span>Published/manual beats</span></div><div class="kpi"><strong>${state.catalog.youtube.length}</strong><span>YouTube imports</span></div><div class="kpi"><strong>Administrator</strong><span>Access status</span></div></div><div class="panel" style="padding:22px;margin-top:18px"><h3>Quick actions</h3><div class="hero-ctas"><button class="btn btn-primary" data-action="admin-tab" data-tab="beats">Upload a beat</button><button class="btn btn-ghost" data-action="sync-youtube">Sync YouTube now</button><button class="btn btn-ghost" data-action="admin-tab" data-tab="orders">Review orders</button></div><p class="small muted">YouTube imports can display as previews automatically. A video must be linked to a saleable beat and supplied with licensed master files before the buy option is enabled.</p></div>`;
   if (state.adminTab === 'beats') return `<div class="form-card"><h2>Publish a manual beat</h2><form id="admin-beat-form"><div class="form-grid"><div class="form-field"><label>Beat title *</label><input name="title" required maxlength="120"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120"></div><div class="form-field"><label>Link YouTube video ID (optional)</label><input name="youtube_video_id" maxlength="40" placeholder="e.g. dQw4w9WgXcQ"></div><div class="form-field"><label for="admin-beat-genre">Beat genre (select or type a new one) *</label><input id="admin-beat-genre" name="genre" list="beat-genre-options" maxlength="40" value="Traphall" required><datalist id="beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240"></div><div class="form-field"><label>Key</label><input name="musical_key" maxlength="20"></div><div class="form-field"><label>Feature on homepage</label><select name="featured"><option value="false">No</option><option value="true">Yes</option></select></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500"></textarea></div>${adminFileField('cover','Cover artwork *','image/*,.jpg,.jpeg,.png,.webp',true,'JPEG, PNG or WebP · max 8 MiB')}${adminFileField('preview','Audio preview *','audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg',true,'MP3, WAV, FLAC, M4A, AAC or OGG · max 35 MiB')}${adminFileField('master_mp3','Master MP3 (required for sale) *','audio/mpeg,.mp3',true,'Private saleable master · max 100 MiB')}${adminFileField('master_wav','Master WAV (optional · enables Premium licence)','audio/wav,audio/x-wav,.wav',false,'Private WAV master · max 100 MiB')}${adminFileField('stems','Trackout stems ZIP (optional · Premium only)','.zip,.rar,.7z,application/zip,application/x-zip-compressed,application/vnd.rar,application/x-rar-compressed,application/x-7z-compressed',false,'Private trackout archive · max 100 MiB · requires a Premium WAV master')}<div class="form-field"><label>Basic licence price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="29.99"></div><div class="form-field"><label>Premium licence price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="49.99"></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Upload and publish beat</button><p class="form-help" id="admin-upload-status">Selected files remain attached to this form. Files larger than 6 MiB use resumable TUS transfers with automatic retries. WAV enables Premium, and stems are delivered only with Premium.</p><div id="admin-upload-progress" class="admin-upload-progress" hidden><progress id="admin-upload-progress-bar" max="100" value="0"></progress><p id="admin-upload-progress-label" aria-live="polite"></p><button type="button" class="btn btn-sm btn-ghost" data-action="cancel-admin-upload" hidden>Cancel upload</button></div></div></div></form></div><section class="panel" style="padding:22px;margin-top:18px"><h2>Existing catalogue</h2><p class="small muted">Edit beat information and licence prices, feature a release, or unpublish a beat. Unpublishing preserves the files and all historic customer licences.</p><div id="admin-beat-inventory" class="muted small">Loading beat inventory…</div></section>`;
   if (state.adminTab === 'youtube') return youtubeAdminPanel();
-  if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders</h2><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
+  if (state.adminTab === 'orders') return `<div class="panel" style="padding:22px"><h2>Orders &amp; approval queue</h2><form id="admin-orders-search" class="form-grid"><div class="form-field full"><label for="admin-orders-query">Search order, receipt, customer or beat</label><input id="admin-orders-query" name="q" maxlength="120" placeholder="Order number, receipt number, email or beat"></div><div class="form-field full"><button class="btn btn-primary" type="submit">Search orders</button></div></form><div id="admin-orders" class="muted small">Loading order records…</div></div>`;
   if (state.adminTab === 'identity') return `<div class="panel" style="padding:22px"><h2>Identity change requests</h2><p class="small muted">Prior values are captured by PostgreSQL. Approve or reject a reviewed correction to apply it and record the audit event. Email changes need a separate verified Auth flow.</p><div id="admin-identity-requests" class="muted small">Loading identity requests…</div></div>`;
   if (state.adminTab === 'collabs') return `<div class="panel" style="padding:22px"><h2>Collaboration enquiries</h2><div id="admin-collabs" class="muted small">Loading customer enquiries…</div></div>`;
   if (state.adminTab === 'licenses') return `<div class="panel" style="padding:22px"><h2>Licence templates</h2><p class="muted small">Set the exact terms and commercial permissions before publishing a licence. A paid order stores an immutable snapshot.</p><div id="admin-licenses">Loading licence templates…</div></div>`;
@@ -2037,30 +2037,50 @@ async function loadAdminTab() {
     ).join('') || '<p class="muted">No beats are currently recorded in D1.</p>';
   }
   if (state.adminTab === 'orders') {
-    let orders = [];
-    let loadError = null;
+    let orders=[];
+    let loadError=null;
     try {
-      const result = await api('/api/commerce/admin/orders');
-      orders = result.orders || [];
-    } catch (error) { loadError = error; }
-    const host = $('#admin-orders');
-    if (host) host.innerHTML = loadError
-      ? 'Unable to load D1 orders: ' + esc(loadError.message)
-      : orders.map(order => {
-          const itemMarkup = (order.items || []).map(item =>
-            '<div class="purchased-item"><strong>' + esc(item.beat_title) + ' · ' + esc(item.license_name) + '</strong></div>'
-          ).join('');
-          const proof = order.proof_object_key
-            ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="' + esc(order.id) + '">View payment proof</button>'
+      const query=String($('#admin-orders-query')?.value||'').trim();
+      const result=await api('/api/commerce/admin/orders'+(query?'?q='+encodeURIComponent(query):''));
+      orders=result.orders||[];
+    } catch(error) { loadError=error; }
+    const host=$('#admin-orders');
+    if(host){
+      host.innerHTML=loadError?'Unable to load D1 orders: '+esc(loadError.message):
+        orders.map(order=>{
+          const items=(order.items||[]).map(item=>'<div class="purchased-item"><strong>'+esc(item.beat_title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+money(item.unit_price_cents)+' · '+esc(item.license_code||'')+' · '+esc(item.terms_version||'')+'</p></div>').join('');
+          const pending=order.workflow_status==='PAYMENT_SUBMITTED'&&order.payment_verification_status==='PENDING';
+          const verified=order.payment_verification_status==='VERIFIED'&&order.workflow_status==='ADMIN_REVIEW';
+          const proof=order.proof_object_key
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="'+esc(order.id)+'">View payment proof</button>'
             : '<span class="small muted">Payment proof not uploaded</span>';
-          const review = order.status === 'pending_approval'
-            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="' + esc(order.id) + '" data-approve="true">Confirm Payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="' + esc(order.id) + '" data-approve="false">Reject proof</button></div>'
+          const review=pending
+            ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-verify-payment" data-order="'+esc(order.id)+'">Verify payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject submission</button></div>'
+            : verified
+              ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="true">Approve order &amp; issue documents</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject order</button></div>'
+              : '';
+          const investigation=order.workflow_status!=='REFUNDED'&&order.workflow_status!=='CANCELLED'
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-investigate-order" data-order="'+esc(order.id)+'">Flag / investigate</button>'
             : '';
-          return '<article class="order-card"><strong>' + esc(order.order_code) + '</strong><p class="small muted">' +
-            date(order.created_at) + ' · ' + money(order.total_cents) + ' · ' + esc(order.status) + ' · ' + esc(order.buyer_email || 'Customer') +
-            '</p><p class="small">Method: ' + esc(order.payment_method || 'Not submitted') + ' · Reference: ' + esc(order.customer_reference || 'Not supplied') + '</p>' +
-            proof + '<div class="small muted" style="margin-top:12px">' + itemMarkup + '</div>' + review + '</article>';
-        }).join('') || '<p class="muted">No D1 orders have been placed.</p>';
+          const refund=['APPROVED','COMPLETED'].includes(order.workflow_status)
+            ? '<button class="btn btn-sm btn-ghost" data-action="admin-refund-order" data-order="'+esc(order.id)+'">Mark refunded</button>'
+            : '';
+          return '<article class="order-card"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>'+esc(order.order_code)+'</strong><span class="status-pill">'+esc(order.workflow_status||order.status)+'</span></div>'+
+            '<p class="small muted">'+date(order.created_at)+' · '+money(order.total_cents)+' '+esc(order.currency||'USD')+' · '+esc(order.buyer_email||'Customer')+'</p>'+
+            '<p class="small">Payment method: '+esc(order.payment_method||'Not submitted')+' · Reference: '+esc(order.customer_reference||'Not supplied')+' · Payment verification: '+esc(order.payment_verification_status||'NOT_SUBMITTED')+'</p>'+
+            '<p class="small muted">Approval: '+esc(order.workflow_status||order.status)+' · Documents: '+esc(order.document_status||'NOT_ISSUED')+
+            (order.receipt_number?' · Receipt '+esc(order.receipt_number):'')+(order.investigation_flag?' · FLAGGED: '+esc(order.investigation_note||'Review required'):'')+'</p>'+
+            proof+'<div class="small muted" style="margin-top:12px">'+items+'</div><div class="hero-ctas">'+review+investigation+refund+'</div></article>';
+        }).join('')||'<p class="muted">No D1 orders match the search.</p>';
+      const searchForm=$('#admin-orders-search');
+      if(searchForm&&!searchForm.dataset.wired){
+        searchForm.dataset.wired='true';
+        searchForm.addEventListener('submit',event=>{
+          event.preventDefault();
+          loadAdminTab().catch(error=>toast(error.message||'Order search failed.','error'));
+        });
+      }
+    }
   }
   if (state.adminTab === 'identity') {
     let data = [];
