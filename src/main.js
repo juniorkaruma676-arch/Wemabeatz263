@@ -2585,57 +2585,98 @@ async function submitCollab(form) {
 
 
 function editBeat(beatId) {
-  const beat=state.adminBeats.find(item=>item.id===beatId) || state.catalog.beats.find(item=>item.id===beatId);
-  if(!beat) return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
-  const licenses=beat.licenses || (beat.beat_licenses||[]).filter(l=>l.is_active).map(l=>({id:l.id,code:l.license_code,price_cents:l.price_cents,name:l.license_code}));
-  const basic=licenses.find(l=>l.code==='basic');
-  const premium=licenses.find(l=>l.code==='premium');
-  showModal(`Edit ${esc(beat.title)}`, `<form id="edit-beat-form"><input type="hidden" name="id" value="${esc(beat.id)}"><div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required maxlength="120" value="${esc(beat.title)}"></div><div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="${esc(beat.featured_artist||'')}"></div><div class="form-field"><label for="edit-beat-genre">Beat genre (select or type a new one)</label><input id="edit-beat-genre" name="genre" list="edit-beat-genre-options" maxlength="40" required value="${esc(beat.genre||'Traphall')}"><datalist id="edit-beat-genre-options">${availableGenres().map(genre=>`<option value="${esc(genre)}"></option>`).join('')}</datalist></div><div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="${esc(beat.bpm??'')}"></div><div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="${esc(beat.musical_key||'')}"></div><div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500">${esc(beat.description||'')}</textarea></div><div class="form-field"><label>Basic price (USD)</label><input name="basic_price" type="number" min="0.99" step="0.01" value="${basic?(basic.price_cents/100).toFixed(2):'29.99'}" ${basic?'':'disabled'}></div><div class="form-field"><label>Premium price (USD)</label><input name="premium_price" type="number" min="0.99" step="0.01" value="${premium?(premium.price_cents/100).toFixed(2):'49.99'}" ${premium?'':'disabled'}></div><div class="form-field full"><label class="checkbox-row"><input name="featured" type="checkbox" ${beat.is_featured?'checked':''}> Feature this beat on the homepage</label><p class="small muted">This edit keeps its existing URL and original uploaded files. Use a new upload to replace the cover/audio masters.</p></div><div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat changes</button></div></div></form>`);
+  const beat=state.adminBeats.find(item=>item.id===beatId)||state.catalog.beats.find(item=>item.id===beatId);
+  if(!beat)return toast('This beat is not in the current admin inventory. Refresh and try again.','warning');
+  const offers=(beat.beat_licenses||[]).filter(item=>item.is_active);
+  const offerMarkup=offers.map(offer=>{
+    const quote=Boolean(offer.is_quote_only);
+    const formats=offer.formats||[];
+    return '<section class="panel licence-offer-editor" data-licence-offer="'+esc(offer.id)+'" style="padding:14px;margin:10px 0">'+
+      '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(offer.name||offer.license_name)+'</strong><span class="status-pill">'+esc(offer.license_code)+'</span></div>'+
+      '<div class="form-grid"><div class="form-field"><label>Licence name</label><input name="offer_name_'+esc(offer.id)+'" maxlength="80" value="'+esc(offer.name||offer.license_name)+'"></div>'+
+      '<div class="form-field"><label>Price (USD)</label><input name="offer_price_'+esc(offer.id)+'" type="number" min="0" step="0.01" value="'+(quote?'':((Number(offer.price_cents||0)/100).toFixed(2)))+'" '+(quote?'disabled':'')+'></div>'+
+      '<div class="form-field full"><label class="checkbox-row"><input name="offer_quote_'+esc(offer.id)+'" type="checkbox" '+(quote?'checked':'')+'> Quote required / not directly purchasable</label></div>'+
+      '<div class="form-field full"><label>Licence terms</label><textarea name="offer_terms_'+esc(offer.id)+'" minlength="20" maxlength="12000" rows="5" required>'+esc(offer.terms_text||'')+'</textarea></div>'+
+      '<div class="form-field full"><span class="small muted">Delivered formats</span><div class="hero-ctas">'+['mp3','wav','stems','trackouts'].map(format=>'<label class="checkbox-row"><input type="checkbox" name="offer_format_'+esc(offer.id)+'" value="'+format+'" '+(formats.includes(format)?'checked':'')+'> '+format.toUpperCase()+'</label>').join('')+'</div></div></div></section>';
+  }).join('');
+  const existingTags=Array.isArray(beat.tags)?beat.tags:JSON.parse(beat.tags_json||'[]');
+  showModal('Edit '+esc(beat.title),
+    '<form id="edit-beat-form"><input type="hidden" name="id" value="'+esc(beat.id)+'">'+
+    '<div class="form-grid"><div class="form-field full"><label>Beat title *</label><input name="title" required minlength="2" maxlength="120" value="'+esc(beat.title)+'"></div>'+
+    '<div class="form-field"><label>Producer</label><input value="'+esc(beat.producer||'Prod.Wemabeatz')+'" readonly></div>'+
+    '<div class="form-field"><label>Featured artist</label><input name="featured_artist" maxlength="120" value="'+esc(beat.featured_artist||'')+'"></div>'+
+    '<div class="form-field"><label>Collaborator</label><input name="collaborator" maxlength="160" value="'+esc(beat.collaborator||'')+'"></div>'+
+    '<div class="form-field"><label>Genre</label><input name="genre" list="edit-beat-genre-options" maxlength="40" required value="'+esc(beat.genre||'Traphall')+'"><datalist id="edit-beat-genre-options">'+availableGenres().map(genre=>'<option value="'+esc(genre)+'"></option>').join('')+'</datalist></div>'+
+    '<div class="form-field"><label>BPM</label><input name="bpm" type="number" min="40" max="240" value="'+esc(beat.bpm??'')+'"></div>'+
+    '<div class="form-field"><label>Musical key</label><input name="musical_key" maxlength="20" value="'+esc(beat.musical_key||'')+'"></div>'+
+    '<div class="form-field full"><label>YouTube video ID</label><input name="youtube_video_id" minlength="11" maxlength="11" pattern="[A-Za-z0-9_-]{11}" value="'+esc(beat.youtube_video_id||'')+'"></div>'+
+    '<div class="form-field full"><label>Tags (comma-separated)</label><input name="tags" maxlength="500" value="'+esc(existingTags.join(', '))+'"></div>'+
+    '<div class="form-field full"><label>Description</label><textarea name="description" maxlength="1500" rows="3">'+esc(beat.description||'')+'</textarea></div>'+
+    '<div class="form-field"><label class="checkbox-row"><input name="is_featured" type="checkbox" '+(beat.is_featured?'checked':'')+'> Feature on homepage</label></div>'+
+    '<div class="form-field"><label class="checkbox-row"><input name="is_trending" type="checkbox" '+(beat.is_trending?'checked':'')+'> Mark trending</label></div></div>'+
+    '<h3 style="margin-top:22px">Per-beat licences &amp; terms</h3><p class="small muted">Each change creates an immutable version. Exclusive rights remain quote-only. Existing order snapshots are not edited.</p>'+
+    (offerMarkup||'<p class="muted">No active licence offers exist for this beat.</p>')+
+    '<h4>Add another licence offer</h4><div class="form-grid"><div class="form-field"><label>Tier</label><select name="new_offer_tier"><option value="">Do not add</option><option value="unlimited">Unlimited</option><option value="exclusive">Exclusive (quote only)</option><option value="free_non_profit">Free Non-Profit</option></select></div>'+
+    '<div class="form-field"><label>Name</label><input name="new_offer_name" maxlength="80"></div>'+
+    '<div class="form-field"><label>Price (USD; blank for quote)</label><input name="new_offer_price" type="number" min="0" step="0.01"></div>'+
+    '<div class="form-field"><label class="checkbox-row"><input name="new_offer_quote" type="checkbox"> Quote required</label></div>'+
+    '<div class="form-field full"><label>Terms for the new tier</label><textarea name="new_offer_terms" minlength="20" maxlength="12000" rows="4"></textarea></div>'+
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save beat &amp; licence versions</button></div></div></form>');
 }
 
 async function saveBeatEdits(form) {
-  if (!state.isAdmin) throw new Error('Administrator access is required.');
-  const fd = new FormData(form);
-  const beatId = String(fd.get('id') || '');
-  const title = String(fd.get('title') || '').trim();
-  const bpmRaw = String(fd.get('bpm') || '').trim();
-  const bpm = bpmRaw ? Number(bpmRaw) : null;
-  if (title.length < 2) throw new Error('Beat title must contain at least two characters.');
-  if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) throw new Error('BPM must be a whole number between 40 and 240.');
-  const beat = state.adminBeats.find(item => item.id === beatId) || state.catalog.beats.find(item => item.id === beatId);
-  if (!beat) throw new Error('Beat not found in the administrator inventory. Refresh and try again.');
-  const licences = beat.beat_licenses || [];
-  const prices = [];
-  for (const licence of licences) {
-    if (!licence.is_active) continue;
-    const field = licence.license_code === 'basic' ? 'basic_price' : licence.license_code === 'premium' ? 'premium_price' : null;
-    if (!field) continue;
-    const value = Number(fd.get(field));
-    if (!Number.isFinite(value) || value < 0.99 || Math.round(value * 100) % 100 !== 99) {
-      throw new Error(licence.license_name + ' price must be positive and end in .99.');
-    }
-    prices.push({ license_id: licence.id, price_cents: Math.round(value * 100) });
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const fd=new FormData(form);
+  const beatId=String(fd.get('id')||'');
+  const title=String(fd.get('title')||'').trim();
+  const genre=String(fd.get('genre')||'').trim();
+  const bpmRaw=String(fd.get('bpm')||'').trim();
+  const bpm=bpmRaw?Number(bpmRaw):null;
+  if(title.length<2||title.length>120)throw new Error('Beat title must contain 2–120 characters.');
+  if(genre.length<2||genre.length>40)throw new Error('Genre must contain 2–40 characters.');
+  if(bpm!==null&&(!Number.isInteger(bpm)||bpm<40||bpm>240))throw new Error('BPM must be a whole number between 40 and 240.');
+  const prices=[];
+  for(const card of qsa('[data-licence-offer]',form)){
+    const id=card.dataset.licenceOffer;
+    const quote=card.querySelector('[name="offer_quote_'+CSS.escape(id)+'"]')?.checked===true;
+    const raw=String(card.querySelector('[name="offer_price_'+CSS.escape(id)+'"]')?.value||'').trim();
+    const price=quote?null:Math.round(Number(raw)*100);
+    if(!quote&&(!Number.isSafeInteger(price)||price<0))throw new Error('Enter a valid price or mark this tier as quote-only.');
+    const terms=String(card.querySelector('[name="offer_terms_'+CSS.escape(id)+'"]')?.value||'').trim();
+    if(terms.length<20)throw new Error('Every active licence needs at least 20 characters of terms.');
+    const formats=qsa('[name="offer_format_'+CSS.escape(id)+'"]:checked',card).map(input=>input.value);
+    if(!formats.length)throw new Error('Select at least one delivery format for every active licence.');
+    prices.push({license_id:id,price_cents:price,is_quote_only:quote,name:String(card.querySelector('[name="offer_name_'+CSS.escape(id)+'"]')?.value||'').trim(),terms_text:terms,formats});
   }
-  const genre = String(fd.get('genre') || '').trim();
-  if (genre.length < 2 || genre.length > 40) throw new Error('Genre must contain between 2 and 40 characters.');
-  await api('/api/admin/beats/' + encodeURIComponent(beatId), {
-    method: 'PUT',
-    body: JSON.stringify({
-      title,
-      featured_artist: String(fd.get('featured_artist') || '').trim(),
-      genre,
-      bpm,
-      musical_key: String(fd.get('musical_key') || '').trim(),
-      description: String(fd.get('description') || '').trim(),
-      is_featured: fd.has('featured'),
-      prices
-    })
-  });
+  const newTier=String(fd.get('new_offer_tier')||'');
+  const offers=[];
+  if(newTier){
+    const terms=String(fd.get('new_offer_terms')||'').trim();
+    if(terms.length<20)throw new Error('Provide full terms of at least 20 characters for the new licence tier.');
+    const quote=fd.get('new_offer_quote')==='on'||newTier==='exclusive';
+    const raw=String(fd.get('new_offer_price')||'').trim();
+    const price=quote?null:Math.round(Number(raw)*100);
+    if(!quote&&(!Number.isSafeInteger(price)||price<0))throw new Error('Enter a valid price or mark the new tier as quote-only.');
+    offers.push({tier_code:newTier,name:String(fd.get('new_offer_name')||newTier.replaceAll('_',' ')).trim(),price_cents:price,is_quote_only:quote,terms_text:terms,formats:['mp3',...(newTier==='unlimited'?['wav']:[])]});
+  }
+  const body={
+    title,genre,bpm,
+    featured_artist:String(fd.get('featured_artist')||'').trim(),
+    collaborator:String(fd.get('collaborator')||'').trim(),
+    musical_key:String(fd.get('musical_key')||'').trim(),
+    description:String(fd.get('description')||'').trim(),
+    youtube_video_id:String(fd.get('youtube_video_id')||'').trim(),
+    tags:String(fd.get('tags')||'').split(',').map(item=>item.trim()).filter(Boolean),
+    is_featured:fd.get('is_featured')==='on',
+    is_trending:fd.get('is_trending')==='on',
+    prices,offers
+  };
+  await api('/api/admin/beats/'+encodeURIComponent(beatId),{method:'PUT',body:JSON.stringify(body)});
   closeModal();
   await refreshCatalog();
   await loadAdminTab();
   renderPage();
-  toast('Beat details and prices updated in D1.', 'success');
+  toast('Beat metadata and versioned licence offers saved.','success');
 }
 
 async function setBeatVisibility(beatId, published) {
