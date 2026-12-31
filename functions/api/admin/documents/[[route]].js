@@ -119,6 +119,55 @@ async function reissue(request, env, admin, type, documentId) {
     return json({ ok:true, document_type:type, reissue_id:reissueId, document_number:number, checksum_sha256:checksum });
   }
 
+  const generatedLicence=await env.DB.prepare(
+    `SELECT g.id,g.order_id,g.order_item_id,g.user_id,g.document_number,g.agreement_version,
+            g.terms_snapshot,g.payload_json,g.status,o.order_code,o.workflow_status,o.status AS order_status,
+            o.buyer_name,o.buyer_signature_name
+       FROM generated_licence_documents g JOIN orders o ON o.id=g.order_id
+      WHERE g.id=? LIMIT 1`
+  ).bind(documentId).first();
+  if(generatedLicence){
+    if(generatedLicence.order_status!=='approved'||!['APPROVED','COMPLETED'].includes(generatedLicence.workflow_status)) {
+      return errorJson('A licence agreement can only be reissued for an approved, verified order.',409);
+    }
+    const oldPayload=JSON.parse(generatedLicence.payload_json||'{}');
+    const oldHtml=String(oldPayload.html_document||'');
+    if(!oldHtml)return errorJson('The original licence PDF source is missing. It cannot be safely reissued.',409);
+    const number=await nextNumber(env,'licence',year);
+    const html=oldHtml.replaceAll(generatedLicence.document_number,number);
+    const checksum=await sha256(html);
+    const snapshot={
+      original_document_id:generatedLicence.id,
+      original_document_number:generatedLicence.document_number,
+      document_number:number,
+      order_code:generatedLicence.order_code,
+      agreement_version:generatedLicence.agreement_version,
+      terms_snapshot:generatedLicence.terms_snapshot,
+      payload:oldPayload,
+      html_document:html,
+      reissued_at:now
+    };
+    const reissueId=crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO generated_document_reissues(
+          id,document_type,original_document_id,order_id,order_item_id,user_id,reissue_number,original_version,
+          immutable_snapshot_json,storage_provider,checksum_sha256,status,issued_at
+         ) VALUES(?,'licence',?,?,?,?,?,?,?,'database_html',?,'issued',?)`
+      ).bind(reissueId,generatedLicence.id,generatedLicence.order_id,generatedLicence.order_item_id,generatedLicence.user_id,
+        number,generatedLicence.agreement_version,JSON.stringify(snapshot),checksum,now),
+      env.DB.prepare(
+        'INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)'
+      ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','order',generatedLicence.order_id,
+        JSON.stringify({source_document_id:generatedLicence.id,new_document_number:number,agreement_version:generatedLicence.agreement_version,checksum})),
+      env.DB.prepare(
+        'INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)'
+      ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','licence_document',generatedLicence.id,
+        JSON.stringify({new_document_number:number,agreement_version:generatedLicence.agreement_version,checksum}))
+    ]);
+    return json({ok:true,document_type:'licence',reissue_id:reissueId,document_number:number,checksum_sha256:checksum});
+  }
+
   const source = await env.DB.prepare(
     `SELECT la.id,la.order_id,la.order_item_id,la.licence_number,la.licence_name,
             la.terms_version,la.terms_snapshot,la.buyer_name,la.buyer_signature_name,
