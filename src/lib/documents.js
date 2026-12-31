@@ -50,7 +50,11 @@ function addWrapped(doc, text, x, y, width, lineHeight = 6) {
 }
 
 export async function downloadPurchaseTicket(order) {
-  if (order.status !== 'paid' || !order.ticket_code) throw new Error('A ticket is available only after the payment is confirmed.');
+  const approved = order?.status === 'approved' || ['APPROVED','COMPLETED'].includes(order?.workflow_status);
+  const ticketCode = order?.receipt_number || order?.ticket_code;
+  if (!approved || order?.payment_verification_status !== 'VERIFIED' || !ticketCode) {
+    throw new Error('A receipt is available only after server-side payment verification and order approval.');
+  }
   const doc = new jsPDF({ unit: 'mm', format: 'a5' });
   const logo = await imageData('/assets/brand-logo.webp');
   doc.setFillColor(8, 8, 7); doc.rect(0, 0, 148, 210, 'F');
@@ -60,13 +64,13 @@ export async function downloadPurchaseTicket(order) {
   doc.setDrawColor(216, 173, 85); doc.line(12, 44, 136, 44);
   doc.setTextColor(82, 213, 138); doc.setFontSize(13); doc.text('PAYMENT CONFIRMED', 12, 57);
   doc.setTextColor(242, 236, 220); doc.setFontSize(8); doc.setFont('helvetica', 'normal'); doc.text('OFFICIAL PURCHASE TICKET', 12, 64);
-  doc.setFont('courier', 'bold'); doc.setTextColor(240, 209, 140); doc.setFontSize(14); doc.text(order.ticket_code, 12, 77);
+  doc.setFont('courier', 'bold'); doc.setTextColor(240, 209, 140); doc.setFontSize(14); doc.text(ticketCode, 12, 77);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(210, 205, 194);
   let y = 91;
   const rows = [
     ['Customer', order.customer_name || 'Verified customer'],
     ['Order reference', order.order_code],
-    ['Date issued', date(order.paid_at || order.created_at)],
+    ['Date issued', date(order.approved_at || order.paid_at || order.created_at)],
     ['Payment reference', order.payment_reference || 'Recorded in account'],
     ['Payment method', order.payment_method || '—'],
     ['Total', money(order.total_cents)]
@@ -88,11 +92,14 @@ export async function downloadPurchaseTicket(order) {
   if (y > 184) { doc.addPage(); doc.setFillColor(8,8,7); doc.rect(0,0,148,210,'F'); y = 20; }
   doc.setFontSize(7); doc.setTextColor(145, 139, 128);
   doc.text('Keep this ticket with your licence agreement. It is a purchase record, not a payment-card or wallet credential.', 12, Math.max(y + 4, 194), { maxWidth: 124 });
-  doc.save(`${order.ticket_code}-WEMABEATZ-ticket.pdf`);
+  doc.save(`${ticketCode}-WEMABEATZ-ticket.pdf`);
 }
 
 export async function downloadLicenceAgreement(licence) {
-  if (!licence?.order?.ticket_code) throw new Error('The signed agreement is not available yet.');
+  const approved = licence?.order?.status === 'approved' || ['APPROVED','COMPLETED'].includes(licence?.order?.workflow_status);
+  if (!approved || licence?.order?.payment_verification_status !== 'VERIFIED' || !licence?.order?.ticket_code || !licence?.terms_snapshot) {
+    throw new Error('A licence agreement is available only after server-side payment verification and order approval.');
+  }
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const logo = await imageData('/assets/brand-logo.webp');
   doc.addImage(logo, 'PNG', 16, 12, 23, 23);
@@ -103,7 +110,7 @@ export async function downloadLicenceAgreement(licence) {
   doc.setFont('times', 'bold'); doc.setFontSize(12); doc.text('PURCHASE AND LICENCE RECORD', 16, y); y += 9;
   doc.setFont('times', 'normal'); doc.setFontSize(10);
   const summary = [
-    `Ticket: ${licence.order.ticket_code}`,
+    `Ticket: ${licence.ticketCode}`,
     `Order: ${licence.order.order_code}`,
     `Beat: ${licence.beat_title}`,
     `Licence: ${licence.license_name} (version ${licence.terms_version})`,
@@ -129,5 +136,5 @@ export async function downloadLicenceAgreement(licence) {
   doc.setFont('times', 'normal'); doc.setFontSize(8); doc.text('Producer electronic signatory', 112, y + 8);
   if (y > 266) { doc.addPage(); y = 22; }
   doc.setFontSize(8); doc.setTextColor(110, 105, 98); doc.text('This document records the specific licence version accepted for the paid order above. It does not alter rights that are not expressly granted in the licence terms.', 16, Math.max(y + 18, 278), { maxWidth: 178 });
-  doc.save(`${licence.order.ticket_code}-WEMABEATZ-licence.pdf`);
+  doc.save(`${licence.ticketCode}-WEMABEATZ-licence.pdf`);
 }
