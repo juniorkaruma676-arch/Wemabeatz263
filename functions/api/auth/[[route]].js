@@ -735,8 +735,8 @@ async function onGoogleCallback(request, env) {
     'SELECT user_id FROM oauth_accounts WHERE provider = ? AND provider_user_id = ? LIMIT 1'
   ).bind('google', providerId).first();
   let user = linked
-    ? await env.DB.prepare('SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?').bind(linked.user_id).first()
-    : await env.DB.prepare('SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
+    ? await env.DB.prepare('SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,is_suspended,account_status,must_reset_password FROM users WHERE id = ?').bind(linked.user_id).first()
+    : await env.DB.prepare('SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,is_suspended,account_status,must_reset_password FROM users WHERE email = ? COLLATE NOCASE LIMIT 1').bind(email).first();
 
   if (user && user.email.toLowerCase() !== email) {
     return redirectResponse(siteOrigin(env) + '/account?oauth=account_mismatch', [clearOauthCookie()]);
@@ -750,11 +750,11 @@ async function onGoogleCallback(request, env) {
     const memberCode = await uniqueMemberCode(env);
     const fullName = String(profile.name || email.split('@')[0]).trim().slice(0, 120);
     await env.DB.prepare(
-      `INSERT INTO users(id, member_code, full_name, email, role, email_verified, avatar_url, country, must_reset_password, terms_version, terms_accepted_at)
-       VALUES (?, ?, ?, ?, ?, 1, ?, 'Zimbabwe', 0, ?, ?)`
-    ).bind(id, memberCode, fullName, email, email === adminEmail ? 'super_admin' : 'user', profile.picture || null, TERMS_VERSION, saved.terms_accepted_at).run();
+      `INSERT INTO users(id,member_code,full_name,display_name,email,role,email_verified,avatar_url,country,must_reset_password,terms_version,terms_accepted_at,last_login_at)
+       VALUES(?,?,?,?,?,?,1,?,'Zimbabwe',0,?,?,?)`
+    ).bind(id,memberCode,fullName,fullName,email,email === adminEmail ? 'super_admin' : 'user',profile.picture || null,TERMS_VERSION,saved.terms_accepted_at,new Date().toISOString()).run();
     user = await env.DB.prepare(
-      'SELECT id, email, full_name, role, member_code, email_verified, country, phone, username, avatar_url, artist_name, is_suspended, must_reset_password FROM users WHERE id = ?'
+      'SELECT id,email,full_name,display_name,role,member_code,email_verified,country,phone,username,avatar_url,artist_name,is_suspended,account_status,must_reset_password FROM users WHERE id = ?'
     ).bind(id).first();
   } else {
     const nextRole = user.email.toLowerCase() === adminEmail ? 'super_admin' : user.role;
@@ -769,7 +769,30 @@ async function onGoogleCallback(request, env) {
     user.role = nextRole;
     user.email_verified = 1;
   }
-  if (user.is_suspended) return redirectResponse(siteOrigin(env) + '/account?oauth=suspended', [clearOauthCookie()]);
+  if (user.is_suspended || user.account_status === 'suspended') return redirectResponse(siteOrigin(env) + '/account?oauth=suspended', [clearOauthCookie()]);
+  const loginAt = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET last_login_at=?,updated_at=? WHERE id=?').bind(loginAt,loginAt,user.id),
+    env.DB.prepare(
+      `INSERT INTO customer_profiles(user_id,legal_name,display_name,phone,country,billing_json,created_at,updated_at)
+       SELECT id,full_name,COALESCE(NULLIF(trim(display_name),''),full_name),phone,country,billing_json,?,?
+         FROM users WHERE id=?
+       ON CONFLICT(user_id) DO UPDATE SET
+         legal_name=excluded.legal_name,
+         display_name=COALESCE(NULLIF(customer_profiles.display_name,''),excluded.display_name),
+         phone=COALESCE(customer_profiles.phone,excluded.phone),
+         country=COALESCE(NULLIF(customer_profiles.country,''),excluded.country),
+         updated_at=excluded.updated_at`
+    ).bind(loginAt,loginAt,user.id)
+  ]);
+  if (saved.terms_version === TERMS_VERSION && saved.terms_accepted_at) {
+    await env.DB.prepare(
+      `INSERT INTO agreement_acceptances(id,user_id,agreement_id,agreement_version,accepted_at,acceptance_type,metadata_json)
+       VALUES(?,?, 'terms-and-privacy', ?, ?, 'terms_privacy', ?)`
+    ).bind(randomId(),user.id,TERMS_VERSION,saved.terms_accepted_at,JSON.stringify({source:'google_oauth',provider:'google'})).run();
+    await env.DB.prepare('UPDATE users SET terms_version=?,terms_accepted_at=? WHERE id=?')
+      .bind(TERMS_VERSION,saved.terms_accepted_at,user.id).run();
+  }
   await env.DB.prepare(
     'INSERT OR IGNORE INTO oauth_accounts(id, user_id, provider, provider_user_id, provider_email) VALUES (?, ?, ?, ?, ?)'
   ).bind(randomId(), user.id, 'google', providerId, email).run();
