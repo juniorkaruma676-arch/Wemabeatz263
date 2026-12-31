@@ -1951,10 +1951,10 @@ async function loadAdminDocuments() {
   const host=$('#admin-documents');
   if(!host)return;
   const receipts=(data.receipts||[]).map(doc=>
-    '<article class="order-card"><strong>Receipt '+esc(doc.receipt_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+' · '+esc(doc.status)+'</p><p class="small muted">Registry: '+esc(doc.registry_status||'legacy')+' · Issued '+date(doc.issued_at||doc.created_at)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="receipt" data-document="'+esc(doc.id)+'">Reissue receipt</button></article>'
+    '<article class="order-card"><strong>Receipt '+esc(doc.receipt_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+' · '+esc(doc.status)+'</p><p class="small muted">Registry: '+esc(doc.registry_status||'legacy')+' · Issued '+date(doc.issued_at||doc.created_at)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-download-document" data-type="receipt" data-document="'+esc(doc.id)+'">Download receipt PDF</button><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="receipt" data-document="'+esc(doc.id)+'">Reissue receipt</button></article>'
   ).join('');
   const licences=(data.licences||[]).map(doc=>
-    '<article class="order-card"><strong>Licence '+esc(doc.document_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.beat_title||doc.licence_name||'Beat licence')+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+'</p><p class="small muted">'+esc(doc.agreement_version||doc.terms_version||'legacy')+' · '+esc(doc.status)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="licence" data-document="'+esc(doc.id)+'">Reissue licence</button></article>'
+    '<article class="order-card"><strong>Licence '+esc(doc.document_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.beat_title||doc.licence_name||'Beat licence')+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+'</p><p class="small muted">'+esc(doc.agreement_version||doc.terms_version||'legacy')+' · '+esc(doc.status)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-download-document" data-type="licence" data-document="'+esc(doc.id)+'">Download licence PDF</button><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="licence" data-document="'+esc(doc.id)+'">Reissue licence</button></article>'
   ).join('');
   const acceptances=(data.acceptances||[]).map(item=>
     '<div class="order-card"><strong>'+esc(item.agreement_id)+' · '+esc(item.agreement_version)+'</strong><p class="small muted">'+esc(item.email)+' · '+esc(item.acceptance_type)+' · '+date(item.accepted_at)+'</p></div>'
@@ -1970,6 +1970,30 @@ async function loadAdminDocuments() {
     '<h3 style="margin-top:24px">Agreement acceptances</h3>'+(acceptances||'<p class="muted">No acceptance records found.</p>')+
     '<h3 style="margin-top:24px">Electronic signatures</h3>'+(signatures||'<p class="muted">No signature records found.</p>')+
     '<h3 style="margin-top:24px">Document reissue history</h3>'+(reissues||'<p class="muted">No document reissues recorded.</p>');
+}
+
+async function downloadAdminDocument(type,documentId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const doc=await api('/api/admin/documents/'+encodeURIComponent(type)+'/'+encodeURIComponent(documentId));
+  if(type==='receipt'){
+    await downloadPurchaseTicket({
+      ...doc.order,
+      receipt_number:doc.receipt_number,
+      customer_name:doc.order.customer_name||doc.order.buyer_name,
+      payment_reference:doc.order.payment_reference,
+      status:doc.order.status,
+      workflow_status:doc.order.workflow_status,
+      payment_verification_status:doc.order.payment_verification_status,
+      items:doc.order.items||[]
+    });
+    return;
+  }
+  await downloadLicenceAgreement({
+    order:{...doc.order,status:doc.order.status,workflow_status:doc.order.workflow_status,
+      payment_verification_status:doc.order.payment_verification_status},
+    ticketCode:doc.order.receipt_number,
+    ...doc.licence
+  });
 }
 
 async function reissueAdminDocument(type,documentId) {
@@ -3436,6 +3460,7 @@ document.addEventListener('click', async event => {
     else if(action==='admin-edit-user') await openAdminUserEditor(button.dataset.user);
     else if(action==='admin-toggle-user-status') await toggleAdminUserStatus(button.dataset.user,button.dataset.status);
     else if(action==='admin-user-password-reset') await sendAdminPasswordReset(button.dataset.user);
+    else if(action==='admin-download-document') await downloadAdminDocument(button.dataset.type,button.dataset.document);
     else if(action==='admin-reissue-document') await reissueAdminDocument(button.dataset.type,button.dataset.document);
     else if(action==='account-download-receipt') await downloadAccountReceipt(button.dataset.order);
     else if(action==='account-download-license') await downloadAccountLicence(button.dataset.order,button.dataset.item);
