@@ -228,27 +228,159 @@ async function submitPayment(request,env,orderId) {
   return json({success:true,status:'PAYMENT_SUBMITTED',payment_verification_status:'PENDING',order_id:orderId});
 }
 
-async function userOrders(env, user) {
-  const [orders, items, inbox, notifications] = await Promise.all([
-    env.DB.prepare('SELECT id,order_code,status,payment_method,customer_reference,total_cents,created_at,submitted_at,approved_at,rejection_reason,receipt_number,licence_number FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all(),
-    env.DB.prepare('SELECT i.id,i.order_id,i.beat_id,i.beat_slug,i.beat_title,i.license_code,i.license_name,i.unit_price_cents FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.user_id=? ORDER BY i.rowid').bind(user.id).all(),
+async function userOrders(env,user) {
+  const [orders,items,inbox,notifications]=await Promise.all([
+    env.DB.prepare(
+      `SELECT id,order_code,status,workflow_status,payment_verification_status,payment_method,customer_reference,
+              total_cents,currency,created_at,submitted_at,approved_at,rejection_reason,receipt_number,licence_number,
+              document_status,customer_snapshot_json,billing_snapshot_json,terms_version,terms_accepted_at
+         FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100`
+    ).bind(user.id).all(),
+    env.DB.prepare(
+      `SELECT i.id,i.order_id,i.beat_id,i.beat_slug,i.beat_title,i.license_code,i.license_name,i.unit_price_cents,
+              i.currency,i.terms_version,i.terms_snapshot,i.beat_snapshot_json,i.licence_snapshot_json,
+              i.customer_snapshot_json,
+              EXISTS(SELECT 1 FROM order_item_media om WHERE om.order_item_id=i.id AND om.media_type='mp3') AS has_mp3,
+              EXISTS(SELECT 1 FROM order_item_media om WHERE om.order_item_id=i.id AND om.media_type='wav') AS has_wav,
+              EXISTS(SELECT 1 FROM order_item_media om WHERE om.order_item_id=i.id AND om.media_type='stems') AS has_stems
+         FROM order_items i JOIN orders o ON o.id=i.order_id
+        WHERE o.user_id=? ORDER BY i.rowid`
+    ).bind(user.id).all(),
     env.DB.prepare('SELECT id,order_id,message_type,title,body,html_document,created_at,read_at FROM inbox_messages WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all(),
     env.DB.prepare('SELECT id,title,body,target_path,read_at,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 100').bind(user.id).all()
   ]);
-  return json({ orders: orders.results || [], order_items: items.results || [], inbox: inbox.results || [], notifications: notifications.results || [] });
+  return json({
+    orders:(orders.results||[]).map(order=>({
+      ...order,
+      workflow_status:order.workflow_status||'PENDING',
+      payment_verification_status:order.payment_verification_status||'NOT_SUBMITTED',
+      customer_snapshot:JSON.parse(order.customer_snapshot_json||'{}'),
+      billing_snapshot:JSON.parse(order.billing_snapshot_json||'{}'),
+      paid_and_approved:order.payment_verification_status==='VERIFIED' && ['APPROVED','COMPLETED'].includes(order.workflow_status)
+    })),
+    order_items:(items.results||[]).map(item=>({
+      ...item,
+      beat_snapshot:JSON.parse(item.beat_snapshot_json||'{}'),
+      licence_snapshot:JSON.parse(item.licence_snapshot_json||'{}'),
+      customer_snapshot:JSON.parse(item.customer_snapshot_json||'{}'),
+      has_mp3:Boolean(item.has_mp3),has_wav:Boolean(item.has_wav),has_stems:Boolean(item.has_stems)
+    })),
+    inbox:inbox.results||[],
+    notifications:notifications.results||[]
+  });
 }
 
-async function adminOrders(env) {
-  const orders = await env.DB.prepare(
-    'SELECT o.id,o.order_code,o.status,o.payment_method,o.customer_reference,o.total_cents,o.buyer_name,o.buyer_signature_name,o.proof_object_key,o.created_at,o.submitted_at,o.rejection_reason,u.email AS buyer_email,u.full_name AS account_name FROM orders o JOIN users u ON u.id=o.user_id ORDER BY CASE o.status WHEN \'pending_approval\' THEN 0 ELSE 1 END,o.created_at DESC LIMIT 200'
+async function adminOrders(env,search='') {
+  const q=String(search||'').trim().slice(0,120);
+  const like='%'+q.replace(/[\\%_]/g,'\\$&')+'%';
+  const orders=await env.DB.prepare(
+    `SELECT o.id,o.order_code,o.status,o.workflow_status,o.payment_verification_status,o.document_status,
+            o.payment_method,o.customer_reference,o.total_cents,o.currency,o.buyer_name,o.buyer_signature_name,
+            o.proof_object_key,o.created_at,o.submitted_at,o.approved_at,o.rejection_reason,o.receipt_number,
+            o.licence_number,o.investigation_flag,o.investigation_note,o.refunded_at,u.email AS buyer_email,
+            u.full_name AS account_name
+       FROM orders o JOIN users u ON u.id=o.user_id
+      WHERE (?='' OR o.order_code LIKE ? ESCAPE '\\' OR o.receipt_number LIKE ? ESCAPE '\\'
+             OR u.email LIKE ? ESCAPE '\\' OR u.full_name LIKE ? ESCAPE '\\'
+             OR EXISTS(SELECT 1 FROM order_items oi WHERE oi.order_id=o.id AND oi.beat_title LIKE ? ESCAPE '\\'))
+      ORDER BY CASE WHEN o.workflow_status IN ('PAYMENT_SUBMITTED','PAYMENT_VERIFIED','ADMIN_REVIEW') THEN 0 ELSE 1 END,
+               o.created_at DESC LIMIT 300`
+  ).bind(q,like,like,like,like,like).all();
+  const items=await env.DB.prepare(
+    'SELECT order_id,beat_title,license_name,unit_price_cents,license_code,terms_version FROM order_items ORDER BY rowid'
   ).all();
-  const items = await env.DB.prepare('SELECT order_id,beat_title,license_name,unit_price_cents FROM order_items ORDER BY rowid').all();
-  const grouped = new Map();
-  for (const item of items.results || []) {
-    if (!grouped.has(item.order_id)) grouped.set(item.order_id, []);
+  const grouped=new Map();
+  for(const item of items.results||[]){
+    if(!grouped.has(item.order_id))grouped.set(item.order_id,[]);
     grouped.get(item.order_id).push(item);
   }
-  return json({ orders: (orders.results || []).map(order => ({ ...order, items: grouped.get(order.id) || [] })) });
+  return json({orders:(orders.results||[]).map(order=>({
+    ...order,
+    workflow_status:order.workflow_status||'PENDING',
+    payment_verification_status:order.payment_verification_status||'NOT_SUBMITTED',
+    investigation_flag:Boolean(order.investigation_flag),
+    items:grouped.get(order.id)||[]
+  }))});
+}
+
+async function verifyPayment(request,env,admin,id) {
+  const body=await readJson(request,10000);
+  const note=String(body.note||body.audit_note||'').trim();
+  if(note.length<5||note.length>1200)return errorJson('Enter an audit note of 5–1,200 characters describing where the transaction was checked.',400);
+  const payment=await env.DB.prepare(
+    'SELECT * FROM payment_transactions WHERE order_id=? ORDER BY submitted_at DESC LIMIT 1'
+  ).bind(id).first();
+  const order=await env.DB.prepare(
+    'SELECT id,workflow_status,payment_verification_status FROM orders WHERE id=? LIMIT 1'
+  ).bind(id).first();
+  if(!order||!payment)return errorJson('Order or payment transaction not found.',404);
+  if(order.workflow_status!=='PAYMENT_SUBMITTED'||order.payment_verification_status!=='PENDING'||payment.status!=='submitted') {
+    return errorJson('Only a newly submitted payment can be verified.',409);
+  }
+  const now=new Date().toISOString();
+  const batch=await env.DB.batch([
+    env.DB.prepare("UPDATE payment_transactions SET status='verified',verified_at=? WHERE id=? AND status='submitted'").bind(now,payment.id),
+    env.DB.prepare("UPDATE orders SET payment_verification_status='VERIFIED',workflow_status='ADMIN_REVIEW',updated_at=? WHERE id=? AND workflow_status='PAYMENT_SUBMITTED' AND payment_verification_status='PENDING'").bind(now,id),
+    env.DB.prepare(
+      `INSERT INTO payment_verification_records(id,payment_transaction_id,order_id,admin_id,outcome,method,audit_note,evidence_json)
+       VALUES(?,?,?,?,'verified','manual_admin',?,?)`
+    ).bind(crypto.randomUUID(),payment.id,id,admin.id,note,JSON.stringify({
+      provider:payment.provider,reference:payment.reference,amount_cents:payment.amount_cents,currency:payment.currency
+    })),
+    env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),admin.id,'payment.verified','order',id,JSON.stringify({payment_transaction_id:payment.id,note})),
+    env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),admin.id,'payment.verified','order',id,JSON.stringify({payment_verification_status:'VERIFIED',note,reference:payment.reference}))
+  ]);
+  if(Number(batch[0]?.meta?.changes||0)!==1||Number(batch[1]?.meta?.changes||0)!==1)return errorJson('The payment verification transition was already handled by another administrator.',409);
+  return json({ok:true,workflow_status:'ADMIN_REVIEW',payment_verification_status:'VERIFIED'});
+}
+
+async function updateOrderInvestigation(request,env,admin,id) {
+  const body=await readJson(request,8000);
+  const note=String(body.note||body.reason||'').trim();
+  if(note.length<5||note.length>1200)return errorJson('Enter an investigation note of 5–1,200 characters.',400);
+  const order=await env.DB.prepare('SELECT id,workflow_status FROM orders WHERE id=? LIMIT 1').bind(id).first();
+  if(!order)return errorJson('Order not found.',404);
+  if(['COMPLETED','REFUNDED','CANCELLED'].includes(order.workflow_status))return errorJson('This order is closed and cannot be flagged.',409);
+  const now=new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare('UPDATE orders SET investigation_flag=1,investigation_note=?,updated_at=? WHERE id=?').bind(note,now,id),
+    env.DB.prepare(
+      `INSERT INTO payment_verification_records(id,payment_transaction_id,order_id,admin_id,outcome,method,audit_note,evidence_json)
+       SELECT ?,pt.id,?,?,'investigating','manual_admin',?, '{}'
+         FROM payment_transactions pt WHERE pt.order_id=? ORDER BY pt.submitted_at DESC LIMIT 1`
+    ).bind(crypto.randomUUID(),id,admin.id,note,id),
+    env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),admin.id,'order.flagged','order',id,JSON.stringify({investigation_note:note}))
+  ]);
+  return json({ok:true,investigation_flag:true});
+}
+
+async function refundOrder(request,env,admin,id) {
+  const body=await readJson(request,8000);
+  const reason=String(body.reason||'').trim();
+  if(reason.length<5||reason.length>1200)return errorJson('Enter the external refund reference or reason (5–1,200 characters).',400);
+  const payment=await env.DB.prepare(
+    "SELECT id FROM payment_transactions WHERE order_id=? AND status IN ('verified','submitted') ORDER BY submitted_at DESC LIMIT 1"
+  ).bind(id).first();
+  const order=await env.DB.prepare('SELECT id,user_id,workflow_status FROM orders WHERE id=? LIMIT 1').bind(id).first();
+  if(!order)return errorJson('Order not found.',404);
+  if(!payment)return errorJson('No recorded payment transaction can be marked refunded.',409);
+  if(!['APPROVED','COMPLETED'].includes(order.workflow_status))return errorJson('Only an approved or completed order can be marked refunded.',409);
+  const now=new Date().toISOString();
+  const batch=await env.DB.batch([
+    env.DB.prepare("UPDATE orders SET workflow_status='REFUNDED',payment_verification_status='REFUNDED',refunded_at=?,refund_reason=?,updated_at=? WHERE id=? AND workflow_status IN ('APPROVED','COMPLETED')").bind(now,reason,now,id),
+    env.DB.prepare("UPDATE payment_transactions SET status='refunded' WHERE order_id=? AND status IN ('verified','submitted')").bind(id),
+    env.DB.prepare("INSERT INTO payment_verification_records(id,payment_transaction_id,order_id,admin_id,outcome,method,audit_note,evidence_json) VALUES(?,?,?,?,'refunded','manual_admin',?,?)")
+      .bind(crypto.randomUUID(),payment.id,id,admin.id,reason,JSON.stringify({external_refund_attested:true})),
+    env.DB.prepare("INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)")
+      .bind(crypto.randomUUID(),admin.id,'order.refunded','order',id,JSON.stringify({reason,refunded_at:now}))
+  ]);
+  if(Number(batch[0]?.meta?.changes||0)!==1)return errorJson('The refund transition was already processed.',409);
+  await env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)')
+    .bind(crypto.randomUUID(),order.user_id,'Order marked refunded','Your WEMABEATZ order was marked refunded by the administrator. Contact support for details.','/account#inbox').run();
+  return json({ok:true,workflow_status:'REFUNDED'});
 }
 
 async function putInstructions(request, env, admin) {
