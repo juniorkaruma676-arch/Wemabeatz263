@@ -175,45 +175,57 @@ async function createOrder(request, env) {
   },201);
 }
 
-async function submitPayment(request, env, orderId) {
-  const user = await requireD1User(request, env);
-  const body = await readJson(request, 12000);
-  const method = String(body.payment_method || '').toLowerCase();
-  const reference = String(body.customer_reference || body.reference || '').trim();
-  if (!PAYMENT_METHODS.has(method)) return errorJson('Choose EcoCash, PayPal or Western Union.', 400);
-  if (reference.length < 3 || reference.length > 160) return errorJson('Enter a valid payment reference or MTCN.', 400);
-  const instructions = await getInstructions(env);
-  if (!instructions[method].enabled) return errorJson('This payment method is currently unavailable.', 409);
-
-  const proof = await env.DB.prepare(
+async function submitPayment(request,env,orderId) {
+  const user=await requireD1User(request,env);
+  if(!/^[0-9a-f-]{36}$/i.test(orderId))return errorJson('Order identifier is invalid.',400);
+  const body=await readJson(request,12000);
+  const method=String(body.payment_method||'').toLowerCase();
+  const reference=String(body.customer_reference||body.reference||'').trim();
+  const normalizedReference=reference.toLowerCase().replace(/\s+/g,'');
+  if(!PAYMENT_METHODS.has(method))return errorJson('Choose EcoCash, PayPal or Western Union.',400);
+  if(reference.length<3||reference.length>160)return errorJson('Enter a valid payment reference or MTCN.',400);
+  const instructions=await getInstructions(env);
+  if(!instructions[method].enabled)return errorJson('This payment method is currently unavailable.',409);
+  const duplicate=await env.DB.prepare(
+    'SELECT id,order_id FROM payment_transactions WHERE provider=? AND reference_normalized=? LIMIT 1'
+  ).bind(method,normalizedReference).first();
+  if(duplicate)return errorJson('That payment reference has already been submitted. Check the reference or contact support.',409);
+  const order=await env.DB.prepare(
+    'SELECT id,user_id,status,workflow_status,total_cents,currency FROM orders WHERE id=? AND user_id=? LIMIT 1'
+  ).bind(orderId,user.id).first();
+  if(!order||order.status!=='pending_payment'||order.workflow_status!=='PENDING')return errorJson('This order cannot accept another payment submission.',409);
+  const proof=await env.DB.prepare(
     'SELECT id,object_key FROM media_uploads WHERE order_id=? AND user_id=? AND purpose=? AND status=? ORDER BY completed_at DESC LIMIT 1'
-  ).bind(orderId, user.id, 'payment-proofs', 'completed').first();
-  if (!proof?.object_key) return errorJson('Upload your payment proof before submitting the payment reference.', 400);
+  ).bind(orderId,user.id,'payment-proofs','completed').first();
+  if(!proof?.object_key)return errorJson('Upload your payment proof before submitting the payment reference.',400);
 
-  const submittedAt = new Date().toISOString();
-  const updated = await env.DB.prepare(
-    'UPDATE orders SET payment_method=?,customer_reference=?,proof_object_key=?,status=?,submitted_at=? WHERE id=? AND user_id=? AND status=?'
-  ).bind(method, reference, proof.object_key, 'pending_approval', submittedAt, orderId, user.id, 'pending_payment').run();
-  if (Number(updated.meta?.changes || 0) !== 1) return errorJson('This order cannot accept another payment submission.', 409);
-  const order = await env.DB.prepare('SELECT o.id,o.order_code,o.total_cents,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=?').bind(orderId).first();
-  const itemResult = await env.DB.prepare('SELECT beat_title AS title,license_name AS licence_name FROM order_items WHERE order_id=? ORDER BY rowid').bind(orderId).all();
-  let emailSent = false;
-  try {
-    const mail = orderReceivedEmail(env, { ...order, payment_method: method, customer_reference: reference, items: itemResult.results || [] });
-    const delivery = await sendEmail(env, { to: order.email, ...mail });
-    emailSent = delivery.sent === true;
-  } catch (error) {
-    console.error('[WEMABEATZ] Pending order email could not be sent:', { order_id: orderId, status: error?.status || 502 });
-  }
-  await env.DB.batch([
+  const submittedAt=new Date().toISOString();
+  const paymentId=crypto.randomUUID();
+  const batch=await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE orders SET payment_method=?,customer_reference=?,proof_object_key=?,status='pending_approval',
+        submitted_at=?,workflow_status='PAYMENT_SUBMITTED',payment_verification_status='PENDING',updated_at=?
+       WHERE id=? AND user_id=? AND status='pending_payment' AND workflow_status='PENDING'`
+    ).bind(method,reference,proof.object_key,submittedAt,submittedAt,orderId,user.id),
+    env.DB.prepare(
+      `INSERT INTO payment_transactions(
+        id,order_id,user_id,provider,reference,reference_normalized,amount_cents,currency,status,proof_object_key,submitted_at
+      )
+      SELECT ?,id,user_id,?,?,?,?,?,'submitted',?,?
+        FROM orders WHERE id=? AND user_id=? AND workflow_status='PAYMENT_SUBMITTED' AND payment_verification_status='PENDING'`
+    ).bind(paymentId,method,reference,normalizedReference,order.total_cents,order.currency||'USD',proof.object_key,submittedAt,orderId,user.id),
     env.DB.prepare('INSERT INTO inbox_messages(id,user_id,order_id,message_type,title,body) VALUES(?,?,?,\'order_pending\',?,?)')
-      .bind(crypto.randomUUID(), user.id, orderId, 'Payment submitted', 'Your payment details are waiting for administrator review.'),
+      .bind(crypto.randomUUID(),user.id,orderId,'Payment submitted','Your payment details are waiting for administrator verification.'),
     env.DB.prepare('INSERT INTO notifications(id,user_id,title,body,target_path) VALUES(?,?,?,?,?)')
-      .bind(crypto.randomUUID(), user.id, 'Payment submitted', 'Your WEMABEATZ order is awaiting payment review.', '/account#inbox'),
+      .bind(crypto.randomUUID(),user.id,'Payment submitted','Your WEMABEATZ order is awaiting payment verification.','/account#inbox'),
     env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(), user.id, 'payment.submitted', 'order', orderId, JSON.stringify({ payment_method: method, reference }))
+      .bind(crypto.randomUUID(),user.id,'payment.submitted','order',orderId,JSON.stringify({payment_method:method,reference}))
   ]);
-  return json({ success: true, status: 'pending_approval', order_code: order.order_code, email_sent: emailSent });
+  if(Number(batch[0]?.meta?.changes||0)!==1||Number(batch[1]?.meta?.changes||0)!==1) {
+    return errorJson('This order could not be advanced to payment submission. Refresh the account and try again.',409);
+  }
+  await auditD1(env,user.id,'payment.transaction_submitted','payment_transaction',paymentId,{order_id:orderId,provider:method});
+  return json({success:true,status:'PAYMENT_SUBMITTED',payment_verification_status:'PENDING',order_id:orderId});
 }
 
 async function userOrders(env, user) {
