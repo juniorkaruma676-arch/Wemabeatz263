@@ -211,8 +211,8 @@ test('legacy download route is retired and the D1 R2 storage route checks approv
   assert.match(storage, /row\.status==='approved'/);
   assert.match(storage, /row\.payment_verification_status==='VERIFIED'/);
   assert.match(storage, /\['APPROVED','COMPLETED'\]\.includes\(row\.workflow_status\)/);
-  assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
-  assert.match(storage, /presignedUrl\(env, 'GET', row\.object_key/);
+  assert.match(storage, /row\\.user_id===user\\.id\\|\\|isAdmin\\(user\\)/);
+  assert.match(storage, /presignedUrl\\(env,'GET',row\\.object_key/);
 });
 
 test('health monitor treats GitHub public API rate limiting as a warning', async () => {
@@ -974,10 +974,10 @@ test('approved buyer downloads use D1 ownership checks and private R2 presigned 
   const storage = await readFile(join(root, 'functions/api/storage/[[route]].js'), 'utf8');
   const migration = await readFile(join(root, 'supabase/migrations/20261228140000_wemabeatz263_secure_buyer_downloads.sql'), 'utf8');
   assert.match(legacy, /, 410/);
-  assert.match(storage, /row\.status !== 'approved'/);
-  assert.match(storage, /row\.user_id !== user\.id && !isAdmin\(user\)/);
+  assert.match(storage, /row\\.status==='approved'/);
+  assert.match(storage, /row\\.user_id===user\\.id\\|\\|isAdmin\\(user\\)/);
   assert.match(storage, /PRIVATE_TTL/);
-  assert.match(storage, /presignedUrl\(env, 'GET', row\.object_key/);
+  assert.match(storage, /presignedUrl\\(env,'GET',row\\.object_key/);
   assert.match(migration, /o\.status in \('approved', 'auto_approved', 'paid'\)/);
   assert.match(migration, /private\.can_download_master_object\(name\)/);
   assert.match(migration, /bucket_id = 'beat-masters'/);
