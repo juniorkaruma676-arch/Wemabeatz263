@@ -35,7 +35,12 @@ async function inventory(env) {
     is_featured: Boolean(beat.is_featured),
     beat_licenses: (byBeat.get(beat.id) || []).map(item => ({
       ...item,
-      is_active: Boolean(item.is_active)
+      is_active: Boolean(item.is_active),
+      is_quote_only: Boolean(item.is_quote_only),
+      formats: JSON.parse(item.formats_json || '[\"mp3\"]'),
+      permissions: JSON.parse(item.permissions_json || '{}'),
+      royalties: JSON.parse(item.royalties_json || '{}'),
+      restrictions: JSON.parse(item.restrictions_json || '{}')
     }))
   };
   });
