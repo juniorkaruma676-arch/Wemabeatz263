@@ -374,6 +374,32 @@ CREATE TABLE IF NOT EXISTS generated_licence_documents (
 CREATE INDEX IF NOT EXISTS generated_licences_user_issued_idx ON generated_licence_documents(user_id, issued_at DESC);
 CREATE INDEX IF NOT EXISTS generated_licences_order_idx ON generated_licence_documents(order_id, order_item_id);
 
+-- Reissues are append-only records; they never overwrite the original receipt or licence.
+CREATE TABLE IF NOT EXISTS generated_document_reissues (
+  id TEXT PRIMARY KEY NOT NULL,
+  document_type TEXT NOT NULL CHECK (document_type IN ('receipt','licence')),
+  original_document_id TEXT NOT NULL,
+  order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE RESTRICT,
+  order_item_id TEXT REFERENCES order_items(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  reissue_number TEXT NOT NULL UNIQUE,
+  original_version TEXT NOT NULL,
+  immutable_snapshot_json TEXT NOT NULL CHECK (json_valid(immutable_snapshot_json)),
+  storage_provider TEXT NOT NULL DEFAULT 'database_html'
+    CHECK (storage_provider IN ('database_html','cloudflare_r2','google_drive')),
+  provider_file_id TEXT,
+  object_key TEXT,
+  checksum_sha256 TEXT CHECK (checksum_sha256 IS NULL OR length(checksum_sha256) = 64),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','issued','failed')),
+  error_log TEXT,
+  issued_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS generated_document_reissues_order_idx
+  ON generated_document_reissues(order_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS generated_document_reissues_user_idx
+  ON generated_document_reissues(user_id, created_at DESC);
+
 INSERT OR IGNORE INTO generated_receipts(
   id,order_id,user_id,receipt_number,payload_json,status,issued_at
 )
