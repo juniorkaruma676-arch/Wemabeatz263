@@ -830,6 +830,7 @@ function accountPage() {
     + '<div class="small muted">Member ID: <strong>' + esc(memberCode) + '</strong></div>'
     + (state.isAdmin ? '<div class="hero-ctas"><a class="btn btn-admin-studio" href="/admin" data-link>Open Admin Studio</a></div>' : '')
     + '<div class="hero-ctas account-identity-actions"><button class="btn btn-ghost" data-action="password-reset">Reset password</button><button class="btn btn-ghost" data-action="logout">Sign out</button></div></div>'
+    + '<div class="panel" style="padding:22px"><span class="eyebrow">Your activity</span><h3>My favourites &amp; liked beats</h3><div class="hero-ctas"><button class="btn btn-ghost" data-action="account-store-filter" data-filter="favorites">My favourites ('+state.favourites.size+')</button><button class="btn btn-ghost" data-action="account-store-filter" data-filter="liked">Liked ('+state.likes.size+')</button></div><h3 style="margin-top:20px">Account Inbox &amp; Notifications</h3><div id="account-inbox" class="small muted">Loading messages…</div></div>' 
     + '<div class="panel" style="padding:22px"><span class="eyebrow">Purchase history</span><h3>MY PURCHASES</h3><p class="small muted">Receipts, agreements and beat downloads appear only after payment has been verified and the order approved.</p><div id="account-orders" class="small muted">Loading purchases…</div></div>'
     + '</div></div></section>';
 }
@@ -1703,6 +1704,13 @@ async function loadAccountData() {
     const data=await api('/api/commerce/orders');
     const orders=data.orders||[];
     const items=data.order_items||[];
+    const inboxHost=$('#account-inbox');
+    const inbox=[...(data.inbox||[]).map(item=>({...item,source:'inbox'})),...(data.notifications||[]).map(item=>({...item,source:'notification'}))]
+      .sort((left,right)=>new Date(right.created_at||0)-new Date(left.created_at||0));
+    state.notifications=data.notifications||[];
+    if(inboxHost)inboxHost.innerHTML=inbox.length?inbox.slice(0,20).map(item=>
+      '<article class="order-card"><strong>'+esc(item.title||'WEMABEATZ update')+'</strong><p class="small muted">'+esc(item.body||'')+'</p><p class="small muted">'+date(item.created_at)+(item.read_at?' · Read':' · Unread')+'</p></article>'
+    ).join(''):'<p class="muted">Your WEMABEATZ messages and notifications will appear here.</p>';
     const licensed=orders.filter(order=>order.paid_and_approved).reduce((sum,order)=>sum+items.filter(item=>item.order_id===order.id).length,0);
     const kpis=$('#account-kpis');
     if(kpis)kpis.innerHTML=
@@ -3431,6 +3439,13 @@ document.addEventListener('click', async event => {
     else if(action==='admin-reissue-document') await reissueAdminDocument(button.dataset.type,button.dataset.document);
     else if(action==='account-download-receipt') await downloadAccountReceipt(button.dataset.order);
     else if(action==='account-download-license') await downloadAccountLicence(button.dataset.order,button.dataset.item);
+    else if(action==='account-store-filter') {
+      const filter=button.dataset.filter;
+      if(!['favorites','liked'].includes(filter))throw new Error('That account catalogue view is unavailable.');
+      state.listFilter=filter;
+      state.route='/store';
+      window.location.assign('/store');
+    }
     else if(action==='admin-verify-payment') {
       const note=String(window.prompt('Verification audit note: identify the EcoCash/PayPal/Western Union source you checked and the matching amount/reference.')||'').trim();
       if(note.length<5)throw new Error('Enter a verification note of at least 5 characters.');
