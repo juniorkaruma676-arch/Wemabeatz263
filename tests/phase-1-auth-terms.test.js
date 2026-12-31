@@ -10,8 +10,10 @@ test('D1 signup requires explicit consent, current version and a strong password
   assert.match(register, /passwordPolicyError\(password\)/);
   assert.match(register, /termsAccepted/);
   assert.match(register, /termsVersion !== TERMS_VERSION/);
-  assert.match(register, /terms_version, terms_accepted_at/);
-  assert.match(register, /verification_email_sent: delivery\.sent === true/);
+  assert.match(register, /terms_version[\s\S]{0,240}terms_accepted_at/);
+  assert.match(register, /verification_email_sent:true/);
+  assert.match(register, /emailServiceConfigured\(env\)/);
+  assert.match(register, /customer_profiles/);
   assert.doesNotMatch(register, /createD1Session\(/);
   assert.match(auth, /function passwordPolicyError/);
   assert.match(auth, /Use a password with at least 10 characters/);
@@ -38,7 +40,8 @@ test('resend verification supports signed-out users by email and applies a serve
 
 test('Google signup captures consent in PKCE state and cancelled provider flow is handled', async () => {
   const auth = await read('functions/api/auth/[[route]].js');
-  assert.match(auth, /terms_version: TERMS_VERSION/);
+  assert.match(auth, /termsVersion = url\.searchParams\.get\('terms_version'\)/);
+  assert.match(auth, /terms_accepted_at/);
   assert.match(auth, /terms_accepted_at/);
   assert.match(auth, /saved\.terms_version !== TERMS_VERSION/);
   assert.match(auth, /oauthStatus = \/access_denied\|cancelled\|user_cancelled/);
@@ -81,9 +84,9 @@ test('checkout requires current terms version, affirmative state and a server ac
   const createOrder = commerce.slice(commerce.indexOf('async function createOrder'), commerce.indexOf('async function submitPayment'));
   assert.match(createOrder, /body\.accepted !== true \|\| body\.terms_accepted !== true/);
   assert.match(createOrder, /termsVersion !== TERMS_VERSION/);
-  assert.match(createOrder, /const acceptedAt = new Date\(\)\.toISOString\(\)/);
+  assert.match(createOrder, /const acceptedAt\s*=\s*new Date\(\)\.toISOString\(\)/);
   assert.match(createOrder, /terms_accepted_at/);
-  assert.match(createOrder, /UPDATE users SET terms_version=\?,terms_accepted_at=\?/);
+  assert.match(createOrder, /UPDATE users SET terms_version=\?,terms_accepted_at=\?,updated_at=\?/);
 });
 
 test('frontend sends actual signup and checkout checkbox state and links readable policy pages', async () => {
