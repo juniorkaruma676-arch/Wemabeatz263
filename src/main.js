@@ -2085,14 +2085,17 @@ async function loadAdminTab() {
           const items=(order.items||[]).map(item=>'<div class="purchased-item"><strong>'+esc(item.beat_title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+money(item.unit_price_cents)+' · '+esc(item.license_code||'')+' · '+esc(item.terms_version||'')+'</p></div>').join('');
           const pending=order.workflow_status==='PAYMENT_SUBMITTED'&&order.payment_verification_status==='PENDING';
           const verified=order.payment_verification_status==='VERIFIED'&&order.workflow_status==='ADMIN_REVIEW';
+          const awaitingReview=order.workflow_status==='PAYMENT_VERIFIED'&&order.payment_verification_status==='VERIFIED';
           const proof=order.proof_object_key
             ? '<button class="btn btn-sm btn-ghost" data-action="admin-payment-proof" data-payment="'+esc(order.id)+'">View payment proof</button>'
             : '<span class="small muted">Payment proof not uploaded</span>';
           const review=pending
             ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-verify-payment" data-order="'+esc(order.id)+'">Verify payment</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject submission</button></div>'
-            : verified
-              ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="true">Approve order &amp; issue documents</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject order</button></div>'
-              : '';
+            : awaitingReview
+              ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-move-order-review" data-order="'+esc(order.id)+'">Move to admin review</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject verified payment</button></div>'
+              : verified
+                ? '<div class="hero-ctas"><button class="btn btn-sm btn-primary" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="true">Approve order &amp; issue documents</button><button class="btn btn-sm btn-ghost" data-action="admin-review-payment" data-order="'+esc(order.id)+'" data-approve="false">Reject order</button></div>'
+                : '';
           const investigation=order.workflow_status!=='REFUNDED'&&order.workflow_status!=='CANCELLED'
             ? '<button class="btn btn-sm btn-ghost" data-action="admin-investigate-order" data-order="'+esc(order.id)+'">Flag / investigate</button>'
             : '';
@@ -3470,6 +3473,11 @@ document.addEventListener('click', async event => {
       state.listFilter=filter;
       state.route='/store';
       window.location.assign('/store');
+    }
+    else if(action==='admin-move-order-review') {
+      await api('/api/commerce/admin/orders/'+encodeURIComponent(button.dataset.order)+'/review',{method:'POST',body:JSON.stringify({})});
+      await loadAdminTab();
+      toast('Order moved to administrator approval review.','success');
     }
     else if(action==='admin-verify-payment') {
       const note=String(window.prompt('Verification audit note: identify the EcoCash/PayPal/Western Union source you checked and the matching amount/reference.')||'').trim();
