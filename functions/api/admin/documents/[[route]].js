@@ -154,8 +154,11 @@ async function getDocument(env,type,documentId) {
   },200,{'cache-control':'no-store'});
 }
 
-async function reissue(request, env, admin, type, documentId) {
-  if (!ID_PATTERN.test(documentId)) return errorJson('Document identifier is invalid.', 400);
+async function reissue(request,env,admin,type,documentId) {
+  if(!ID_PATTERN.test(documentId))return errorJson('Document identifier is invalid.',400);
+  const body=await readJson(request,6000);
+  const reason=String(body.reason||'').trim();
+  if(reason.length<5||reason.length>1200)return errorJson('Enter a reissue reason between 5 and 1,200 characters.',400);
   const now = new Date().toISOString();
   const year = new Date().getUTCFullYear();
   if (type === 'receipt') {
@@ -181,6 +184,7 @@ async function reissue(request, env, admin, type, documentId) {
       order_code: source.order_code,
       payload: oldPayload,
       html_document: html,
+      reissue_reason:reason,
       reissued_at: now
     };
     const reissueId = crypto.randomUUID();
@@ -193,10 +197,10 @@ async function reissue(request, env, admin, type, documentId) {
       ).bind(reissueId,'receipt',source.id,source.order_id,source.user_id,number,'receipt-v1',JSON.stringify(snapshot),checksum,now),
       env.DB.prepare(
         'INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)'
-      ).bind(crypto.randomUUID(),admin.id,'document.receipt_reissued','order',source.order_id,JSON.stringify({source_document_id:source.id,new_document_number:number,checksum})),
+      ).bind(crypto.randomUUID(),admin.id,'document.receipt_reissued','order',source.order_id,JSON.stringify({source_document_id:source.id,new_document_number:number,checksum,reason})),
       env.DB.prepare(
         'INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)'
-      ).bind(crypto.randomUUID(),admin.id,'document.receipt_reissued','receipt',source.id,JSON.stringify({new_document_number:number,checksum}))
+      ).bind(crypto.randomUUID(),admin.id,'document.receipt_reissued','receipt',source.id,JSON.stringify({new_document_number:number,checksum,reason}))
     ]);
     return json({ ok:true, document_type:type, reissue_id:reissueId, document_number:number, checksum_sha256:checksum });
   }
@@ -227,6 +231,7 @@ async function reissue(request, env, admin, type, documentId) {
       terms_snapshot:generatedLicence.terms_snapshot,
       payload:oldPayload,
       html_document:html,
+      reissue_reason:reason,
       reissued_at:now
     };
     const reissueId=crypto.randomUUID();
@@ -241,11 +246,11 @@ async function reissue(request, env, admin, type, documentId) {
       env.DB.prepare(
         'INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)'
       ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','order',generatedLicence.order_id,
-        JSON.stringify({source_document_id:generatedLicence.id,new_document_number:number,agreement_version:generatedLicence.agreement_version,checksum})),
+        JSON.stringify({source_document_id:generatedLicence.id,new_document_number:number,agreement_version:generatedLicence.agreement_version,checksum,reason})),
       env.DB.prepare(
         'INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)'
       ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','licence_document',generatedLicence.id,
-        JSON.stringify({new_document_number:number,agreement_version:generatedLicence.agreement_version,checksum}))
+        JSON.stringify({new_document_number:number,agreement_version:generatedLicence.agreement_version,checksum,reason}))
     ]);
     return json({ok:true,document_type:'licence',reissue_id:reissueId,document_number:number,checksum_sha256:checksum});
   }
@@ -276,6 +281,7 @@ async function reissue(request, env, admin, type, documentId) {
     buyer_signature_name:source.buyer_signature_name,
     signed_at:source.signed_at,
     html_document:html,
+    reissue_reason:reason,
     reissued_at:now
   };
   const reissueId = crypto.randomUUID();
@@ -288,10 +294,10 @@ async function reissue(request, env, admin, type, documentId) {
     ).bind(reissueId,'licence',source.id,source.order_id,source.order_item_id,source.user_id,number,source.terms_version,JSON.stringify(snapshot),checksum,now),
     env.DB.prepare(
       'INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)'
-    ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','order',source.order_id,JSON.stringify({source_document_id:source.id,new_document_number:number,agreement_version:source.terms_version,checksum})),
+    ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','order',source.order_id,JSON.stringify({source_document_id:source.id,new_document_number:number,agreement_version:source.terms_version,checksum,reason})),
     env.DB.prepare(
       'INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)'
-    ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','licence_agreement',source.id,JSON.stringify({new_document_number:number,agreement_version:source.terms_version,checksum}))
+    ).bind(crypto.randomUUID(),admin.id,'document.licence_reissued','licence_agreement',source.id,JSON.stringify({new_document_number:number,agreement_version:source.terms_version,checksum,reason}))
   ]);
   return json({ ok:true, document_type:type, reissue_id:reissueId, document_number:number, checksum_sha256:checksum });
 }
