@@ -795,37 +795,53 @@ function businessCardMarkup() {
 
 function accountPage() {
   if (!state.user) {
-    return pageHeading('Customer account', 'Your WEMABEATZ account.', 'Sign in or create an account to access your purchases, licences, order tickets and downloads.')
-      + '<section class="section"><div class="container form-card" style="max-width:560px"><h2>Welcome to the family.</h2><p class="muted">Your account keeps your purchase history, ticket references and agreements together.</p><button class="btn btn-primary btn-block" data-action="auth">Sign in / Create account</button></div></section>';
+    return pageHeading('Customer account', 'Your WEMABEATZ account.', 'Sign in or create an account to access purchases, licences and downloads.')
+      + '<section class="section"><div class="container form-card" style="max-width:560px"><h2>Welcome to the family.</h2><p class="muted">Your account keeps your purchases, licence agreements and receipts together.</p><button class="btn btn-primary btn-block" data-action="auth">Sign in / Create account</button></div></section>';
   }
-  const fullName = state.profile?.full_name || state.user.user_metadata?.full_name || '';
-  const memberCode = state.profile?.member_code || ('WBZ-' + String(state.user.id).replaceAll('-', '').slice(0,10).toUpperCase());
-  const greeting = 'Welcome, ' + esc(fullName || state.user.email?.split('@')[0] || 'Artist') + '.';
-  const status = state.profile?.is_verified ? 'Verified' : 'Email verification required';
-  return pageHeading('Customer dashboard', greeting, 'Your WEMABEATZ purchases, licences, downloads and verified account details.')
+  const profile = state.profile || {};
+  const fullName = profile.full_name || state.user.full_name || '';
+  const displayName = profile.display_name || fullName;
+  const memberCode = profile.member_code || ('WBZ-' + String(state.user.id).replaceAll('-', '').slice(0,10).toUpperCase());
+  const greeting = 'Welcome, ' + esc(displayName || state.user.email?.split('@')[0] || 'Artist') + '.';
+  const verified = Boolean(profile.email_verified ?? state.user.email_verified);
+  const status = verified ? 'Verified' : 'Email verification required';
+  const billing = profile.billing || {};
+  return pageHeading('Customer dashboard', greeting, 'Manage your profile and view your verified purchases, licences and downloads.')
     + '<section class="section"><div class="container">'
-    + '<div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Tickets issued</span></div><div class="kpi"><strong>' + status + '</strong><span>Account status</span></div></div>'
+    + '<div class="admin-kpis" id="account-kpis"><div class="kpi"><strong>—</strong><span>Licensed beats</span></div><div class="kpi"><strong>—</strong><span>Purchases</span></div><div class="kpi"><strong>—</strong><span>Receipts issued</span></div><div class="kpi"><strong>' + status + '</strong><span>Account status</span></div></div>'
     + businessCardMarkup()
     + '<div class="content-grid account-main-grid" style="margin-top:24px;align-items:start">'
-    + '<div class="panel account-profile-panel" style="padding:22px"><span class="eyebrow">My identity</span><h3>Verified &amp; locked details</h3><p class="small muted">Your registered identity details are protected by the WEMABEATZ database. Only a reviewed administrator request can update them.</p>'
-    + '<div class="identity-locked-list">'
-    + '<div class="identity-locked-field"><span>Full name</span><strong>' + esc(fullName || 'Not supplied') + '</strong><span class="lock-note">' + icon('shield',13) + ' Verified &amp; locked</span></div>'
-    + '<div class="identity-locked-field"><span>Email address</span><strong>' + esc(state.profile?.email || state.user.email || '') + '</strong><span class="lock-note">' + icon('shield',13) + ' Authentication identity · locked</span></div>'
-    + '<div class="identity-locked-field"><span>Phone number</span><strong>' + esc(state.profile?.phone || 'Not supplied') + '</strong><span class="lock-note">' + icon('shield',13) + ' Admin authorization required</span></div>'
-    + '<div class="identity-locked-field"><span>Username / artist name</span><strong>' + esc(state.profile?.username || state.profile?.artist_name || 'Not set') + '</strong><span class="lock-note">' + icon('shield',13) + ' Admin authorization required</span></div>'
-    + '<div class="identity-locked-field"><span>Member ID</span><strong>' + esc(memberCode) + '</strong><span class="lock-note">' + icon('shield',13) + ' Permanent</span></div></div>'
-    + '<form id="profile-form" class="form-grid account-preferences"><div class="form-field full"><label for="profile-country">Country / region</label><input id="profile-country" name="country" maxlength="80" value="' + esc(state.profile?.country || '') + '"></div><div class="form-field full"><button class="btn btn-ghost" type="submit">Save country preference</button><p class="form-help" id="profile-status">Your name, email and phone cannot be edited in this form.</p></div></form>'
+    + '<div class="panel account-profile-panel" style="padding:22px"><span class="eyebrow">My account</span><h3>Personal &amp; billing details</h3><p class="small muted">These details prefill checkout. Your email address is your sign-in identity and cannot be changed here.</p>'
+    + '<form id="profile-form" class="form-grid account-preferences" novalidate>'
+    + '<div class="form-field full"><label for="profile-legal-name">Full legal name</label><input id="profile-legal-name" name="full_name" value="' + esc(fullName) + '" required minlength="2" maxlength="120" autocomplete="name"></div>'
+    + '<div class="form-field full"><label for="profile-display-name">Display name</label><input id="profile-display-name" name="display_name" value="' + esc(displayName) + '" maxlength="100" autocomplete="nickname"><p class="small muted">Shown on your WEMABEATZ account. It can differ from your legal name.</p></div>'
+    + '<div class="form-field full"><label>Email address</label><input value="' + esc(profile.email || state.user.email || '') + '" readonly aria-readonly="true"><p class="small muted">Sign-in email · ' + (verified ? 'verified' : 'not verified') + '</p></div>'
+    + '<div class="form-field"><label for="profile-phone">Phone</label><input id="profile-phone" name="phone" type="tel" value="' + esc(profile.phone || '') + '" maxlength="32" autocomplete="tel"></div>'
+    + '<div class="form-field"><label for="profile-country">Country</label><input id="profile-country" name="country" maxlength="80" value="' + esc(profile.country || 'Zimbabwe') + '" autocomplete="country-name"></div>'
+    + '<div class="form-field full"><label for="profile-billing-name">Billing name</label><input id="profile-billing-name" name="billing_name" maxlength="120" value="' + esc(billing.billing_name || '') + '" autocomplete="billing name"></div>'
+    + '<div class="form-field full"><label for="profile-company">Company (optional)</label><input id="profile-company" name="company" maxlength="120" value="' + esc(billing.company || '') + '" autocomplete="organization"></div>'
+    + '<div class="form-field full"><label for="profile-address1">Billing address</label><input id="profile-address1" name="address_line1" maxlength="180" value="' + esc(billing.address_line1 || '') + '" autocomplete="address-line1"></div>'
+    + '<div class="form-field full"><label for="profile-address2">Address line 2</label><input id="profile-address2" name="address_line2" maxlength="180" value="' + esc(billing.address_line2 || '') + '" autocomplete="address-line2"></div>'
+    + '<div class="form-field"><label for="profile-city">City / town</label><input id="profile-city" name="city" maxlength="120" value="' + esc(billing.city || '') + '" autocomplete="address-level2"></div>'
+    + '<div class="form-field"><label for="profile-province">Province</label><input id="profile-province" name="province" maxlength="120" value="' + esc(billing.province || '') + '" autocomplete="address-level1"></div>'
+    + '<div class="form-field"><label for="profile-postal">Postal code</label><input id="profile-postal" name="postal_code" maxlength="120" value="' + esc(billing.postal_code || '') + '" autocomplete="postal-code"></div>'
+    + '<div class="form-field"><label for="profile-tax">Tax ID (optional)</label><input id="profile-tax" name="tax_id" maxlength="80" value="' + esc(billing.tax_id || '') + '"></div>'
+    + '<div class="form-field full"><button class="btn btn-primary" type="submit">Save profile &amp; billing details</button><p class="form-help" id="profile-status" role="status" aria-live="polite">Your billing details are used only where checkout requires them.</p></div></form>'
+    + '<div class="small muted">Member ID: <strong>' + esc(memberCode) + '</strong></div>'
     + (state.isAdmin ? '<div class="hero-ctas"><a class="btn btn-admin-studio" href="/admin" data-link>Open Admin Studio</a></div>' : '')
-    + '<div class="hero-ctas account-identity-actions"><button class="btn btn-primary" data-action="request-profile-change">Request detail change</button><button class="btn btn-ghost" data-action="password-reset">Reset password</button><button class="btn btn-ghost" data-action="logout">Sign out</button></div></div>'
-    + '<div class="panel" style="padding:22px"><span class="eyebrow">Purchase history</span><h3>My orders &amp; licences</h3><div id="account-orders" class="small muted">Loading verified orders…</div></div>'
+    + '<div class="hero-ctas account-identity-actions"><button class="btn btn-ghost" data-action="password-reset">Reset password</button><button class="btn btn-ghost" data-action="logout">Sign out</button></div></div>'
+    + '<div class="panel" style="padding:22px"><span class="eyebrow">Purchase history</span><h3>MY PURCHASES</h3><p class="small muted">Receipts, agreements and beat downloads appear only after payment has been verified and the order approved.</p><div id="account-orders" class="small muted">Loading purchases…</div></div>'
     + '</div></div></section>';
 }
+
 function adminPage() {
-  if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.') }<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
-  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.') }<section class="section"><div class="container notice">Administrator roles are controlled by Cloudflare D1 on the server. Never grant administrator access through browser storage.</div></section>`;
-  const tabs = [['overview','Overview'],['beats','Beats'],['youtube','YouTube imports'],['orders','Orders'],['identity','Identity requests'],['collabs','Enquiries'],['licenses','Licences'],['settings','Settings']];
-  return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage releases, imported videos, beat inventory, pricing, licences and orders.')}
-    <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label])=>`<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
+  if (!state.user) return `${pageHeading('Producer control room', 'Admin sign in required.', 'The management dashboard is protected by the database administrator role.')}<section class="section"><div class="container form-card" style="max-width:550px"><button class="btn btn-primary" data-action="auth">Sign in</button></div></section>`;
+  if (!state.isAdmin) return `${pageHeading('Restricted area', 'No admin access.', 'Your account is signed in, but it does not have the WEMABEATZ administrator role.')}<section class="section"><div class="container notice">Administrator roles are controlled by Cloudflare D1 on the server.</div></section>`;
+  const tabs = [['overview','Overview','/admin'],['users','Users','/admin/users'],['beats','Beats','/admin/beats'],['youtube','YouTube imports','/admin?tab=youtube'],['orders','Orders & approvals','/admin/orders'],['documents','Documents','/admin/documents'],['identity','Identity requests','/admin?tab=identity'],['collabs','Enquiries','/admin?tab=collabs'],['licenses','Licences','/admin?tab=licenses'],['settings','Settings','/admin?tab=settings']];
+  return `${pageHeading('Producer control room', 'WEMABEATZ Admin.', 'Manage users, beats, licence pricing, order verification and issued documents.')}
+    <section class="section"><div class="container admin-layout"><aside class="admin-side panel">${tabs.map(([id,label,href])=>id==='youtube'||id==='identity'||id==='collabs'||id==='licenses'||id==='settings'
+      ? `<button class="${state.adminTab===id?'active':''}" data-action="admin-tab" data-tab="${id}">${label}</button>`
+      : `<a class="admin-nav-link ${state.adminTab===id?'active':''}" href="${href}" data-link>${label}</a>`).join('')}</aside><div id="admin-panel" class="admin-content">${adminPanel()}</div></div></section>`;
 }
 
 function formatUploadSize(bytes) {
@@ -1020,6 +1036,13 @@ function renderPage() {
   preparePageRender();
   let path = state.route;
   if (path === '/lifestyle-mjk-ft-wema') { path = '/beat/lifestyle-mjk-ft-wema'; state.route = path; history.replaceState({}, '', path); }
+  const adminRoutes = {
+    '/admin':'overview',
+    '/admin/users':'users',
+    '/admin/beats':'beats',
+    '/admin/orders':'orders',
+    '/admin/documents':'documents'
+  };
   let content;
   if (path === '/' || path === '') content = homePage();
   else if (path === '/discover') content = discoverPage();
@@ -1036,9 +1059,14 @@ function renderPage() {
   else if (path === '/reset-password') content = passwordResetPage();
   else if (path === '/payment-return') content = paymentReturnPage();
   else if (path === '/auth/callback') content = authCallbackPage();
-  else if (path === '/admin') content = adminPage();
+  else if (path === '/admin' || adminRoutes[path]) {
+    if (adminRoutes[path]) state.adminTab = adminRoutes[path];
+    const urlTab = new URLSearchParams(location.search).get('tab');
+    if (urlTab && ['youtube','identity','collabs','licenses','settings'].includes(urlTab)) state.adminTab = urlTab;
+    content = adminPage();
+  }
   else if (path.startsWith('/beat/')) content = beatPage(path.split('/')[2]);
-  else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.') }<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
+  else content = `${pageHeading('Page not found', 'This page is not here.', 'Use the navigation to return to the store.')}<section class="section"><div class="container"><a class="btn btn-primary" href="/" data-link>Back home</a></div></section>`;
   shell(content);
   if (path === '/collab') {
     const form = $('#collab-form');
@@ -1048,7 +1076,7 @@ function renderPage() {
   document.querySelector('meta[name="description"]')?.setAttribute('content', path.startsWith('/beat/') ? 'Listen to and license an original WEMABEATZ production.' : 'Original Traphall, Trap and Dancehall production from Prod. WemaBeatz, Mhangura, Zimbabwe.');
   if (path === '/account' || path === '/tickets') loadAccountData();
   if (path === '/payment-return') refreshPaymentReturn();
-  if (path === '/admin' && state.isAdmin) loadAdminTab();
+  if (path.startsWith('/admin') && state.isAdmin) loadAdminTab();
 }
 
 function observeReveals() {
