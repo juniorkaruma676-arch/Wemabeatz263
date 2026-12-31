@@ -1689,32 +1689,88 @@ async function loadEngagement() {
 
 async function loadAccountData() {
   if (!state.user) return;
-  const host = $('#account-orders');
+  const host=$('#account-orders');
   try {
-    const data = await api('/api/commerce/orders');
-    const orders = (data.orders || []).map(order => ({
-      ...order,
-      ticket_code: null,
-      order_items: (data.order_items || []).filter(item => item.order_id === order.id).map(item => ({
-        id: item.id,
-        beat_id: item.beat_id,
-        title: item.beat_title,
-        license_name: item.license_name,
-        beats: { title: item.beat_title, slug: item.beat_slug, master_mp3_path: null, master_wav_path: null, stems_path: null }
-      })),
-      license_documents: []
-    }));
-    const licensed = orders.filter(order => order.status === 'approved').reduce((sum, order) => sum + order.order_items.length, 0);
-    const kpis = $('#account-kpis');
-    if (kpis) kpis.innerHTML = '<div class="kpi"><strong>' + licensed + '</strong><span>Licensed beats</span></div><div class="kpi"><strong>' + orders.length + '</strong><span>Orders</span></div><div class="kpi"><strong>' + orders.filter(order => order.receipt_number).length + '</strong><span>Receipts issued</span></div><div class="kpi"><strong>' + (state.profile?.country ? esc(state.profile.country) : 'Active') + '</strong><span>Account status</span></div>';
-    if (host) host.innerHTML = orders.length ? orders.map(order =>
-      '<div class="order-card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>' + esc(order.order_code) + '</strong><span class="status-pill">' + esc(order.status) + '</span></div><p class="small muted">' + date(order.created_at) + ' · ' + money(order.total_cents) + '</p>' +
-      (order.receipt_number ? '<p class="small gold">Receipt ' + esc(order.receipt_number) + '</p>' : '') +
-      '<div class="small muted" style="margin-top:12px">' + order.order_items.map(item => '<div class="purchased-item"><strong>' + esc(item.title) + ' · ' + esc(item.license_name) + '</strong></div>').join('') + '</div></div>'
-    ).join('') : '<p class="muted">You have no purchases yet. Your verified orders will appear here.</p>';
-  } catch (error) {
-    if (host) host.textContent = error.message || 'Purchase history is temporarily unavailable.';
+    const data=await api('/api/commerce/orders');
+    const orders=data.orders||[];
+    const items=data.order_items||[];
+    const licensed=orders.filter(order=>order.paid_and_approved).reduce((sum,order)=>sum+items.filter(item=>item.order_id===order.id).length,0);
+    const kpis=$('#account-kpis');
+    if(kpis)kpis.innerHTML=
+      '<div class="kpi"><strong>'+licensed+'</strong><span>Licensed beats</span></div>'+
+      '<div class="kpi"><strong>'+orders.length+'</strong><span>Orders</span></div>'+
+      '<div class="kpi"><strong>'+orders.filter(order=>order.paid_and_approved&&order.receipt_number).length+'</strong><span>Receipts issued</span></div>'+
+      '<div class="kpi"><strong>'+(state.profile?.email_verified?'Verified':'Unverified')+'</strong><span>Account status</span></div>';
+    if(host)host.innerHTML=orders.length?orders.map(order=>{
+      const orderItems=items.filter(item=>item.order_id===order.id);
+      const approved=order.paid_and_approved===true;
+      const paymentStatus=order.payment_verification_status||'NOT_SUBMITTED';
+      const workflow=order.workflow_status||'PENDING';
+      const paidLabel=approved?'Verified · '+money(order.total_cents):'Not confirmed';
+      const itemMarkup=orderItems.map(item=>{
+        const terms=approved?'<details class="purchase-terms"><summary>View saved licence terms</summary><p class="small">'+esc(item.terms_snapshot||'Terms snapshot unavailable.')+'</p></details>':'';
+        const licenceDownload=approved
+          ? '<button class="btn btn-sm btn-ghost" data-action="account-download-license" data-order="'+esc(order.id)+'" data-item="'+esc(item.id)+'">Download licence PDF</button>'
+          : '';
+        const files=approved
+          ? (item.has_mp3?'<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="'+esc(item.id)+'" data-type="mp3">Download MP3</button>':'')+
+            (item.has_wav?'<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="'+esc(item.id)+'" data-type="wav">Download WAV</button>':'')+
+            (item.has_stems?'<button class="btn btn-sm btn-ghost" data-action="download-file" data-item="'+esc(item.id)+'" data-type="stems">Download stems</button>':'')
+          : '';
+        return '<div class="purchased-item"><strong>'+esc(item.beat_title)+' · '+esc(item.license_name)+'</strong><p class="small muted">'+money(item.unit_price_cents)+' · '+(approved?'Licence active':'Access pending payment approval')+'</p>'+terms+'<div class="hero-ctas">'+licenceDownload+files+'</div></div>';
+      }).join('');
+      const receipt=approved&&order.receipt_number
+        ? '<button class="btn btn-sm btn-primary" data-action="account-download-receipt" data-order="'+esc(order.id)+'">Download receipt PDF</button>'
+        : '';
+      const rejection=order.rejection_reason?'<p class="small error-text">Review note: '+esc(order.rejection_reason)+'</p>':'';
+      return '<article class="order-card" id="purchase-'+esc(order.id)+'"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(order.order_code)+'</strong><span class="status-pill">'+esc(workflow)+'</span></div>'+
+        '<p class="small muted">'+date(order.created_at)+' · '+(approved?money(order.total_cents)+' paid':'Order total '+money(order.total_cents))+' · Payment: '+esc(paymentStatus)+'</p>'+
+        '<p class="small muted">Payment method: '+esc(order.payment_method||'Not submitted')+' · Approval: '+esc(workflow)+' · Documents: '+esc(order.document_status||'NOT_ISSUED')+'</p>'+
+        (order.receipt_number&&approved?'<p class="small gold">Receipt '+esc(order.receipt_number)+'</p>':'')+rejection+
+        '<div class="small muted" style="margin-top:12px">'+itemMarkup+'</div>'+
+        (approved?'<div class="hero-ctas">'+receipt+'</div>':'<p class="notice small">Your purchase is pending verification and approval. Receipts, signed agreements and download links remain locked until WEMABEATZ confirms the payment.</p>')+
+        '</article>';
+    }).join(''):'<p class="muted">You have no purchases yet. Orders will appear here once created.</p>';
+  } catch(error) {
+    if(host)host.textContent=error.message||'Purchase history is temporarily unavailable.';
   }
+}
+
+async function loadAccountOrderForDocuments(orderId) {
+  const data=await api('/api/commerce/orders');
+  const order=(data.orders||[]).find(item=>item.id===orderId);
+  if(!order||order.paid_and_approved!==true||!order.receipt_number)throw new Error('This order has not been verified and approved. Documents remain locked.');
+  const items=(data.order_items||[]).filter(item=>item.order_id===order.id);
+  return {order,items};
+}
+
+async function downloadAccountReceipt(orderId) {
+  const {order,items}=await loadAccountOrderForDocuments(orderId);
+  await downloadPurchaseTicket({
+    ...order,
+    status:'approved',
+    customer_name:order.customer_snapshot?.legal_name||order.customer_snapshot?.full_name||state.profile?.full_name||'Verified customer',
+    payment_reference:order.customer_reference||'Recorded in account',
+    items:items.map(item=>({title:item.beat_title,license_name:item.license_name}))
+  });
+}
+
+async function downloadAccountLicence(orderId,itemId) {
+  const {order,items}=await loadAccountOrderForDocuments(orderId);
+  const item=items.find(entry=>entry.id===itemId);
+  if(!item)throw new Error('The purchased licence item was not found.');
+  await downloadLicenceAgreement({
+    order:{...order,status:'approved',ticket_code:order.receipt_number},
+    ticketCode:order.receipt_number,
+    beat_title:item.beat_title,
+    license_name:item.license_name,
+    terms_version:item.terms_version,
+    terms_snapshot:item.terms_snapshot,
+    buyer_name:order.customer_snapshot?.legal_name||state.profile?.full_name||'Verified customer',
+    buyer_signature_name:order.buyer_signature_name||order.customer_snapshot?.legal_name||'',
+    signed_at:order.terms_accepted_at||order.created_at,
+    price_cents:item.unit_price_cents
+  });
 }
 
 async function uploadOrderDeliveryFile(file, purpose, beatId, mediaType) {
