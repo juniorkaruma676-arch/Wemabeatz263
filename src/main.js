@@ -1977,6 +1977,32 @@ async function reissueAdminDocument(type,documentId) {
 
 async function loadAdminTab() {
   if (!state.isAdmin) return;
+  if (state.adminTab === 'users') {
+    const host=$('#admin-users-table');
+    if(host)host.textContent='Loading registered users…';
+    try {
+      await loadAdminUsers('');
+      const form=$('#admin-users-search');
+      if(form&&!form.dataset.wired){
+        form.dataset.wired='true';
+        form.addEventListener('submit',event=>{
+          event.preventDefault();
+          const query=String(new FormData(form).get('q')||'').trim();
+          loadAdminUsers(query).catch(error=>{const target=$('#admin-users-table');if(target)target.textContent=error.message||'User list unavailable.';});
+        });
+      }
+    } catch(error) {
+      if(host)host.textContent=error.message||'User records could not be loaded.';
+    }
+    return;
+  }
+  if (state.adminTab === 'documents') {
+    const host=$('#admin-documents');
+    if(host)host.textContent='Loading document records…';
+    try { await loadAdminDocuments(); }
+    catch(error) { if(host)host.textContent=error.message||'Document registry could not be loaded.'; }
+    return;
+  }
   if (state.adminTab === 'youtube') {
     let drafts = [];
     let loadError = null;
