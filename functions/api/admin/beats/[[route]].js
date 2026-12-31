@@ -12,7 +12,7 @@ const safeText = (value, max, label, required = false) => {
 async function inventory(env) {
   const [beats, licences, media] = await Promise.all([
     env.DB.prepare('SELECT id,catalogue_id,slug,youtube_video_id,title,producer,featured_artist,collaborator,tags_json,genre,bpm,musical_key,description,cover_url,preview_url,status,workflow_status,is_featured,is_trending,bulk_eligible,exclusive_sold,play_count,like_count,admin_overrides_json,created_at,updated_at FROM beats ORDER BY created_at DESC LIMIT 500').all(),
-    env.DB.prepare('SELECT id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active FROM beat_licenses ORDER BY license_code').all(),
+    env.DB.prepare('SELECT id,beat_id,tier_code AS license_code,name AS license_name,price_cents,terms_version,terms_text,is_active,is_quote_only,currency,formats_json,permissions_json,royalties_json,restrictions_json FROM beat_licence_offers ORDER BY tier_code').all(),
     env.DB.prepare('SELECT beat_id,media_type FROM beat_media').all()
   ]);
   const byBeat = new Map();
@@ -87,31 +87,67 @@ export async function onRequest({ request, env }) {
         templates[code] = row;
       }
       const now = new Date().toISOString();
+      const basicLicenseId=crypto.randomUUID();
       const statements = [
         env.DB.prepare(
           'INSERT INTO beats(id,catalogue_id,slug,youtube_video_id,title,producer,featured_artist,collaborator,tags_json,genre,bpm,musical_key,description,status,workflow_status,is_featured,is_trending,bulk_eligible,metadata_source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,\'draft\',\'draft\',?,?,0,\'admin\',?,?)'
         ).bind(id,catalogueId,slug,youtubeId,title,'Prod.Wemabeatz',featuredArtist,collaborator,JSON.stringify(cleanTags),genre,bpm,musicalKey,description,body.featured===true?1:0,body.is_trending===true?1:0,now,now),
         env.DB.prepare(
           'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
-        ).bind(crypto.randomUUID(), id, 'basic', 'Basic Licence', basicPrice, templates.basic.terms_version, templates.basic.terms_text)
+        ).bind(basicLicenseId,id,'basic','Basic Licence',basicPrice,templates.basic.terms_version,templates.basic.terms_text),
+        env.DB.prepare(
+          `INSERT INTO beat_licence_offers(id,beat_id,tier_code,name,price_cents,currency,is_quote_only,is_active,terms_version,terms_text,formats_json,permissions_json,royalties_json,restrictions_json,admin_overrides_json,created_by,created_at,updated_at)
+           VALUES(?,?,'basic','Basic Licence',?,'USD',0,1,?,?,?, ?,?,?,?, ?,?,?)`
+        ).bind(basicLicenseId,id,basicPrice,String(templates.basic.terms_version||'base-v1'),templates.basic.terms_text,
+          JSON.stringify(['mp3']),JSON.stringify({commercial_audio_streaming:true,digital_downloads:true,live_performance:true}),
+          JSON.stringify({master_royalty_points:0}),JSON.stringify({standalone_beat_resale:false,content_id_claim:false}),
+          JSON.stringify({source:'admin'}),admin.id,now,now),
+        env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,beat_licence_offer_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),'basic',id,basicLicenseId,basicLicenseId,String(templates.basic.terms_version||'base-v1'),
+          JSON.stringify({price_cents:basicPrice,currency:'USD',terms_text:templates.basic.terms_text}),now,admin.id)
       ];
-      const basicLicenseId = crypto.randomUUID();
-      statements.push(env.DB.prepare(
-        'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
-      ).bind(basicLicenseId,id,'basic','Basic Licence',basicPrice,templates.basic.terms_version,templates.basic.terms_text));
-      statements.push(env.DB.prepare(
-        'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
-      ).bind(crypto.randomUUID(),'basic',id,basicLicenseId,String(templates.basic.terms_version||'base-v1'),
-        JSON.stringify({price_cents:basicPrice,currency:'USD',terms_text:templates.basic.terms_text}),now,admin.id));
       if (body.include_premium === true) {
         const premiumId=crypto.randomUUID();
         statements.push(env.DB.prepare(
           'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
         ).bind(premiumId,id,'premium','Premium Licence',premiumPrice,templates.premium.terms_version,templates.premium.terms_text));
         statements.push(env.DB.prepare(
-          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
-        ).bind(crypto.randomUUID(),'premium',id,premiumId,String(templates.premium.terms_version||'base-v1'),
+          `INSERT INTO beat_licence_offers(id,beat_id,tier_code,name,price_cents,currency,is_quote_only,is_active,terms_version,terms_text,formats_json,permissions_json,royalties_json,restrictions_json,admin_overrides_json,created_by,created_at,updated_at)
+           VALUES(?,?,'premium','Premium Licence',?,'USD',0,1,?,?,?, ?,?,?,?, ?,?,?)`
+        ).bind(premiumId,id,premiumPrice,String(templates.premium.terms_version||'base-v1'),templates.premium.terms_text,
+          JSON.stringify(['mp3','wav']),JSON.stringify({commercial_audio_streaming:true,digital_downloads:true,live_performance:true,monetised_music_video:true,radio_airplay:true}),
+          JSON.stringify({master_royalty_points:0}),JSON.stringify({standalone_beat_resale:false,content_id_claim:false}),
+          JSON.stringify({source:'admin'}),admin.id,now,now));
+        statements.push(env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,beat_licence_offer_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),'premium',id,premiumId,premiumId,String(templates.premium.terms_version||'base-v1'),
           JSON.stringify({price_cents:premiumPrice,currency:'USD',terms_text:templates.premium.terms_text}),now,admin.id));
+      }
+      const extraOffers=Array.isArray(body.offers)?body.offers:[];
+      const allowedTiers=new Set(['unlimited','exclusive','free_non_profit']);
+      for(const offer of extraOffers){
+        const code=String(offer.tier_code||'');
+        if(!allowedTiers.has(code))return errorJson('Additional licence tier is not supported.',400);
+        const name=safeText(offer.name||code.replaceAll('_',' '),80,'Licence name',true);
+        const quoteOnly=offer.is_quote_only===true||code==='exclusive';
+        const price=quoteOnly?null:Number(offer.price_cents);
+        if(!quoteOnly&&(!Number.isSafeInteger(price)||price<0||price>100000000))return errorJson('Additional licence price is invalid.',400);
+        const terms=safeText(offer.terms_text,12000,'Licence terms',true);
+        if(terms.length<20)return errorJson('Additional licence terms must contain at least 20 characters.',400);
+        const offerId=crypto.randomUUID();
+        const formats=Array.isArray(offer.formats)?offer.formats:['mp3','wav'];
+        if(!formats.length||formats.some(x=>!['mp3','wav','stems','trackouts'].includes(x)))return errorJson('Licence delivery formats are invalid.',400);
+        statements.push(env.DB.prepare(
+          `INSERT INTO beat_licence_offers(id,beat_id,tier_code,name,price_cents,currency,is_quote_only,is_active,terms_version,terms_text,formats_json,permissions_json,royalties_json,restrictions_json,admin_overrides_json,created_by,created_at,updated_at)
+           VALUES(?,?,?,?,?,'USD',?,1,?,?,?,?,?,?,?,?,?,?)`
+        ).bind(offerId,id,code,name,price,quoteOnly?1:0,String(offer.terms_version||'admin-v1'),terms,
+          JSON.stringify(formats),JSON.stringify(offer.permissions||{}),JSON.stringify(offer.royalties||{}),
+          JSON.stringify(offer.restrictions||{}),JSON.stringify({source:'admin'}),admin.id,now,now));
+        statements.push(env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_licence_offer_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),code,id,offerId,String(offer.terms_version||'admin-v1'),
+          JSON.stringify({name,price_cents:price,currency:'USD',is_quote_only:quoteOnly,terms_text:terms,formats,permissions:offer.permissions||{},royalties:offer.royalties||{},restrictions:offer.restrictions||{}}),now,admin.id));
       }
       await env.DB.batch(statements);
       await env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
