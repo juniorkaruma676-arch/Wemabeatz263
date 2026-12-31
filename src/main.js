@@ -1834,6 +1834,147 @@ async function saveOrderDeliveryMedia(form) {
   }
 }
 
+async function loadAdminUsers(search='') {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const params=new URLSearchParams();
+  if(search)params.set('q',search);
+  const role=$('#admin-user-role-filter')?.value||'';
+  const status=$('#admin-user-status-filter')?.value||'';
+  if(role)params.set('role',role);
+  if(status)params.set('status',status);
+  const data=await api('/api/admin/users'+(params.size?'?'+params.toString():''));
+  const host=$('#admin-users-table');
+  if(!host)return;
+  host.innerHTML=(data.users||[]).length?(data.users||[]).map(user=>{
+    const statusLabel=user.account_status|| (user.is_suspended?'suspended':'active');
+    return '<article class="order-card admin-user-row"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><strong>'+esc(user.legal_name||user.full_name)+'</strong><p class="small muted">'+esc(user.display_name||user.full_name)+' · '+esc(user.member_code||'')+'</p></div><span class="status-pill">'+esc(user.role)+' · '+esc(statusLabel)+'</span></div>'+
+      '<p class="small muted">'+esc(user.email)+' · '+esc(user.phone||'No phone')+' · '+esc(user.country||'Zimbabwe')+'</p>'+
+      '<p class="small muted">'+(user.email_verified?'Email verified':'Email not verified')+' · '+Number(user.total_orders||0)+' orders · Joined '+date(user.created_at)+' · Last active '+date(user.last_active_at||user.last_login_at)+'</p>'+
+      '<div class="hero-ctas"><button class="btn btn-sm btn-ghost" data-action="admin-edit-user" data-user="'+esc(user.id)+'">Edit profile &amp; role</button>'+
+      '<button class="btn btn-sm btn-ghost" data-action="admin-toggle-user-status" data-user="'+esc(user.id)+'" data-status="'+(statusLabel==='suspended'?'active':'suspended')+'">'+(statusLabel==='suspended'?'Reactivate':'Suspend')+'</button>'+
+      '<button class="btn btn-sm btn-ghost" data-action="admin-user-password-reset" data-user="'+esc(user.id)+'">Send password reset</button></div></article>';
+  }).join(''):'<p class="muted">No users match the selected filters.</p>';
+  host.dataset.count=String(data.count||0);
+}
+
+async function openAdminUserEditor(userId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const data=await api('/api/admin/users');
+  const user=(data.users||[]).find(item=>item.id===userId);
+  if(!user)throw new Error('User record not found.');
+  const billing=user.billing||{};
+  const roleOptions=['user','admin'].map(role=>'<option value="'+role+'" '+(user.role===role?'selected':'')+'>'+role+'</option>').join('');
+  const html='<form id="admin-user-form" class="form-grid"><input type="hidden" name="user_id" value="'+esc(user.id)+'">'+
+    '<div class="form-field full"><label>Full legal name</label><input name="full_name" required minlength="2" maxlength="120" value="'+esc(user.legal_name||user.full_name)+'"></div>'+
+    '<div class="form-field full"><label>Display name</label><input name="display_name" maxlength="100" value="'+esc(user.display_name||'')+'"></div>'+
+    '<div class="form-field full"><label>Email (sign-in identity)</label><input value="'+esc(user.email)+'" readonly></div>'+
+    '<div class="form-field"><label>Phone</label><input name="phone" maxlength="32" value="'+esc(user.phone||'')+'"></div>'+
+    '<div class="form-field"><label>Country</label><input name="country" maxlength="80" value="'+esc(user.country||'Zimbabwe')+'"></div>'+
+    '<div class="form-field"><label>Role</label><select name="role" '+(user.role==='super_admin'?'disabled':'')+'>'+roleOptions+'</select></div>'+
+    '<div class="form-field"><label>Account status</label><select name="account_status"><option value="active" '+(user.account_status!=='suspended'?'selected':'')+'>Active</option><option value="suspended" '+(user.account_status==='suspended'?'selected':'')+'>Suspended</option></select></div>'+
+    '<div class="form-field full"><label>Billing name</label><input name="billing_name" maxlength="120" value="'+esc(billing.billing_name||'')+'"></div>'+
+    '<div class="form-field full"><label>Company</label><input name="company" maxlength="120" value="'+esc(billing.company||'')+'"></div>'+
+    '<div class="form-field full"><label>Address line 1</label><input name="address_line1" maxlength="180" value="'+esc(billing.address_line1||'')+'"></div>'+
+    '<div class="form-field full"><label>Address line 2</label><input name="address_line2" maxlength="180" value="'+esc(billing.address_line2||'')+'"></div>'+
+    '<div class="form-field"><label>City</label><input name="city" maxlength="120" value="'+esc(billing.city||'')+'"></div>'+
+    '<div class="form-field"><label>Province</label><input name="province" maxlength="120" value="'+esc(billing.province||'')+'"></div>'+
+    '<div class="form-field"><label>Postal code</label><input name="postal_code" maxlength="120" value="'+esc(billing.postal_code||'')+'"></div>'+
+    '<div class="form-field"><label>Tax ID</label><input name="tax_id" maxlength="80" value="'+esc(billing.tax_id||'')+'"></div>'+
+    '<div class="form-field full"><button class="btn btn-primary btn-block" type="submit">Save user changes</button><p class="form-help" id="admin-user-save-status" aria-live="polite"></p></div></form>';
+  showModal('Edit user · '+user.email,html);
+}
+
+async function saveAdminUser(form) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const fd=new FormData(form);
+  const userId=String(fd.get('user_id')||'');
+  const billing={
+    billing_name:String(fd.get('billing_name')||'').trim(),company:String(fd.get('company')||'').trim(),
+    address_line1:String(fd.get('address_line1')||'').trim(),address_line2:String(fd.get('address_line2')||'').trim(),
+    city:String(fd.get('city')||'').trim(),province:String(fd.get('province')||'').trim(),
+    postal_code:String(fd.get('postal_code')||'').trim(),country:String(fd.get('country')||'Zimbabwe').trim()||'Zimbabwe',
+    tax_id:String(fd.get('tax_id')||'').trim()
+  };
+  const result=await api('/api/admin/users/'+encodeURIComponent(userId),{
+    method:'PUT',
+    body:JSON.stringify({
+      full_name:String(fd.get('full_name')||'').trim(),display_name:String(fd.get('display_name')||'').trim(),
+      phone:String(fd.get('phone')||'').trim(),country:billing.country,billing,
+      role:String(fd.get('role')||'user'),account_status:String(fd.get('account_status')||'active')
+    })
+  });
+  closeModal();
+  await loadAdminTab();
+  toast('User record updated and audit logged.','success');
+  return result;
+}
+
+async function toggleAdminUserStatus(userId,status) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const list=await api('/api/admin/users');
+  const user=(list.users||[]).find(row=>row.id===userId);
+  if(!user)throw new Error('User record not found.');
+  if(!window.confirm((status==='suspended'?'Suspend':'Reactivate')+' '+user.email+'?'))return;
+  await api('/api/admin/users/'+encodeURIComponent(userId),{
+    method:'PUT',
+    body:JSON.stringify({
+      full_name:user.legal_name||user.full_name,
+      display_name:user.display_name||user.full_name,
+      phone:user.phone||'',
+      country:user.country||'Zimbabwe',
+      billing:user.billing||{},
+      account_status:status
+    })
+  });
+  await loadAdminTab();
+  toast(status==='suspended'?'User suspended and active sessions revoked.':'User reactivated.','success');
+}
+
+async function sendAdminPasswordReset(userId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  if(!window.confirm('Send a secure password-reset email to this user?'))return;
+  await api('/api/admin/users/'+encodeURIComponent(userId)+'/password-reset',{method:'POST',body:JSON.stringify({})});
+  toast('Password reset email sent.','success');
+}
+
+async function loadAdminDocuments() {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const data=await api('/api/admin/documents');
+  const host=$('#admin-documents');
+  if(!host)return;
+  const receipts=(data.receipts||[]).map(doc=>
+    '<article class="order-card"><strong>Receipt '+esc(doc.receipt_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+' · '+esc(doc.status)+'</p><p class="small muted">Registry: '+esc(doc.registry_status||'legacy')+' · Issued '+date(doc.issued_at||doc.created_at)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="receipt" data-document="'+esc(doc.id)+'">Reissue receipt</button></article>'
+  ).join('');
+  const licences=(data.licences||[]).map(doc=>
+    '<article class="order-card"><strong>Licence '+esc(doc.document_number)+'</strong><p class="small muted">'+esc(doc.order_code)+' · '+esc(doc.beat_title||doc.licence_name||'Beat licence')+' · '+esc(doc.buyer_name)+' · '+esc(doc.buyer_email)+'</p><p class="small muted">'+esc(doc.agreement_version||doc.terms_version||'legacy')+' · '+esc(doc.status)+'</p><button class="btn btn-sm btn-ghost" data-action="admin-reissue-document" data-type="licence" data-document="'+esc(doc.id)+'">Reissue licence</button></article>'
+  ).join('');
+  const acceptances=(data.acceptances||[]).map(item=>
+    '<div class="order-card"><strong>'+esc(item.agreement_id)+' · '+esc(item.agreement_version)+'</strong><p class="small muted">'+esc(item.email)+' · '+esc(item.acceptance_type)+' · '+date(item.accepted_at)+'</p></div>'
+  ).join('');
+  const signatures=(data.signatures||[]).map(item=>
+    '<div class="order-card"><strong>'+esc(item.signer_legal_name)+'</strong><p class="small muted">'+esc(item.email)+' · '+esc(item.signature_type)+' · '+esc(item.agreement_version)+' · '+date(item.signed_at)+'</p></div>'
+  ).join('');
+  const reissues=(data.reissues||[]).map(item=>
+    '<div class="order-card"><strong>'+esc(item.reissue_number)+'</strong><p class="small muted">'+esc(item.document_type)+' · '+esc(item.status)+' · '+date(item.created_at)+'</p><p class="small muted">'+esc(item.error_log||'Append-only reissue record.')+'</p></div>'
+  ).join('');
+  host.innerHTML='<h3>Receipts</h3>'+(receipts||'<p class="muted">No receipts have been issued.</p>')+
+    '<h3 style="margin-top:24px">Licence agreements</h3>'+(licences||'<p class="muted">No licence agreements have been issued.</p>')+
+    '<h3 style="margin-top:24px">Agreement acceptances</h3>'+(acceptances||'<p class="muted">No acceptance records found.</p>')+
+    '<h3 style="margin-top:24px">Electronic signatures</h3>'+(signatures||'<p class="muted">No signature records found.</p>')+
+    '<h3 style="margin-top:24px">Document reissue history</h3>'+(reissues||'<p class="muted">No document reissues recorded.</p>');
+}
+
+async function reissueAdminDocument(type,documentId) {
+  if(!state.isAdmin)throw new Error('Administrator access is required.');
+  const note=String(window.prompt('Why is this original document being reissued?','Customer requested another copy.')||'').trim();
+  if(note.length<5)throw new Error('Enter a reason of at least 5 characters.');
+  await api('/api/admin/documents/'+encodeURIComponent(type)+'/'+encodeURIComponent(documentId)+'/reissue',{
+    method:'POST',body:JSON.stringify({reason:note})
+  });
+  await loadAdminDocuments();
+  toast('A new document reissue record has been created. The original document was not changed.','success');
+}
+
 async function loadAdminTab() {
   if (!state.isAdmin) return;
   if (state.adminTab === 'youtube') {
