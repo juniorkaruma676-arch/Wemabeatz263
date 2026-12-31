@@ -11,7 +11,7 @@ const safeText = (value, max, label, required = false) => {
 
 async function inventory(env) {
   const [beats, licences, media] = await Promise.all([
-    env.DB.prepare('SELECT id,slug,youtube_video_id,title,producer,featured_artist,genre,bpm,musical_key,description,cover_url,preview_url,status,is_featured,bulk_eligible,exclusive_sold,play_count,like_count,created_at,updated_at FROM beats ORDER BY created_at DESC LIMIT 300').all(),
+    env.DB.prepare('SELECT id,catalogue_id,slug,youtube_video_id,title,producer,featured_artist,collaborator,tags_json,genre,bpm,musical_key,description,cover_url,preview_url,status,workflow_status,is_featured,is_trending,bulk_eligible,exclusive_sold,play_count,like_count,admin_overrides_json,created_at,updated_at FROM beats ORDER BY created_at DESC LIMIT 500').all(),
     env.DB.prepare('SELECT id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active FROM beat_licenses ORDER BY license_code').all(),
     env.DB.prepare('SELECT beat_id,media_type FROM beat_media').all()
   ]);
@@ -46,7 +46,7 @@ export async function onRequest({ request, env }) {
     const admin = await requireD1Admin(request, env);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '');
-    const match = path.match(/^\/api\/admin\/beats\/([0-9a-f-]{36})(?:\/(visibility|feature))?$/i);
+    const match = path.match(/^\/api\/admin\/beats\/([0-9a-f-]{36})(?:\/(visibility|feature|exclusive|archive))?$/i);
     if (request.method === 'GET' && path === '/api/admin/beats') {
       return json({ beats: await inventory(env) }, 200, { 'cache-control': 'no-store' });
     }
@@ -56,6 +56,9 @@ export async function onRequest({ request, env }) {
       if (title.length < 2) return errorJson('Beat title must contain at least two characters.', 400);
       const genre = safeText(body.genre || 'Traphall', 40, 'Genre', true);
       const featuredArtist = safeText(body.featured_artist, 120, 'Featured artist') || null;
+      const collaborator = safeText(body.collaborator, 160, 'Collaborator') || null;
+      const tags = Array.isArray(body.tags) ? body.tags : String(body.tags || '').split(',');
+      const cleanTags = [...new Set(tags.map(tag => safeText(tag, 40, 'Beat tag')).filter(Boolean))].slice(0,20);
       const bpm = body.bpm === null || body.bpm === '' || body.bpm === undefined ? null : Number(body.bpm);
       if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) return errorJson('BPM must be a whole number between 40 and 240.', 400);
       const musicalKey = safeText(body.musical_key, 20, 'Musical key') || null;
@@ -71,6 +74,7 @@ export async function onRequest({ request, env }) {
       if (!Number.isSafeInteger(basicPrice) || basicPrice < 99 || basicPrice > 100000000) return errorJson('Basic licence price is invalid.', 400);
       if (!Number.isSafeInteger(premiumPrice) || premiumPrice < 99 || premiumPrice > 100000000) return errorJson('Premium licence price is invalid.', 400);
       const id = crypto.randomUUID();
+      const catalogueId = 'WBZ-' + id.replaceAll('-','').slice(0,12).toUpperCase();
       let slug = title.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
       if (!slug) slug = 'wema-release';
       slug = slug + '-' + id.slice(0, 8);
@@ -85,16 +89,29 @@ export async function onRequest({ request, env }) {
       const now = new Date().toISOString();
       const statements = [
         env.DB.prepare(
-          'INSERT INTO beats(id,slug,youtube_video_id,title,producer,featured_artist,genre,bpm,musical_key,description,status,is_featured,bulk_eligible,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,\'draft\',?,?,?,?)'
-        ).bind(id, slug, youtubeId, title, 'Prod.Wemabeatz', featuredArtist, genre, bpm, musicalKey, description, body.featured === true ? 1 : 0, 0, now, now),
+          'INSERT INTO beats(id,catalogue_id,slug,youtube_video_id,title,producer,featured_artist,collaborator,tags_json,genre,bpm,musical_key,description,status,workflow_status,is_featured,is_trending,bulk_eligible,metadata_source,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,\'draft\',\'draft\',?,?,0,\'admin\',?,?)'
+        ).bind(id,catalogueId,slug,youtubeId,title,'Prod.Wemabeatz',featuredArtist,collaborator,JSON.stringify(cleanTags),genre,bpm,musicalKey,description,body.featured===true?1:0,body.is_trending===true?1:0,now,now),
         env.DB.prepare(
           'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
         ).bind(crypto.randomUUID(), id, 'basic', 'Basic Licence', basicPrice, templates.basic.terms_version, templates.basic.terms_text)
       ];
+      const basicLicenseId = crypto.randomUUID();
+      statements.push(env.DB.prepare(
+        'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
+      ).bind(basicLicenseId,id,'basic','Basic Licence',basicPrice,templates.basic.terms_version,templates.basic.terms_text));
+      statements.push(env.DB.prepare(
+        'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
+      ).bind(crypto.randomUUID(),'basic',id,basicLicenseId,String(templates.basic.terms_version||'base-v1'),
+        JSON.stringify({price_cents:basicPrice,currency:'USD',terms_text:templates.basic.terms_text}),now,admin.id));
       if (body.include_premium === true) {
+        const premiumId=crypto.randomUUID();
         statements.push(env.DB.prepare(
           'INSERT INTO beat_licenses(id,beat_id,license_code,license_name,price_cents,terms_version,terms_text,is_active) VALUES(?,?,?,?,?,?,?,1)'
-        ).bind(crypto.randomUUID(), id, 'premium', 'Premium Licence', premiumPrice, templates.premium.terms_version, templates.premium.terms_text));
+        ).bind(premiumId,id,'premium','Premium Licence',premiumPrice,templates.premium.terms_version,templates.premium.terms_text));
+        statements.push(env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),'premium',id,premiumId,String(templates.premium.terms_version||'base-v1'),
+          JSON.stringify({price_cents:premiumPrice,currency:'USD',terms_text:templates.premium.terms_text}),now,admin.id));
       }
       await env.DB.batch(statements);
       await env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
@@ -108,40 +125,73 @@ export async function onRequest({ request, env }) {
     if (!beat) return errorJson('Beat not found.', 404);
 
     if (request.method === 'PUT' && !action) {
-      const body = await readJson(request, 12000);
-      const title = safeText(body.title, 120, 'Beat title', true);
-      if (title.length < 2) return errorJson('Beat title must contain at least two characters.', 400);
-      const genre = safeText(body.genre, 40, 'Genre', true);
-      if (genre.length < 2) return errorJson('Genre must contain at least two characters.', 400);
-      const bpm = body.bpm === null || body.bpm === '' || body.bpm === undefined ? null : Number(body.bpm);
-      if (bpm !== null && (!Number.isInteger(bpm) || bpm < 40 || bpm > 240)) return errorJson('BPM must be a whole number between 40 and 240.', 400);
-      const featuredArtist = safeText(body.featured_artist, 120, 'Featured artist') || null;
-      const key = safeText(body.musical_key, 20, 'Musical key') || null;
-      const description = safeText(body.description, 1500, 'Description');
-      const featured = body.is_featured === true ? 1 : 0;
-      const now = new Date().toISOString();
-      const statements = [
-        env.DB.prepare('UPDATE beats SET title=?,featured_artist=?,genre=?,bpm=?,musical_key=?,description=?,is_featured=?,updated_at=? WHERE id=?')
-          .bind(title, featuredArtist, genre, bpm, key, description, featured, now, beatId)
+      const body = await readJson(request, 20000);
+      const current = await env.DB.prepare(
+        'SELECT id,title,genre,bpm,musical_key,featured_artist,description,youtube_video_id,collaborator,tags_json,is_featured,is_trending,admin_overrides_json FROM beats WHERE id=? LIMIT 1'
+      ).bind(beatId).first();
+      const title = body.title === undefined ? current.title : safeText(body.title,120,'Beat title',true);
+      if(title.length<2)return errorJson('Beat title must contain at least two characters.',400);
+      const genre = body.genre === undefined ? current.genre : safeText(body.genre,40,'Genre',true);
+      if(!genre||genre.length<2)return errorJson('Genre must contain at least two characters.',400);
+      const bpm = body.bpm === undefined ? current.bpm : (body.bpm===null||body.bpm===''?null:Number(body.bpm));
+      if(bpm!==null&&(!Number.isInteger(bpm)||bpm<40||bpm>240))return errorJson('BPM must be a whole number between 40 and 240.',400);
+      const featuredArtist = body.featured_artist === undefined ? current.featured_artist : (safeText(body.featured_artist,120,'Featured artist')||null);
+      const collaborator = body.collaborator === undefined ? current.collaborator : (safeText(body.collaborator,160,'Collaborator')||null);
+      const key = body.musical_key === undefined ? current.musical_key : (safeText(body.musical_key,20,'Musical key')||null);
+      const description = body.description === undefined ? current.description : safeText(body.description,1500,'Description');
+      const youtubeId = body.youtube_video_id === undefined ? current.youtube_video_id : (safeText(body.youtube_video_id,11,'YouTube video ID')||null);
+      if(youtubeId&&!/^[A-Za-z0-9_-]{11}$/.test(youtubeId))return errorJson('YouTube video ID must contain exactly 11 valid characters.',400);
+      if(youtubeId){
+        const duplicate=await env.DB.prepare('SELECT id FROM beats WHERE youtube_video_id=? AND id<>? LIMIT 1').bind(youtubeId,beatId).first();
+        if(duplicate)return errorJson('This YouTube video is already linked to another WEMABEATZ beat.',409);
+      }
+      const tags = body.tags === undefined
+        ? JSON.parse(current.tags_json||'[]')
+        : (Array.isArray(body.tags)?body.tags:String(body.tags||'').split(','));
+      const cleanTags=[...new Set(tags.map(tag=>safeText(tag,40,'Beat tag')).filter(Boolean))].slice(0,20);
+      const featured=body.is_featured===undefined?(current.is_featured?1:0):(body.is_featured===true?1:0);
+      const trending=body.is_trending===undefined?(current.is_trending?1:0):(body.is_trending===true?1:0);
+      const now=new Date().toISOString();
+      const overrideFields={title:true,genre:true,bpm:true,musical_key:true,featured_artist:true,collaborator:true,tags:true,youtube_video_id:true,is_featured:true,is_trending:true};
+      const overrides={...JSON.parse(current.admin_overrides_json||'{}'),...overrideFields};
+      const statements=[
+        env.DB.prepare(
+          `UPDATE beats SET title=?,featured_artist=?,collaborator=?,genre=?,bpm=?,musical_key=?,description=?,
+            youtube_video_id=?,tags_json=?,is_featured=?,is_trending=?,admin_overrides_json=?,metadata_source='admin',updated_at=?
+           WHERE id=?`
+        ).bind(title,featuredArtist,collaborator,genre,bpm,key,description,youtubeId,JSON.stringify(cleanTags),
+          featured,trending,JSON.stringify(overrides),now,beatId)
       ];
-      const prices = Array.isArray(body.prices) ? body.prices : [];
-      for (const price of prices) {
-        const licenseId = String(price.license_id || '');
-        const cents = Number(price.price_cents);
-        if (!idPattern.test(licenseId) || !Number.isSafeInteger(cents) || cents < 99 || cents > 100000000) {
-          return errorJson('One of the submitted licence prices is invalid.', 400);
-        }
-        statements.push(env.DB.prepare('UPDATE beat_licenses SET price_cents=? WHERE id=? AND beat_id=? AND is_active=1')
-          .bind(cents, licenseId, beatId));
+      const prices=Array.isArray(body.prices)?body.prices:[];
+      for(const price of prices){
+        const licenseId=String(price.license_id||'');
+        const cents=Number(price.price_cents);
+        if(!idPattern.test(licenseId)||!Number.isSafeInteger(cents)||cents<0||cents>100000000)return errorJson('One of the submitted licence prices is invalid.',400);
+        const old=await env.DB.prepare('SELECT license_code,license_name,price_cents,terms_version,terms_text FROM beat_licenses WHERE id=? AND beat_id=? AND is_active=1 LIMIT 1').bind(licenseId,beatId).first();
+        if(!old)return errorJson('A selected active licence was not found for this beat.',409);
+        const terms=price.terms_text===undefined?old.terms_text:safeText(price.terms_text,12000,'Licence terms',true);
+        if(!terms||terms.length<20)return errorJson('Each active licence requires complete terms of at least 20 characters.',400);
+        const changed=Number(old.price_cents)!==cents||terms!==old.terms_text;
+        if(!changed)continue;
+        const versionTag='admin-'+now.replace(/[^0-9]/g,'').slice(0,17);
+        const tier=old.license_code;
+        if(!['basic','premium','unlimited','exclusive','free_non_profit'].includes(tier))return errorJson('This licence tier cannot be versioned. Restore a supported licence code first.',409);
+        statements.push(env.DB.prepare('UPDATE beat_licenses SET price_cents=?,terms_text=?,terms_version=? WHERE id=? AND beat_id=? AND is_active=1')
+          .bind(cents,terms,versionTag,licenseId,beatId));
+        statements.push(env.DB.prepare(
+          'INSERT INTO licence_versions(id,tier_code,beat_id,beat_license_id,version_tag,terms_json,effective_from,created_by) VALUES(?,?,?,?,?,?,?,?)'
+        ).bind(crypto.randomUUID(),tier,beatId,licenseId,versionTag,
+          JSON.stringify({price_cents:cents,currency:'USD',licence_name:old.license_name,terms_text:terms}),now,admin.id));
       }
-      const results = await env.DB.batch(statements);
-      if (Number(results[0]?.meta?.changes || 0) !== 1) return errorJson('Beat could not be updated.', 409);
-      for (let i = 1; i < results.length; i += 1) {
-        if (Number(results[i]?.meta?.changes || 0) !== 1) return errorJson('A selected active licence was not found for this beat.', 409);
-      }
-      await env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
-        .bind(crypto.randomUUID(), admin.id, 'beat.updated', 'beat', beatId, JSON.stringify({ prices_changed: prices.length, is_featured: Boolean(featured) })).run();
-      return json({ ok: true, beat_id: beatId });
+      const results=await env.DB.batch(statements);
+      if(Number(results[0]?.meta?.changes||0)!==1)return errorJson('Beat could not be updated.',409);
+      await env.DB.batch([
+        env.DB.prepare('INSERT INTO audit_logs(id,actor_user_id,action,entity,entity_id,details_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,'beat.updated','beat',beatId,JSON.stringify({title,genre,bpm,musical_key:key,collaborator,tags:cleanTags,prices_changed:prices.length,is_featured:Boolean(featured),is_trending:Boolean(trending)})),
+        env.DB.prepare('INSERT INTO admin_audit_logs(id,admin_id,action,target_entity,target_id,changed_fields_json) VALUES(?,?,?,?,?,?)')
+          .bind(crypto.randomUUID(),admin.id,'beat.updated','beat',beatId,JSON.stringify({title,genre,bpm,musical_key:key,collaborator,tags:cleanTags,prices_changed:prices.length,is_featured:Boolean(featured),is_trending:Boolean(trending)}))
+      ]);
+      return json({ok:true,beat_id:beatId});
     }
 
     if (request.method === 'POST' && action === 'feature') {
